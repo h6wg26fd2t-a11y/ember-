@@ -1,0 +1,425 @@
+import type {
+  AuthUser,
+  BootstrapPayload,
+  Category,
+  Channel,
+  ChannelKind,
+  DirectConversation,
+  Friendship,
+  GamingParty,
+  Message,
+  MessageAttachment,
+  NotificationCategory,
+  PulseItem,
+  Role,
+  Server,
+  ServerInvite,
+  ServerSnapshot,
+  SmartRoomMode,
+} from '../types/ember.ts';
+
+let memoryToken: string | null = null;
+
+export function setMemoryToken(token: string | null): void {
+  memoryToken = token;
+}
+
+export function getMemoryToken(): string | null {
+  return memoryToken;
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const headers: Record<string, string> = {
+    'X-Requested-With': 'ember',
+    ...(options.headers as Record<string, string> | undefined),
+  };
+  if (options.body && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (memoryToken) {
+    headers['Authorization'] = `Bearer ${memoryToken}`;
+  }
+
+  const res = await fetch(path, {
+    ...options,
+    headers,
+    credentials: 'include',
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new ApiError(data?.error || 'Request failed.', res.status);
+  }
+  return data as T;
+}
+
+export const api = {
+  // Auth
+  register: (payload: { email: string; username: string; displayName: string; password: string }) =>
+    request<{ token: string; user: AuthUser }>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  login: (payload: { email: string; password: string }) =>
+    request<{ token: string; user: AuthUser }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+
+  me: () => request<{ token: string; user: AuthUser }>('/api/auth/me'),
+
+  forgotPassword: (email: string) =>
+    request<{ ok: boolean; message: string; recoveryCode?: string }>('/api/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+
+  resetPassword: (payload: { email: string; code: string; newPassword: string }) =>
+    request<{ ok: boolean; token: string; user: AuthUser }>('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  bootstrap: () => request<BootstrapPayload>('/api/bootstrap'),
+
+  // Discovery & Pulse
+  discover: (q?: string, category?: string) => {
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (category) params.set('category', category);
+    return request<{ servers: Server[]; parties: GamingParty[] }>(`/api/discover?${params.toString()}`);
+  },
+
+  getPulse: () => request<{ pulse: PulseItem[] }>('/api/pulse'),
+
+  // Gaming Parties
+  getParties: () => request<{ parties: GamingParty[] }>('/api/parties'),
+
+  createParty: (payload: {
+    game: string;
+    title?: string;
+    mode?: string;
+    maxSize?: number;
+    serverId?: string | null;
+    voiceChannelId?: string | null;
+  }) =>
+    request<{ party: GamingParty }>('/api/parties', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  joinParty: (partyId: string) =>
+    request<{ party: GamingParty }>(`/api/parties/${encodeURIComponent(partyId)}/join`, {
+      method: 'POST',
+    }),
+
+  leaveParty: (partyId: string) =>
+    request<{ ok: boolean; party: GamingParty }>(`/api/parties/${encodeURIComponent(partyId)}/leave`, {
+      method: 'POST',
+    }),
+
+  // Uploads (images, documents, voice messages)
+  uploadFile: async (file: File | Blob, options?: { name?: string; durationSec?: number }): Promise<MessageAttachment> => {
+    const dataBase64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Could not read file.'));
+      reader.readAsDataURL(file);
+    });
+    const name = options?.name || (file instanceof File ? file.name : 'attachment');
+    const mimeType = (file.type || 'application/octet-stream').split(';')[0].trim();
+    const res = await request<{ attachment: MessageAttachment }>('/api/upload', {
+      method: 'POST',
+      body: JSON.stringify({
+        name,
+        mimeType,
+        dataBase64,
+        durationSec: options?.durationSec,
+      }),
+    });
+    return res.attachment;
+  },
+
+  // User Profile, Game Activity & Reports
+  updateProfile: (payload: Record<string, unknown>) =>
+    request<{ user: AuthUser }>('/api/users/me', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ ok: boolean }>('/api/users/me/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
+
+  searchUsers: (q: string) =>
+    request<{ users: AuthUser[] }>(`/api/users/search?q=${encodeURIComponent(q)}`),
+
+  blockUser: (userId: string) =>
+    request<{ blockedUserIds: string[] }>(`/api/users/${encodeURIComponent(userId)}/block`, {
+      method: 'POST',
+    }),
+
+  unblockUser: (userId: string) =>
+    request<{ blockedUserIds: string[] }>(`/api/users/${encodeURIComponent(userId)}/block`, {
+      method: 'DELETE',
+    }),
+
+  submitReport: (payload: { targetUserId: string; serverId?: string | null; reason: string; details?: string }) =>
+    request<{ ok: boolean; reportId: string }>('/api/reports', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateReportStatus: (serverId: string, reportId: string, status: 'open' | 'reviewed' | 'dismissed') =>
+    request<{ ok: boolean }>(
+      `/api/servers/${encodeURIComponent(serverId)}/reports/${encodeURIComponent(reportId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      }
+    ),
+
+  // Servers
+  createServer: (payload: {
+    name: string;
+    description: string;
+    iconUrl?: string | null;
+    template: 'community' | 'gaming' | 'blank';
+    isPublic?: boolean;
+    category?: string;
+    tags?: string[];
+  }) =>
+    request<ServerSnapshot>('/api/servers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  joinPublicServer: (serverId: string) =>
+    request<ServerSnapshot>(`/api/servers/${encodeURIComponent(serverId)}/join`, {
+      method: 'POST',
+    }),
+
+  getServer: (serverId: string) =>
+    request<ServerSnapshot>(`/api/servers/${encodeURIComponent(serverId)}`),
+
+  updateServer: (
+    serverId: string,
+    payload: {
+      name?: string;
+      description?: string;
+      iconUrl?: string | null;
+      isPublic?: boolean;
+      category?: string;
+      tags?: string[];
+    }
+  ) =>
+    request<ServerSnapshot>(`/api/servers/${encodeURIComponent(serverId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteServer: (serverId: string) =>
+    request<{ ok: boolean }>(`/api/servers/${encodeURIComponent(serverId)}`, { method: 'DELETE' }),
+
+  leaveServer: (serverId: string) =>
+    request<{ ok: boolean }>(`/api/servers/${encodeURIComponent(serverId)}/leave`, { method: 'POST' }),
+
+  kickMember: (serverId: string, userId: string) =>
+    request<{ ok: boolean }>(`/api/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(userId)}`, {
+      method: 'DELETE',
+    }),
+
+  updateMember: (serverId: string, userId: string, payload: { roleIds?: string[]; nickname?: string | null }) =>
+    request<{ ok: boolean }>(`/api/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(userId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  // Roles
+  createRole: (serverId: string, payload: { name: string; color: string; permissions: Record<string, boolean> }) =>
+    request<{ role: Role }>(`/api/servers/${encodeURIComponent(serverId)}/roles`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateRole: (
+    serverId: string,
+    roleId: string,
+    payload: { name?: string; color?: string; permissions?: Record<string, boolean> }
+  ) =>
+    request<{ role: Role }>(`/api/servers/${encodeURIComponent(serverId)}/roles/${encodeURIComponent(roleId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteRole: (serverId: string, roleId: string) =>
+    request<{ ok: boolean }>(`/api/servers/${encodeURIComponent(serverId)}/roles/${encodeURIComponent(roleId)}`, {
+      method: 'DELETE',
+    }),
+
+  // Invites
+  createInvite: (serverId: string, payload?: { maxUses?: number | null; expiresInHours?: number | null }) =>
+    request<{ invite: ServerInvite }>(`/api/servers/${encodeURIComponent(serverId)}/invites`, {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+    }),
+
+  joinInvite: (code: string) =>
+    request<ServerSnapshot>(`/api/invites/${encodeURIComponent(code)}/join`, { method: 'POST' }),
+
+  // Categories, Channels & Smart Rooms
+  createCategory: (serverId: string, name: string) =>
+    request<{ category: Category }>(`/api/servers/${encodeURIComponent(serverId)}/categories`, {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+
+  deleteCategory: (serverId: string, categoryId: string) =>
+    request<{ ok: boolean }>(
+      `/api/servers/${encodeURIComponent(serverId)}/categories/${encodeURIComponent(categoryId)}`,
+      { method: 'DELETE' }
+    ),
+
+  createChannel: (
+    serverId: string,
+    payload: {
+      name: string;
+      topic?: string;
+      kind?: ChannelKind;
+      smartMode?: SmartRoomMode;
+      categoryId?: string | null;
+      isPrivate?: boolean;
+      allowedRoleIds?: string[];
+    }
+  ) =>
+    request<{ channel: Channel }>(`/api/servers/${encodeURIComponent(serverId)}/channels`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  createSmartRoom: (
+    serverId: string,
+    payload: { title: string; mode: SmartRoomMode; createVoice: boolean }
+  ) =>
+    request<{ textChannel: Channel; voiceChannel: Channel | null }>(
+      `/api/servers/${encodeURIComponent(serverId)}/smart-room`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  updateChannel: (
+    serverId: string,
+    channelId: string,
+    payload: Partial<
+      Pick<Channel, 'name' | 'topic' | 'isPrivate' | 'categoryId' | 'allowedRoleIds' | 'smartMode' | 'overrides'>
+    >
+  ) =>
+    request<{ channel: Channel }>(
+      `/api/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(channelId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  deleteChannel: (serverId: string, channelId: string) =>
+    request<{ ok: boolean }>(
+      `/api/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(channelId)}`,
+      { method: 'DELETE' }
+    ),
+
+  // Messages & Pins
+  getMessages: (scopeType: 'channel' | 'dm', scopeId: string, q?: string, pinned = false) => {
+    const params = new URLSearchParams({ limit: '100' });
+    if (q) params.set('q', q);
+    if (pinned) params.set('pinned', 'true');
+    return request<{ messages: Message[] }>(
+      `/api/messages/${scopeType}/${encodeURIComponent(scopeId)}?${params.toString()}`
+    );
+  },
+
+  sendMessage: (
+    scopeType: 'channel' | 'dm',
+    scopeId: string,
+    payload: { content: string; attachments?: MessageAttachment[]; replyToId?: string | null }
+  ) =>
+    request<{ message: Message }>(`/api/messages/${scopeType}/${encodeURIComponent(scopeId)}`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  togglePinMessage: (messageId: string) =>
+    request<{ message: Message }>(`/api/messages/${encodeURIComponent(messageId)}/pin`, {
+      method: 'POST',
+    }),
+
+  editMessage: (messageId: string, content: string) =>
+    request<{ message: Message }>(`/api/messages/${encodeURIComponent(messageId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ content }),
+    }),
+
+  deleteMessage: (messageId: string) =>
+    request<{ ok: boolean }>(`/api/messages/${encodeURIComponent(messageId)}`, { method: 'DELETE' }),
+
+  toggleReaction: (messageId: string, emoji: string) =>
+    request<{ reactions: Message['reactions'] }>(`/api/messages/${encodeURIComponent(messageId)}/reactions`, {
+      method: 'POST',
+      body: JSON.stringify({ emoji }),
+    }),
+
+  markRead: (scopeId: string) =>
+    request<{ scopeId: string; readAt: string }>(`/api/read/${encodeURIComponent(scopeId)}`, {
+      method: 'POST',
+    }),
+
+  // Friends & DMs
+  getFriends: () => request<{ friendships: Friendship[] }>('/api/friends'),
+
+  sendFriendRequest: (payload: { username?: string; userId?: string }) =>
+    request<{ friendship: Friendship }>('/api/friends/request', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  acceptFriendRequest: (friendshipId: string) =>
+    request<{ friendship: Friendship }>(`/api/friends/${encodeURIComponent(friendshipId)}/accept`, {
+      method: 'POST',
+    }),
+
+  removeFriendship: (friendshipId: string) =>
+    request<{ ok: boolean }>(`/api/friends/${encodeURIComponent(friendshipId)}`, { method: 'DELETE' }),
+
+  getConversations: () => request<{ conversations: DirectConversation[] }>('/api/conversations'),
+
+  createConversation: (payload: { participantIds: string[]; name?: string; isGroup?: boolean }) =>
+    request<{ conversation: DirectConversation }>('/api/conversations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // Notifications
+  markAllNotificationsRead: (category?: NotificationCategory) =>
+    request<{ ok: boolean }>('/api/notifications/read-all', {
+      method: 'POST',
+      body: JSON.stringify(category ? { category } : {}),
+    }),
+
+  markNotificationRead: (id: string) =>
+    request<{ ok: boolean }>(`/api/notifications/${encodeURIComponent(id)}/read`, { method: 'POST' }),
+};

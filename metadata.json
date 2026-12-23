@@ -1,0 +1,6 @@
+{
+  "name": "EMBER",
+  "description": "A modern real-time communication platform for communities, channels, direct messaging, and team spaces.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
