@@ -356,13 +356,13 @@ export const PulseHubView: React.FC<PulseHubViewProps> = ({
 
   return (
     <div className="flex-1 flex flex-col min-w-0 h-full bg-[var(--bg-canvas)]">
-      <header className="h-12 shrink-0 px-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3">
+      <header className="h-12 shrink-0 px-3 sm:px-4 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] flex items-center justify-between gap-3 pt-safe">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={onOpenMobileNav}
             aria-label="Open navigation"
-            className="lg:hidden w-9 h-9 -ml-1 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            className="lg:hidden w-10 h-10 -ml-1 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
           >
             <Menu className="w-5 h-5" />
           </button>
@@ -433,8 +433,8 @@ export const PulseHubView: React.FC<PulseHubViewProps> = ({
       <div className="flex-1 overflow-y-auto ember-scroll">
         <div className={`${mode === 'personal' ? 'max-w-3xl' : 'max-w-5xl'} mx-auto px-4 sm:px-6 py-6 space-y-6`}>
           {error && (
-            <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-red-950/50 border border-red-900/60 text-xs text-red-200">
-              <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+            <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-[var(--ember-danger-surface)] border border-[var(--ember-danger-border)] text-xs text-[var(--ember-danger-text)]">
+              <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
           )}
@@ -442,7 +442,7 @@ export const PulseHubView: React.FC<PulseHubViewProps> = ({
           {/* PERSONAL SPACE */}
           {mode === 'personal' && (
             <>
-              <div className="relative rounded-2xl overflow-hidden border border-[var(--border-subtle)]">
+              <div className="relative rounded-2xl overflow-hidden border border-[var(--border-subtle)] bg-[#070709]">
                 <img
                   src="/src/assets/images/ember_banner_texture_1797987319624.jpg"
                   alt=""
@@ -450,7 +450,7 @@ export const PulseHubView: React.FC<PulseHubViewProps> = ({
                   referrerPolicy="no-referrer"
                   className="absolute inset-0 w-full h-full object-cover"
                 />
-                <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/75 to-black/50" />
+                <div className="absolute inset-0 bg-gradient-to-r from-[#070709]/95 via-[#070709]/80 to-[#070709]/45" />
                 <div className="relative z-10 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="flex items-center gap-4 min-w-0">
                     <Avatar
@@ -843,10 +843,10 @@ export const PulseHubView: React.FC<PulseHubViewProps> = ({
                       return (
                         <div
                           key={srv.id}
-                          className="rounded-xl bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] p-4 flex flex-col gap-3"
+                          className="rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition-colors p-4 flex flex-col gap-3"
                         >
                           <div className="flex items-start gap-3">
-                            <div className="w-12 h-12 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] overflow-hidden flex items-center justify-center shrink-0 font-display font-semibold text-sm text-[var(--text-primary)]">
+                            <div className="w-12 h-12 rounded-xl bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] overflow-hidden flex items-center justify-center shrink-0 font-display font-semibold text-sm text-[var(--text-primary)]">
                               {srv.iconUrl ? (
                                 <img
                                   src={srv.iconUrl}
@@ -931,7 +931,7 @@ export const PulseHubView: React.FC<PulseHubViewProps> = ({
                     return (
                       <div
                         key={party.id}
-                        className="rounded-xl bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] p-4 space-y-3"
+                        className="rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] transition-colors p-4 space-y-3"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">

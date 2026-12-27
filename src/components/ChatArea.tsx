@@ -94,7 +94,7 @@ const VoiceMessagePlayer: React.FC<{ attachment: MessageAttachment }> = ({ attac
   const progress = duration > 0 ? Math.min(100, (current / duration) * 100) : 0;
 
   return (
-    <div className="flex items-center gap-3 px-3 py-2 rounded-lg bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] max-w-xs w-full">
+    <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] max-w-xs w-full">
       <button
         type="button"
         onClick={toggle}
@@ -492,13 +492,13 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
       )}
 
       {/* Top Channel Header */}
-      <header className="h-12 shrink-0 px-4 flex items-center justify-between gap-4 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <header className="h-12 shrink-0 px-3 sm:px-4 flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] pt-safe">
+        <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={onOpenMobileNav}
             aria-label="Open navigation"
-            className="lg:hidden w-8 h-8 -ml-1 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] shrink-0"
+            className="lg:hidden w-10 h-10 -ml-1 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] shrink-0"
           >
             <Menu className="w-5 h-5" />
           </button>
@@ -737,7 +737,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                     }`}
                   >
                     {!isEditing && (
-                      <div className="hidden group-hover:flex focus-within:flex items-center gap-0.5 absolute -top-3.5 right-3 z-10 px-1 py-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] shadow-lg">
+                      <div className="hidden group-hover:flex focus-within:flex items-center gap-0.5 absolute -top-3.5 right-3 z-10 px-1 py-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-strong)] ember-shadow-popover">
                         <button
                           type="button"
                           onClick={() => setEmojiMenuId(emojiMenuId === msg.id ? null : msg.id)}
@@ -798,7 +798,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                     )}
 
                     {emojiMenuId === msg.id && (
-                      <div className="absolute right-3 top-6 z-20 flex items-center gap-1 p-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-strong)] shadow-xl">
+                      <div className="absolute right-3 top-6 z-20 flex items-center gap-1 p-1.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] ember-shadow-popover ember-scale-in">
                         {QUICK_EMOJIS.map((emoji) => (
                           <button
                             key={emoji}
@@ -973,12 +973,12 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
                         )}
 
                         {confirmDeleteId === msg.id && (
-                          <div className="mt-2 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-red-950/40 border border-red-900/60 text-xs text-red-200">
+                          <div className="mt-2 inline-flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-[var(--ember-danger-surface)] border border-[var(--ember-danger-border)] text-xs text-[var(--ember-danger-text)]">
                             <span>Delete this message?</span>
-                            <button type="button" onClick={() => void handleDelete(msg.id)} className="font-semibold text-red-300 hover:underline">
+                            <button type="button" onClick={() => void handleDelete(msg.id)} className="font-semibold hover:underline">
                               Delete
                             </button>
-                            <button type="button" onClick={() => setConfirmDeleteId(null)} className="text-zinc-400 hover:text-zinc-200">
+                            <button type="button" onClick={() => setConfirmDeleteId(null)} className="text-[var(--text-muted)] hover:text-[var(--text-primary)]">
                               Cancel
                             </button>
                           </div>
@@ -995,11 +995,11 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
       </div>
 
       {/* Composer */}
-      <div className="shrink-0 px-4 sm:px-5 pb-4 pt-1">
+      <div className="shrink-0 px-3 sm:px-5 pb-safe pt-1">
         {error && (
-          <div className="mb-2 flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-red-950/50 border border-red-900/60 text-xs text-red-200">
+          <div className="mb-2 flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[var(--ember-danger-surface)] border border-[var(--ember-danger-border)] text-xs text-[var(--ember-danger-text)]">
             <span>{error}</span>
-            <button type="button" onClick={() => setError(null)} className="text-red-300 hover:text-white">
+            <button type="button" onClick={() => setError(null)} className="hover:opacity-80">
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -1039,17 +1039,17 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
         )}
 
         {recording ? (
-          <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-red-950/35 border border-red-900/70">
-            <div className="flex items-center gap-2.5 text-sm text-red-200">
-              <Mic className="w-4 h-4 text-red-400" />
+          <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[var(--ember-danger-surface)] border border-[var(--ember-danger-border)]">
+            <div className="flex items-center gap-2.5 text-sm text-[var(--ember-danger-text)]">
+              <Mic className="w-4 h-4 shrink-0" />
               <span className="font-medium">Recording voice note</span>
-              <span className="font-mono text-xs text-red-300">{formatDuration(recordSeconds)}</span>
+              <span className="font-mono text-xs opacity-90">{formatDuration(recordSeconds)}</span>
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={cancelVoiceRecording}
-                className="px-3 py-1.5 rounded-lg text-xs text-zinc-300 hover:bg-white/10"
+                className="px-3 py-1.5 rounded-lg text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
               >
                 Cancel
               </button>
@@ -1064,7 +1064,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({
             </div>
           </div>
         ) : (
-          <div className="flex items-end gap-2 p-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus-within:border-[var(--border-strong)] transition-colors">
+          <div className="flex items-end gap-1.5 p-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] focus-within:border-[var(--border-strong)] transition-colors">
             <button
               type="button"
               disabled={!canSend || !canUpload || uploading}

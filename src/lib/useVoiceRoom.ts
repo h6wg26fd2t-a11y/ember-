@@ -390,6 +390,15 @@ export function useVoiceRoom(
     }
   }, [emitWs]);
 
+  const stopScreenShare = useCallback(() => {
+    if (localScreenRef.current) {
+      localScreenRef.current.getTracks().forEach((t) => t.stop());
+      localScreenRef.current = null;
+    }
+    setLocalScreen(null);
+    setSession((prev) => (prev && prev.sharingScreen ? { ...prev, sharingScreen: false } : prev));
+  }, []);
+
   useEffect(() => {
     return () => {
       teardownLocal();
@@ -405,6 +414,7 @@ export function useVoiceRoom(
     toggleMute,
     toggleDeafen,
     toggleScreenShare,
+    stopScreenShare,
     handlePeersList,
     handleSignal,
     cleanupPeer,

@@ -216,13 +216,13 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
       </div>
 
       {error && (
-        <div className="mb-4 flex items-center gap-2 px-3 py-2 rounded-lg bg-red-950/50 border border-red-900/60 text-xs text-red-200">
-          <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+        <div className="mb-4 flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--ember-danger-surface)] border border-[var(--ember-danger-border)] text-xs text-[var(--ember-danger-text)]">
+          <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
       {saved && (
-        <div className="mb-4 flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--bg-sidebar)] border border-[var(--border-strong)] text-xs text-emerald-400">
+        <div className="mb-4 flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--bg-sidebar)] border border-[var(--border-strong)] text-xs text-emerald-500">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{saved}</span>
         </div>
@@ -434,7 +434,7 @@ export const UserSettingsModal: React.FC<UserSettingsModalProps> = ({
             <button
               type="button"
               onClick={onLogout}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-red-900/70 text-red-300 hover:bg-red-950/40 text-xs font-medium"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[var(--ember-danger-border)] text-[var(--ember-danger-text)] hover:bg-[var(--ember-danger-surface)] text-xs font-medium transition-colors"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Sign out</span>

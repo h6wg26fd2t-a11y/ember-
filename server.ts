@@ -2,24 +2,35 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import { WebSocketServer, WebSocket } from 'ws';
-import { createServer as createViteServer } from 'vite';
 import {
   EmberStore,
-  UPLOADS_DIR,
+  StoreLoadError,
   createId,
   createInviteCode,
   defaultUserSettings,
-  ensureDirectories,
+  extractUploadFilename,
   hashPassword,
+  hashResetCode,
   isValidSafeUrl,
   normalizeChannelName,
   normalizeUsername,
   sha256,
   verifyPassword,
+  verifyResetCode,
   type StoredUser,
 } from './server/store.ts';
+import {
+  RateLimiterRegistry,
+  setRateLimitHeaders,
+  type FixedWindowRateLimiter,
+} from './server/rateLimit.ts';
+import {
+  createEnvPasswordResetSender,
+  type PasswordResetEmailSender,
+} from './server/mailer.ts';
 import type {
   Category,
   Channel,
@@ -36,7 +47,14 @@ import type {
   UserReport,
 } from './src/types/ember.ts';
 import { DEFAULT_MEMBER_PERMISSIONS } from './src/types/ember.ts';
-import { canViewChannel } from './src/lib/permissions.ts';
+import {
+  canManageMember,
+  canManageRole,
+  canViewChannel,
+  getForbiddenPermissionGrants,
+  getMemberHighestPosition,
+  hasAllPermissions,
+} from './src/lib/permissions.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const COOKIE_NAME = 'ember_session';
@@ -76,9 +94,198 @@ const EXT_TO_MIME: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
 };
 
-ensureDirectories();
-const store = new EmberStore();
-const socketsByUser = new Map<string, Set<WebSocket>>();
+export interface CreateEmberServerOptions {
+  store?: EmberStore;
+  sendPasswordResetEmail?: PasswordResetEmailSender | null;
+  allowedWsOrigins?: string[];
+  wsHeartbeatIntervalMs?: number;
+  wsRevokeTerminateGraceMs?: number;
+  wsShutdownGraceMs?: number;
+}
+
+const MAX_RESET_ATTEMPTS = 5;
+const RESET_EXPIRY_MINUTES = 15;
+const WS_MAX_PAYLOAD_BYTES = 64 * 1024;
+const WS_MAX_SIGNAL_BYTES = 32 * 1024;
+const WS_MAX_AUTH_ATTEMPTS = 3;
+const WS_DEFAULT_HEARTBEAT_MS = 30_000;
+const WS_DEFAULT_REVOKE_GRACE_MS = 500;
+const WS_DEFAULT_SHUTDOWN_GRACE_MS = 500;
+
+function normalizeHttpOrigin(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === 'null') return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+export function createEmberServer(options: CreateEmberServerOptions = {}) {
+  const store = options.store ?? new EmberStore();
+  const passwordResetSender =
+    options.sendPasswordResetEmail === undefined
+      ? createEnvPasswordResetSender()
+      : options.sendPasswordResetEmail;
+  const heartbeatIntervalMs = options.wsHeartbeatIntervalMs ?? WS_DEFAULT_HEARTBEAT_MS;
+  const revokeTerminateGraceMs = options.wsRevokeTerminateGraceMs ?? WS_DEFAULT_REVOKE_GRACE_MS;
+  const shutdownGraceMs = options.wsShutdownGraceMs ?? WS_DEFAULT_SHUTDOWN_GRACE_MS;
+  let shuttingDown = false;
+  let closePromise: Promise<void> | null = null;
+  let lastFlushOk = true;
+
+  const explicitAllowedWsOrigins = new Set<string>();
+  const addAllowedOrigin = (raw: string | undefined) => {
+    if (!raw) return;
+    const normalized = normalizeHttpOrigin(raw);
+    if (normalized) explicitAllowedWsOrigins.add(normalized);
+  };
+  addAllowedOrigin(process.env.APP_URL);
+  if (process.env.ALLOWED_WS_ORIGINS) {
+    for (const part of process.env.ALLOWED_WS_ORIGINS.split(',')) {
+      addAllowedOrigin(part);
+    }
+  }
+  if (options.allowedWsOrigins) {
+    for (const origin of options.allowedWsOrigins) {
+      addAllowedOrigin(origin);
+    }
+  }
+
+  const socketsByUser = new Map<string, Set<WebSocket>>();
+  const socketsBySessionHash = new Map<string, Set<WebSocket>>();
+  const socketMeta = new WeakMap<WebSocket, { userId: string; tokenHash: string }>();
+  const aliveSockets = new WeakMap<WebSocket, boolean>();
+  const revokedSockets = new WeakSet<WebSocket>();
+  const revokeTimers = new Set<ReturnType<typeof setTimeout>>();
+  const limiters = new RateLimiterRegistry();
+
+  const clientIp = (req: Request): string =>
+    req.ip || req.socket.remoteAddress || 'unknown';
+  const emailHashKey = (raw: unknown): string => {
+    const normalized = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+    return normalized ? sha256(normalized).slice(0, 16) : 'empty';
+  };
+  const makeRateLimitMiddleware = (
+    limiter: FixedWindowRateLimiter,
+    keyFn: (req: AuthedRequest) => string,
+    message = 'Too many requests. Please try again later.'
+  ) => (req: AuthedRequest, res: Response, next: NextFunction): void => {
+    const result = limiter.check(keyFn(req));
+    setRateLimitHeaders(res, result);
+    if (!result.allowed) {
+      res.status(429).json({ error: message });
+      return;
+    }
+    next();
+  };
+
+  // HTTP rate limiters
+  const apiGlobalLimiter = limiters.create({ max: 300, windowMs: 60_000 });
+  const uploadReadLimiter = limiters.create({ max: 240, windowMs: 60_000 });
+  const registerIpLimiter = limiters.create({ max: 15, windowMs: 15 * 60_000 });
+  const loginIpLimiter = limiters.create({ max: 20, windowMs: 15 * 60_000 });
+  const loginAccountLimiter = limiters.create({ max: 10, windowMs: 15 * 60_000 });
+  const forgotIpLimiter = limiters.create({ max: 10, windowMs: 15 * 60_000 });
+  const forgotAccountLimiter = limiters.create({ max: 3, windowMs: 15 * 60_000 });
+  const resetIpLimiter = limiters.create({ max: 15, windowMs: 15 * 60_000 });
+  const resetAccountLimiter = limiters.create({ max: 5, windowMs: 15 * 60_000 });
+  const changePasswordLimiter = limiters.create({ max: 10, windowMs: 15 * 60_000 });
+  const uploadWriteUserLimiter = limiters.create({ max: 20, windowMs: 60_000 });
+  const uploadWriteIpLimiter = limiters.create({ max: 40, windowMs: 60_000 });
+  const messageSendLimiter = limiters.create({ max: 45, windowMs: 60_000 });
+  const friendRequestLimiter = limiters.create({ max: 15, windowMs: 60_000 });
+  const reportCreateLimiter = limiters.create({ max: 10, windowMs: 15 * 60_000 });
+  const serverCreateLimiter = limiters.create({ max: 10, windowMs: 15 * 60_000 });
+  const inviteCreateLimiter = limiters.create({ max: 15, windowMs: 60_000 });
+  const inviteJoinLimiter = limiters.create({ max: 15, windowMs: 60_000 });
+  const serverJoinLimiter = limiters.create({ max: 20, windowMs: 60_000 });
+  const conversationCreateLimiter = limiters.create({ max: 20, windowMs: 60_000 });
+  const userSearchLimiter = limiters.create({ max: 30, windowMs: 60_000 });
+
+  // WebSocket event throttlers
+  const wsSocketFrameLimiter = limiters.create({ max: 150, windowMs: 10_000 });
+  const wsSocketHardCapLimiter = limiters.create({ max: 500, windowMs: 10_000 });
+  const wsTypingLimiter = limiters.create({ max: 30, windowMs: 10_000 });
+  const wsVoiceJoinLimiter = limiters.create({ max: 5, windowMs: 10_000 });
+  const wsVoiceLeaveLimiter = limiters.create({ max: 10, windowMs: 10_000 });
+  const wsVoiceStateLimiter = limiters.create({ max: 30, windowMs: 10_000 });
+  const wsVoiceSignalLimiter = limiters.create({ max: 120, windowMs: 10_000 });
+  const wsPingLimiter = limiters.create({ max: 15, windowMs: 10_000 });
+  const wsErrorNoticeLimiter = limiters.create({ max: 1, windowMs: 5_000 });
+  const wsTypingActiveCooldown = new Map<string, number>();
+
+  const registerLimit = makeRateLimitMiddleware(registerIpLimiter, (req) => `reg:${clientIp(req)}`);
+  const loginIpLimit = makeRateLimitMiddleware(loginIpLimiter, (req) => `login_ip:${clientIp(req)}`);
+  const loginAccountLimit = makeRateLimitMiddleware(
+    loginAccountLimiter,
+    (req) => `login_acct:${emailHashKey(req.body?.email)}`
+  );
+  const forgotIpLimit = makeRateLimitMiddleware(forgotIpLimiter, (req) => `forgot_ip:${clientIp(req)}`);
+  const forgotAccountLimit = makeRateLimitMiddleware(
+    forgotAccountLimiter,
+    (req) => `forgot_acct:${emailHashKey(req.body?.email)}`
+  );
+  const resetIpLimit = makeRateLimitMiddleware(resetIpLimiter, (req) => `reset_ip:${clientIp(req)}`);
+  const resetAccountLimit = makeRateLimitMiddleware(
+    resetAccountLimiter,
+    (req) => `reset_acct:${emailHashKey(req.body?.email)}`
+  );
+  const changePasswordLimit = makeRateLimitMiddleware(
+    changePasswordLimiter,
+    (req) => `chpwd:${req.user?.id || clientIp(req)}`
+  );
+  const uploadReadLimit = makeRateLimitMiddleware(
+    uploadReadLimiter,
+    (req) => `upget:${req.user?.id || clientIp(req)}`
+  );
+  const uploadWriteUserLimit = makeRateLimitMiddleware(
+    uploadWriteUserLimiter,
+    (req) => `uppost_u:${req.user?.id || clientIp(req)}`
+  );
+  const uploadWriteIpLimit = makeRateLimitMiddleware(
+    uploadWriteIpLimiter,
+    (req) => `uppost_ip:${clientIp(req)}`
+  );
+  const messageSendLimit = makeRateLimitMiddleware(
+    messageSendLimiter,
+    (req) => `msg:${req.user?.id || clientIp(req)}`
+  );
+  const friendRequestLimit = makeRateLimitMiddleware(
+    friendRequestLimiter,
+    (req) => `fr:${req.user?.id || clientIp(req)}`
+  );
+  const reportCreateLimit = makeRateLimitMiddleware(
+    reportCreateLimiter,
+    (req) => `rpt:${req.user?.id || clientIp(req)}`
+  );
+  const serverCreateLimit = makeRateLimitMiddleware(
+    serverCreateLimiter,
+    (req) => `srv_c:${req.user?.id || clientIp(req)}`
+  );
+  const inviteCreateLimit = makeRateLimitMiddleware(
+    inviteCreateLimiter,
+    (req) => `inv_c:${req.user?.id || clientIp(req)}`
+  );
+  const inviteJoinLimit = makeRateLimitMiddleware(
+    inviteJoinLimiter,
+    (req) => `inv_j:${req.user?.id || clientIp(req)}`
+  );
+  const serverJoinLimit = makeRateLimitMiddleware(
+    serverJoinLimiter,
+    (req) => `srv_j:${req.user?.id || clientIp(req)}`
+  );
+  const conversationCreateLimit = makeRateLimitMiddleware(
+    conversationCreateLimiter,
+    (req) => `conv:${req.user?.id || clientIp(req)}`
+  );
+  const userSearchLimit = makeRateLimitMiddleware(
+    userSearchLimiter,
+    (req) => `usr_q:${req.user?.id || clientIp(req)}`
+  );
 
 function sendWs(ws: WebSocket, event: string, payload: unknown): void {
   if (ws.readyState === WebSocket.OPEN) {
@@ -135,6 +342,106 @@ function broadcastVoiceChannel(channelId: string): void {
   const viewers = store.getChannelViewerIds(channelId);
   const participants = store.getVoiceParticipants(channelId);
   broadcastToUsers(viewers, 'voice:sync', { channelId, participants });
+}
+
+function isAllowedWsOrigin(req: http.IncomingMessage): boolean {
+  const rawOrigin = req.headers.origin;
+  if (rawOrigin === undefined || rawOrigin === '') {
+    // Non-browser clients (e.g., Bearer-authenticated CLIs/tests) omit Origin.
+    // Browsers always send Origin (or "null" from sandboxed iframes).
+    return true;
+  }
+  if (typeof rawOrigin !== 'string') return false;
+  const normalized = normalizeHttpOrigin(rawOrigin);
+  if (!normalized) return false;
+  if (explicitAllowedWsOrigins.has(normalized)) return true;
+  try {
+    const originHost = new URL(normalized).host;
+    const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+      .split(',')[0]
+      .trim();
+    return Boolean(expectedHost && originHost === expectedHost);
+  } catch {
+    return false;
+  }
+}
+
+function detachSocket(ws: WebSocket): void {
+  const meta = socketMeta.get(ws);
+  if (!meta) return;
+  socketMeta.delete(ws);
+
+  const userSet = socketsByUser.get(meta.userId);
+  if (userSet) {
+    userSet.delete(ws);
+    if (userSet.size === 0) socketsByUser.delete(meta.userId);
+  }
+  const sessionSet = socketsBySessionHash.get(meta.tokenHash);
+  if (sessionSet) {
+    sessionSet.delete(ws);
+    if (sessionSet.size === 0) socketsBySessionHash.delete(meta.tokenHash);
+  }
+
+  const wentOffline = store.markSocketDisconnected(meta.userId);
+  if (wentOffline) {
+    for (const k of wsTypingActiveCooldown.keys()) {
+      if (k.startsWith(`${meta.userId}:`)) wsTypingActiveCooldown.delete(k);
+    }
+    const left = store.leaveAllVoiceRooms(meta.userId);
+    for (const cid of left) broadcastVoiceChannel(cid);
+    const user = store.getUserById(meta.userId);
+    if (user) broadcastPresence(user);
+  }
+}
+
+function revokeSocket(ws: WebSocket, reason = 'Session revoked'): void {
+  if (revokedSockets.has(ws)) return;
+  revokedSockets.add(ws);
+  detachSocket(ws);
+  if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+    try {
+      ws.close(4001, reason);
+    } catch {
+      // ignore close errors on already-dropping sockets
+    }
+    const timer = setTimeout(() => {
+      if (ws.readyState !== WebSocket.CLOSED) {
+        try {
+          ws.terminate();
+        } catch {
+          // ignore terminate errors
+        }
+      }
+    }, revokeTerminateGraceMs);
+    timer.unref?.();
+    revokeTimers.add(timer);
+    ws.once('close', () => {
+      clearTimeout(timer);
+      revokeTimers.delete(timer);
+    });
+  }
+}
+
+function terminateSocketsForSession(tokenHash: string, reason = 'Session revoked'): void {
+  const set = socketsBySessionHash.get(tokenHash);
+  if (!set) return;
+  for (const sock of Array.from(set)) {
+    revokeSocket(sock, reason);
+  }
+}
+
+function terminateSocketsForUser(
+  userId: string,
+  exceptTokenHash: string | null = null,
+  reason = 'Session invalidated'
+): void {
+  const set = socketsByUser.get(userId);
+  if (!set) return;
+  for (const sock of Array.from(set)) {
+    const meta = socketMeta.get(sock);
+    if (exceptTokenHash && meta?.tokenHash === exceptTokenHash) continue;
+    revokeSocket(sock, reason);
+  }
 }
 
 function broadcastPulse(item: ReturnType<typeof store.addPulse>): void {
@@ -247,31 +554,84 @@ function sanitizeRolePermissions(input: Partial<RolePermissions>): RolePermissio
 }
 
 function canReadScope(userId: string, scopeType: 'channel' | 'dm', scopeId: string): boolean {
-  if (scopeType === 'channel') {
-    const ch = store.db.channels.find((c) => c.id === scopeId);
-    if (!ch) return false;
-    const ctx = store.getServerPermissions(ch.serverId, userId);
-    if (!ctx || !ctx.member) return false;
-    return canViewChannel(userId, ctx.server, ch, ctx.roles, ctx.member);
-  }
-  const conv = store.db.conversations.find((c) => c.id === scopeId);
-  return Boolean(conv && conv.participantIds.includes(userId));
+  return store.canUserAccessScope(userId, scopeType, scopeId);
+}
+
+function canReferenceUrl(userId: string, url: string | null | undefined): boolean {
+  if (!url) return true;
+  if (!isValidSafeUrl(url)) return false;
+  const filename = extractUploadFilename(url);
+  if (!filename) return true;
+  return store.canUserAccessUpload(userId, filename);
 }
 
 const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '16mb' }));
+app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
+  if (err && typeof err === 'object') {
+    const e = err as { type?: string; status?: number };
+    if (e.type === 'entity.too.large' || e.status === 413) {
+      res.status(413).json({ error: 'Request payload is too large.' });
+      return;
+    }
+    if (e.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+      res.status(400).json({ error: 'Invalid JSON request body.' });
+      return;
+    }
+  }
+  next(err);
+});
 
-app.use('/api', (_req, res, next) => {
+app.get('/healthz', (_req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'no-store');
+  res.status(200).json({
+    ok: true,
+    status: shuttingDown ? 'shutting_down' : 'ok',
+    uptimeSec: Math.floor(process.uptime()),
+  });
+});
+
+app.get('/readyz', (_req, res) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'no-store');
+  if (shuttingDown) {
+    res.status(503).json({ ok: false, status: 'shutting_down' });
+    return;
+  }
+  const health = store.getHealthStatus();
+  if (!health.ready) {
+    res.status(503).json({ ok: false, status: 'degraded' });
+    return;
+  }
+  res.status(200).json({
+    ok: true,
+    status: 'ready',
+    backupAvailable: health.backupAvailable,
+  });
+});
+
+app.use('/api', (req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.path.startsWith('/uploads/')) {
+    next();
+    return;
+  }
+  const result = apiGlobalLimiter.check(`api:${clientIp(req)}`);
+  setRateLimitHeaders(res, result);
+  if (!result.allowed) {
+    res.status(429).json({ error: 'Too many requests. Please try again later.' });
+    return;
+  }
   next();
 });
 
 // ========================
 // AUTH ROUTES
 // ========================
-app.post('/api/auth/register', (req, res) => {
+app.post('/api/auth/register', registerLimit, (req, res) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const usernameRaw = typeof req.body?.username === 'string' ? req.body.username : '';
   const displayNameRaw = typeof req.body?.displayName === 'string' ? req.body.displayName.trim() : '';
@@ -324,7 +684,7 @@ app.post('/api/auth/register', (req, res) => {
   res.status(201).json({ token, user: store.toAuthUser(user) });
 });
 
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', loginIpLimit, loginAccountLimit, (req, res) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   if (!email || !password) {
@@ -342,43 +702,76 @@ app.post('/api/auth/login', (req, res) => {
 });
 
 app.post('/api/auth/logout', requireAuth, (req: AuthedRequest, res) => {
-  if (req.user) {
+  if (req.sessionToken) {
+    const tokenHash = sha256(req.sessionToken);
+    store.revokeSession(req.sessionToken);
+    terminateSocketsForSession(tokenHash, 'Session logged out');
+  }
+  if (req.user && !socketsByUser.has(req.user.id)) {
     const left = store.leaveAllVoiceRooms(req.user.id);
     for (const cid of left) broadcastVoiceChannel(cid);
   }
-  if (req.sessionToken) store.revokeSession(req.sessionToken);
   clearSessionCookie(res);
   res.json({ ok: true });
 });
 
-app.post('/api/auth/forgot-password', (req, res) => {
+app.post('/api/auth/forgot-password', forgotIpLimit, forgotAccountLimit, async (req, res) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   if (!validateEmail(email)) {
     res.status(400).json({ error: 'Enter a valid email address.' });
     return;
   }
-  const user = store.getUserByEmail(email);
-  if (!user) {
-    res.json({ ok: true, message: 'If an account matches that email, a recovery code has been prepared.' });
+  if (!passwordResetSender) {
+    res.status(503).json({
+      error:
+        'Password recovery email delivery is not configured on this server. Please contact an administrator for assistance.',
+      deliveryConfigured: false,
+    });
     return;
   }
-  const code = String(crypto.randomInt(100000, 999999));
-  store.db.resetTokens = store.db.resetTokens.filter((t) => t.email !== email);
-  store.db.resetTokens.push({
+
+  const genericMessage =
+    'If an account matches that email, a 6-digit recovery code has been sent to your inbox.';
+  const user = store.getUserByEmail(email);
+  if (!user) {
+    res.json({ ok: true, deliveryConfigured: true, message: genericMessage });
+    return;
+  }
+
+  const code = String(crypto.randomInt(100000, 1000000));
+  const { codeHash, salt } = hashResetCode(code);
+  const record = {
     email,
-    codeHash: sha256(code),
-    expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+    codeHash,
+    salt,
+    attempts: 0,
+    expiresAt: new Date(Date.now() + RESET_EXPIRY_MINUTES * 60 * 1000).toISOString(),
     used: false,
-  });
+  };
+  store.db.resetTokens = store.db.resetTokens.filter((t) => t.email !== email);
+  store.db.resetTokens.push(record);
   store.scheduleSave();
-  res.json({ ok: true, message: 'Recovery code generated (valid for 15 minutes).', recoveryCode: code });
+
+  try {
+    await passwordResetSender({
+      to: email,
+      code,
+      expiresInMinutes: RESET_EXPIRY_MINUTES,
+    });
+  } catch {
+    store.db.resetTokens = store.db.resetTokens.filter((t) => t !== record);
+    store.scheduleSave();
+    console.error('Password reset email delivery failed.');
+  }
+
+  res.json({ ok: true, deliveryConfigured: true, message: genericMessage });
 });
 
-app.post('/api/auth/reset-password', (req, res) => {
+app.post('/api/auth/reset-password', resetIpLimit, resetAccountLimit, (req, res) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
   const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
-  if (!validateEmail(email) || code.length !== 6) {
+  if (!validateEmail(email) || !/^\d{6}$/.test(code)) {
     res.status(400).json({ error: 'Enter your email and 6-digit recovery code.' });
     return;
   }
@@ -386,23 +779,40 @@ app.post('/api/auth/reset-password', (req, res) => {
     res.status(400).json({ error: 'New password must be at least 8 characters long.' });
     return;
   }
-  const record = store.db.resetTokens.find(
-    (t) => t.email === email && !t.used && new Date(t.expiresAt).getTime() > Date.now() && t.codeHash === sha256(code)
+
+  const now = Date.now();
+  const activeRecord = store.db.resetTokens.find(
+    (t) => t.email === email && !t.used && new Date(t.expiresAt).getTime() > now
   );
-  if (!record) {
+  if (!activeRecord) {
     res.status(400).json({ error: 'Invalid or expired recovery code.' });
     return;
   }
-  const user = store.getUserByEmail(email);
-  if (!user) {
-    res.status(404).json({ error: 'Account not found.' });
+
+  if (!verifyResetCode(code, activeRecord)) {
+    activeRecord.attempts = (activeRecord.attempts ?? 0) + 1;
+    if (activeRecord.attempts >= MAX_RESET_ATTEMPTS) {
+      activeRecord.used = true;
+    }
+    store.scheduleSave();
+    res.status(400).json({ error: 'Invalid or expired recovery code.' });
     return;
   }
+
+  const user = store.getUserByEmail(email);
+  if (!user) {
+    activeRecord.used = true;
+    store.scheduleSave();
+    res.status(400).json({ error: 'Invalid or expired recovery code.' });
+    return;
+  }
+
   const { hash, salt } = hashPassword(newPassword);
   user.passwordHash = hash;
   user.passwordSalt = salt;
-  record.used = true;
+  activeRecord.used = true;
   store.revokeAllUserSessions(user.id);
+  terminateSocketsForUser(user.id, null, 'Password reset');
   const token = store.createSession(user.id);
   store.scheduleSave();
   setSessionCookie(res, token);
@@ -410,7 +820,7 @@ app.post('/api/auth/reset-password', (req, res) => {
 });
 
 app.get('/api/auth/me', requireAuth, (req: AuthedRequest, res) => {
-  res.json({ token: req.sessionToken, user: store.toAuthUser(req.user!) });
+  res.json({ user: store.toAuthUser(req.user!) });
 });
 
 app.get('/api/bootstrap', requireAuth, (req: AuthedRequest, res) => {
@@ -444,7 +854,8 @@ app.post('/api/parties', requireAuth, (req: AuthedRequest, res) => {
   const game = typeof req.body?.game === 'string' ? req.body.game.trim().slice(0, 60) : '';
   const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 60) : '';
   const mode = typeof req.body?.mode === 'string' ? req.body.mode.trim().slice(0, 40) : 'Squad';
-  const maxSize = Math.min(Math.max(Number(req.body?.maxSize || 5), 2), 20);
+  const parsedMax = Number(req.body?.maxSize);
+  const maxSize = Number.isFinite(parsedMax) ? Math.min(Math.max(Math.floor(parsedMax), 2), 20) : 5;
   const serverId = typeof req.body?.serverId === 'string' && req.body.serverId ? req.body.serverId : null;
   let voiceChannelId =
     typeof req.body?.voiceChannelId === 'string' && req.body.voiceChannelId ? req.body.voiceChannelId : null;
@@ -557,7 +968,7 @@ app.post('/api/parties/:partyId/leave', requireAuth, (req: AuthedRequest, res) =
 // ========================
 // FILE & VOICE UPLOADS
 // ========================
-app.post('/api/upload', requireAuth, (req: AuthedRequest, res) => {
+app.post('/api/upload', requireAuth, uploadWriteIpLimit, uploadWriteUserLimit, (req: AuthedRequest, res) => {
   const nameRaw = typeof req.body?.name === 'string' ? req.body.name : 'file';
   const rawMime = typeof req.body?.mimeType === 'string' ? req.body.mimeType.toLowerCase().split(';')[0].trim() : '';
   const dataBase64 = typeof req.body?.dataBase64 === 'string' ? req.body.dataBase64 : '';
@@ -582,13 +993,21 @@ app.post('/api/upload', requireAuth, (req: AuthedRequest, res) => {
   }
 
   const filename = `${crypto.randomUUID()}${allowed.ext}`;
-  const resolved = path.resolve(UPLOADS_DIR, filename);
-  if (!resolved.startsWith(UPLOADS_DIR + path.sep)) {
+  const resolved = path.resolve(store.uploadsDir, filename);
+  if (!resolved.startsWith(store.uploadsDir + path.sep)) {
     res.status(400).json({ error: 'Invalid file path.' });
     return;
   }
   fs.writeFileSync(resolved, buffer);
   const safeName = path.basename(nameRaw).replace(/[^\w.\- ()]/g, '_').slice(0, 80) || `attachment${allowed.ext}`;
+  store.recordUpload({
+    filename,
+    uploaderId: req.user!.id,
+    originalName: safeName,
+    mimeType: rawMime,
+    size: buffer.length,
+    createdAt: new Date().toISOString(),
+  });
 
   const attachment: MessageAttachment = {
     id: createId('att'),
@@ -603,22 +1022,27 @@ app.post('/api/upload', requireAuth, (req: AuthedRequest, res) => {
   res.status(201).json({ attachment });
 });
 
-app.get('/api/uploads/:filename', (req, res) => {
+app.get('/api/uploads/:filename', requireAuth, uploadReadLimit, (req: AuthedRequest, res) => {
   const filename = String(req.params.filename || '');
   if (!/^[a-f0-9-]{36}\.[a-z0-9]+$/i.test(filename)) {
     res.status(400).json({ error: 'Invalid filename.' });
     return;
   }
-  const resolved = path.resolve(UPLOADS_DIR, filename);
-  if (!resolved.startsWith(UPLOADS_DIR + path.sep) || !fs.existsSync(resolved)) {
+  const resolved = path.resolve(store.uploadsDir, filename);
+  if (!resolved.startsWith(store.uploadsDir + path.sep) || !fs.existsSync(resolved)) {
     res.status(404).json({ error: 'File not found.' });
+    return;
+  }
+  if (!store.canUserAccessUpload(req.user!.id, filename)) {
+    res.status(403).json({ error: 'You do not have permission to access this file.' });
     return;
   }
   const ext = path.extname(filename).toLowerCase();
   const mime = EXT_TO_MIME[ext] || 'application/octet-stream';
   res.setHeader('Content-Type', mime);
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  res.setHeader('Cache-Control', 'private, max-age=3600, must-revalidate');
+  res.setHeader('Vary', 'Cookie, Authorization');
   if (!mime.startsWith('image/') && !mime.startsWith('audio/')) {
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
   }
@@ -658,6 +1082,10 @@ app.patch('/api/users/me', requireAuth, (req: AuthedRequest, res) => {
   if (body.avatarUrl === null || typeof body.avatarUrl === 'string') {
     if (!isValidSafeUrl(body.avatarUrl)) {
       res.status(400).json({ error: 'Invalid avatar URL.' });
+      return;
+    }
+    if (!canReferenceUrl(user.id, body.avatarUrl)) {
+      res.status(403).json({ error: 'You do not have access to that uploaded file.' });
       return;
     }
     user.avatarUrl = body.avatarUrl || null;
@@ -740,7 +1168,7 @@ app.patch('/api/users/me', requireAuth, (req: AuthedRequest, res) => {
   res.json({ user: store.toAuthUser(user) });
 });
 
-app.post('/api/users/me/change-password', requireAuth, (req: AuthedRequest, res) => {
+app.post('/api/users/me/change-password', requireAuth, changePasswordLimit, (req: AuthedRequest, res) => {
   const user = req.user!;
   const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
   const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
@@ -755,11 +1183,17 @@ app.post('/api/users/me/change-password', requireAuth, (req: AuthedRequest, res)
   const { hash, salt } = hashPassword(newPassword);
   user.passwordHash = hash;
   user.passwordSalt = salt;
+  store.revokeAllUserSessions(user.id, req.sessionToken);
+  terminateSocketsForUser(
+    user.id,
+    req.sessionToken ? sha256(req.sessionToken) : null,
+    'Password changed'
+  );
   store.scheduleSave();
   res.json({ ok: true });
 });
 
-app.get('/api/users/search', requireAuth, (req: AuthedRequest, res) => {
+app.get('/api/users/search', requireAuth, userSearchLimit, (req: AuthedRequest, res) => {
   const me = req.user!;
   const q = String(req.query.q || '').trim().toLowerCase();
   if (!q) {
@@ -800,7 +1234,7 @@ app.delete('/api/users/:userId/block', requireAuth, (req: AuthedRequest, res) =>
   res.json({ blockedUserIds: me.blockedUserIds });
 });
 
-app.post('/api/reports', requireAuth, (req: AuthedRequest, res) => {
+app.post('/api/reports', requireAuth, reportCreateLimit, (req: AuthedRequest, res) => {
   const me = req.user!;
   const targetUserId = typeof req.body?.targetUserId === 'string' ? req.body.targetUserId : '';
   const serverId = typeof req.body?.serverId === 'string' && req.body.serverId ? req.body.serverId : null;
@@ -850,7 +1284,7 @@ app.patch('/api/servers/:serverId/reports/:reportId', requireAuth, (req: AuthedR
 // ========================
 // SERVERS & PUBLIC JOIN
 // ========================
-app.post('/api/servers', requireAuth, (req: AuthedRequest, res) => {
+app.post('/api/servers', requireAuth, serverCreateLimit, (req: AuthedRequest, res) => {
   const me = req.user!;
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
   const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
@@ -871,6 +1305,10 @@ app.post('/api/servers', requireAuth, (req: AuthedRequest, res) => {
     res.status(400).json({ error: 'Invalid server icon URL.' });
     return;
   }
+  if (!canReferenceUrl(me.id, iconUrl)) {
+    res.status(403).json({ error: 'You do not have access to that uploaded file.' });
+    return;
+  }
 
   const snap = store.createServerWithDefaults(me.id, {
     name,
@@ -885,7 +1323,7 @@ app.post('/api/servers', requireAuth, (req: AuthedRequest, res) => {
   res.status(201).json(snap);
 });
 
-app.post('/api/servers/:serverId/join', requireAuth, (req: AuthedRequest, res) => {
+app.post('/api/servers/:serverId/join', requireAuth, serverJoinLimit, (req: AuthedRequest, res) => {
   const me = req.user!;
   const server = store.db.servers.find((s) => s.id === String(req.params.serverId));
   if (!server || !server.isPublic) {
@@ -956,6 +1394,10 @@ app.patch('/api/servers/:serverId', requireAuth, (req: AuthedRequest, res) => {
       res.status(400).json({ error: 'Invalid server icon URL.' });
       return;
     }
+    if (!canReferenceUrl(req.user!.id, req.body.iconUrl)) {
+      res.status(403).json({ error: 'You do not have access to that uploaded file.' });
+      return;
+    }
     ctx.server.iconUrl = req.body.iconUrl || null;
   }
   store.scheduleSave();
@@ -1023,6 +1465,19 @@ app.delete('/api/servers/:serverId/members/:userId', requireAuth, (req: AuthedRe
     res.status(400).json({ error: 'Cannot remove the server owner.' });
     return;
   }
+  const targetMember = store.getServerMember(serverId, targetId);
+  if (!targetMember) {
+    res.status(404).json({ error: 'Member not found.' });
+    return;
+  }
+  if (targetId === req.user!.id) {
+    res.status(400).json({ error: 'Use leave server to remove yourself.' });
+    return;
+  }
+  if (!canManageMember(req.user!.id, ctx.server, ctx.roles, ctx.member, targetMember)) {
+    res.status(403).json({ error: 'You cannot remove a member with an equal or higher role.' });
+    return;
+  }
   store.db.members = store.db.members.filter((m) => !(m.serverId === serverId && m.userId === targetId));
   const left = store.leaveAllVoiceRooms(targetId);
   for (const cid of left) broadcastVoiceChannel(cid);
@@ -1035,11 +1490,13 @@ app.delete('/api/servers/:serverId/members/:userId', requireAuth, (req: AuthedRe
 app.patch('/api/servers/:serverId/members/:userId', requireAuth, (req: AuthedRequest, res) => {
   const serverId = String(req.params.serverId);
   const targetId = String(req.params.userId);
-  const ctx = store.getServerPermissions(serverId, req.user!.id);
+  const actorId = req.user!.id;
+  const ctx = store.getServerPermissions(serverId, actorId);
   if (!ctx || !ctx.member) {
     res.status(403).json({ error: 'Access denied.' });
     return;
   }
+  const isOwner = ctx.server.ownerId === actorId;
   const targetMember = store.getServerMember(serverId, targetId);
   if (!targetMember) {
     res.status(404).json({ error: 'Member not found.' });
@@ -1050,12 +1507,48 @@ app.patch('/api/servers/:serverId/members/:userId', requireAuth, (req: AuthedReq
       res.status(403).json({ error: 'You need Manage Roles permission.' });
       return;
     }
-    const validRoleIds = new Set(ctx.roles.filter((r) => !r.isDefault).map((r) => r.id));
-    targetMember.roleIds = req.body.roleIds.filter((id: unknown) => typeof id === 'string' && validRoleIds.has(id));
+    if (!isOwner && targetId !== actorId && !canManageMember(actorId, ctx.server, ctx.roles, ctx.member, targetMember)) {
+      res.status(403).json({ error: 'You cannot manage roles for a member with an equal or higher role.' });
+      return;
+    }
+    const assignableRoles = new Map(ctx.roles.filter((r) => !r.isDefault).map((r) => [r.id, r]));
+    const requestedIds: string[] = Array.from(
+      new Set<string>(
+        req.body.roleIds.filter((id: unknown): id is string => typeof id === 'string' && assignableRoles.has(id))
+      )
+    );
+    const currentSet = new Set(targetMember.roleIds.filter((id) => assignableRoles.has(id)));
+    const requestedSet = new Set(requestedIds);
+
+    if (!isOwner) {
+      const actorPos = getMemberHighestPosition(actorId, ctx.server, ctx.roles, ctx.member);
+      const changedIds = new Set<string>();
+      for (const id of requestedSet) if (!currentSet.has(id)) changedIds.add(id);
+      for (const id of currentSet) if (!requestedSet.has(id)) changedIds.add(id);
+
+      for (const roleId of changedIds) {
+        const role = assignableRoles.get(roleId);
+        if (!role) continue;
+        if (role.position >= actorPos) {
+          res.status(403).json({ error: 'You cannot assign or remove a role at or above your highest role.' });
+          return;
+        }
+        if (requestedSet.has(roleId) && !hasAllPermissions(ctx.perms, role.permissions)) {
+          res.status(403).json({ error: 'You cannot assign a role with permissions you do not have.' });
+          return;
+        }
+      }
+    }
+
+    targetMember.roleIds = requestedIds;
   }
   if (req.body?.nickname === null || typeof req.body?.nickname === 'string') {
-    if (targetId !== req.user!.id && !ctx.perms.manageServer) {
+    if (targetId !== actorId && !ctx.perms.manageServer) {
       res.status(403).json({ error: 'Cannot edit another member nickname.' });
+      return;
+    }
+    if (!isOwner && targetId !== actorId && !canManageMember(actorId, ctx.server, ctx.roles, ctx.member, targetMember)) {
+      res.status(403).json({ error: 'You cannot edit the nickname of a member with an equal or higher role.' });
       return;
     }
     targetMember.nickname = req.body.nickname ? req.body.nickname.trim().slice(0, 32) : null;
@@ -1070,7 +1563,8 @@ app.patch('/api/servers/:serverId/members/:userId', requireAuth, (req: AuthedReq
 // ========================
 app.post('/api/servers/:serverId/roles', requireAuth, (req: AuthedRequest, res) => {
   const serverId = String(req.params.serverId);
-  const ctx = store.getServerPermissions(serverId, req.user!.id);
+  const actorId = req.user!.id;
+  const ctx = store.getServerPermissions(serverId, actorId);
   if (!ctx || !ctx.perms.manageRoles) {
     res.status(403).json({ error: 'You need Manage Roles permission.' });
     return;
@@ -1081,15 +1575,49 @@ app.post('/api/servers/:serverId/roles', requireAuth, (req: AuthedRequest, res) 
     res.status(400).json({ error: 'Role name is required.' });
     return;
   }
-  const maxPos = ctx.roles.reduce((m, r) => Math.max(m, r.position), 0);
+  const isOwner = ctx.server.ownerId === actorId;
+  const permissions = sanitizeRolePermissions(req.body?.permissions || {});
+  if (!isOwner) {
+    const forbidden = getForbiddenPermissionGrants(ctx.perms, permissions);
+    if (forbidden.length > 0) {
+      res.status(403).json({ error: 'You cannot grant permissions you do not have.' });
+      return;
+    }
+  }
+
+  let position: number;
+  if (isOwner) {
+    const maxPos = ctx.roles.reduce((m, r) => Math.max(m, r.position), 0);
+    position = maxPos + 1;
+  } else {
+    const actorPos = getMemberHighestPosition(actorId, ctx.server, ctx.roles, ctx.member);
+    if (actorPos <= 0) {
+      res.status(403).json({ error: 'Your role position is too low to create roles.' });
+      return;
+    }
+    const maxBelow = ctx.roles
+      .filter((r) => r.position < actorPos)
+      .reduce((m, r) => Math.max(m, r.position), 0);
+    if (maxBelow + 1 < actorPos) {
+      position = maxBelow + 1;
+    } else {
+      for (const r of store.db.roles) {
+        if (r.serverId === serverId && r.position >= actorPos) {
+          r.position += 1;
+        }
+      }
+      position = actorPos;
+    }
+  }
+
   const role: Role = {
     id: createId('role'),
     serverId,
     name,
     color,
-    position: maxPos + 1,
+    position,
     isDefault: false,
-    permissions: sanitizeRolePermissions(req.body?.permissions || {}),
+    permissions,
   };
   store.db.roles.push(role);
   store.scheduleSave();
@@ -1100,7 +1628,8 @@ app.post('/api/servers/:serverId/roles', requireAuth, (req: AuthedRequest, res) 
 app.patch('/api/servers/:serverId/roles/:roleId', requireAuth, (req: AuthedRequest, res) => {
   const serverId = String(req.params.serverId);
   const roleId = String(req.params.roleId);
-  const ctx = store.getServerPermissions(serverId, req.user!.id);
+  const actorId = req.user!.id;
+  const ctx = store.getServerPermissions(serverId, actorId);
   if (!ctx || !ctx.perms.manageRoles) {
     res.status(403).json({ error: 'You need Manage Roles permission.' });
     return;
@@ -1110,11 +1639,24 @@ app.patch('/api/servers/:serverId/roles/:roleId', requireAuth, (req: AuthedReque
     res.status(404).json({ error: 'Role not found.' });
     return;
   }
+  const isOwner = ctx.server.ownerId === actorId;
+  if (!isOwner && !canManageRole(actorId, ctx.server, ctx.roles, ctx.member, role)) {
+    res.status(403).json({ error: 'You cannot edit a role at or above your highest role.' });
+    return;
+  }
+  if (req.body?.permissions && typeof req.body.permissions === 'object') {
+    const nextPermissions = sanitizeRolePermissions(req.body.permissions);
+    if (!isOwner) {
+      const forbidden = getForbiddenPermissionGrants(ctx.perms, nextPermissions, role.permissions);
+      if (forbidden.length > 0) {
+        res.status(403).json({ error: 'You cannot modify or grant permissions you do not have.' });
+        return;
+      }
+    }
+    role.permissions = nextPermissions;
+  }
   if (typeof req.body?.name === 'string' && !role.isDefault) role.name = req.body.name.trim().slice(0, 32) || role.name;
   if (typeof req.body?.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(req.body.color)) role.color = req.body.color;
-  if (req.body?.permissions && typeof req.body.permissions === 'object') {
-    role.permissions = sanitizeRolePermissions(req.body.permissions);
-  }
   store.scheduleSave();
   broadcastServerSnapshot(serverId);
   res.json({ role });
@@ -1123,7 +1665,8 @@ app.patch('/api/servers/:serverId/roles/:roleId', requireAuth, (req: AuthedReque
 app.delete('/api/servers/:serverId/roles/:roleId', requireAuth, (req: AuthedRequest, res) => {
   const serverId = String(req.params.serverId);
   const roleId = String(req.params.roleId);
-  const ctx = store.getServerPermissions(serverId, req.user!.id);
+  const actorId = req.user!.id;
+  const ctx = store.getServerPermissions(serverId, actorId);
   if (!ctx || !ctx.perms.manageRoles) {
     res.status(403).json({ error: 'You need Manage Roles permission.' });
     return;
@@ -1131,6 +1674,10 @@ app.delete('/api/servers/:serverId/roles/:roleId', requireAuth, (req: AuthedRequ
   const role = store.db.roles.find((r) => r.id === roleId && r.serverId === serverId);
   if (!role || role.isDefault) {
     res.status(400).json({ error: 'Default role cannot be deleted.' });
+    return;
+  }
+  if (!canManageRole(actorId, ctx.server, ctx.roles, ctx.member, role)) {
+    res.status(403).json({ error: 'You cannot delete a role at or above your highest role.' });
     return;
   }
   store.db.roles = store.db.roles.filter((r) => r.id !== roleId);
@@ -1146,7 +1693,7 @@ app.delete('/api/servers/:serverId/roles/:roleId', requireAuth, (req: AuthedRequ
   res.json({ ok: true });
 });
 
-app.post('/api/servers/:serverId/invites', requireAuth, (req: AuthedRequest, res) => {
+app.post('/api/servers/:serverId/invites', requireAuth, inviteCreateLimit, (req: AuthedRequest, res) => {
   const serverId = String(req.params.serverId);
   const ctx = store.getServerPermissions(serverId, req.user!.id);
   if (!ctx || !ctx.perms.createInvites) {
@@ -1170,7 +1717,7 @@ app.post('/api/servers/:serverId/invites', requireAuth, (req: AuthedRequest, res
   res.status(201).json({ invite });
 });
 
-app.post('/api/invites/:code/join', requireAuth, (req: AuthedRequest, res) => {
+app.post('/api/invites/:code/join', requireAuth, inviteJoinLimit, (req: AuthedRequest, res) => {
   const rawCode = String(req.params.code || '').trim();
   const code = rawCode.includes('/') ? rawCode.split('/').filter(Boolean).pop() || rawCode : rawCode;
   const invite = store.db.invites.find((i) => i.code.toLowerCase() === code.toLowerCase());
@@ -1279,6 +1826,10 @@ app.post('/api/servers/:serverId/channels', requireAuth, (req: AuthedRequest, re
     : 'none';
   const topic = typeof req.body?.topic === 'string' ? req.body.topic.trim().slice(0, 180) : '';
   const categoryId = typeof req.body?.categoryId === 'string' && req.body.categoryId ? req.body.categoryId : null;
+  if (categoryId && !store.db.categories.some((c) => c.id === categoryId && c.serverId === serverId)) {
+    res.status(400).json({ error: 'Category does not belong to this server.' });
+    return;
+  }
   const isPrivate = Boolean(req.body?.isPrivate);
   const validRoleIds = new Set(ctx.roles.map((r) => r.id));
   const allowedRoleIds = Array.isArray(req.body?.allowedRoleIds)
@@ -1313,8 +1864,8 @@ app.post('/api/servers/:serverId/smart-room', requireAuth, (req: AuthedRequest, 
   const me = req.user!;
   const serverId = String(req.params.serverId);
   const ctx = store.getServerPermissions(serverId, req.user!.id);
-  if (!ctx || !ctx.member) {
-    res.status(403).json({ error: 'Not a member of this server.' });
+  if (!ctx || !ctx.perms.manageChannels) {
+    res.status(403).json({ error: 'You need Manage Channels permission.' });
     return;
   }
   const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 40) : '';
@@ -1413,7 +1964,12 @@ app.patch('/api/servers/:serverId/channels/:channelId', requireAuth, (req: Authe
   if (typeof req.body?.topic === 'string') channel.topic = req.body.topic.trim().slice(0, 180);
   if (typeof req.body?.isPrivate === 'boolean') channel.isPrivate = req.body.isPrivate;
   if (req.body?.categoryId === null || typeof req.body?.categoryId === 'string') {
-    channel.categoryId = req.body.categoryId || null;
+    const nextCategoryId = req.body.categoryId || null;
+    if (nextCategoryId && !store.db.categories.some((c) => c.id === nextCategoryId && c.serverId === serverId)) {
+      res.status(400).json({ error: 'Category does not belong to this server.' });
+      return;
+    }
+    channel.categoryId = nextCategoryId;
   }
   if (['none', 'gaming', 'event', 'lfg', 'discussion'].includes(req.body?.smartMode)) {
     channel.smartMode = req.body.smartMode;
@@ -1446,7 +2002,7 @@ app.delete('/api/servers/:serverId/channels/:channelId', requireAuth, (req: Auth
 // ========================
 // MESSAGES, PINS & SEARCH
 // ========================
-app.get('/api/messages/:scopeType/:scopeId', requireAuth, (req: AuthedRequest, res) => {
+app.get('/api/messages/:scopeType(channel|dm)/:scopeId', requireAuth, (req: AuthedRequest, res) => {
   const scopeType = req.params.scopeType === 'dm' ? 'dm' : 'channel';
   const scopeId = String(req.params.scopeId);
   if (!canReadScope(req.user!.id, scopeType, scopeId)) {
@@ -1455,7 +2011,8 @@ app.get('/api/messages/:scopeType/:scopeId', requireAuth, (req: AuthedRequest, r
   }
   const q = String(req.query.q || '').trim().toLowerCase();
   const pinnedOnly = req.query.pinned === 'true';
-  const limitNum = Math.min(Math.max(Number(req.query.limit || 80), 1), 200);
+  const parsedLimit = Number(req.query.limit);
+  const limitNum = Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(Math.floor(parsedLimit), 200) : 80;
 
   let list = store.db.messages.filter((m) => m.scopeType === scopeType && m.scopeId === scopeId && !m.deleted);
   if (pinnedOnly) list = list.filter((m) => m.pinned);
@@ -1463,7 +2020,7 @@ app.get('/api/messages/:scopeType/:scopeId', requireAuth, (req: AuthedRequest, r
   res.json({ messages: list.slice(-limitNum).map((m) => store.enrichMessage(m, req.user!.id)) });
 });
 
-app.post('/api/messages/:scopeType/:scopeId', requireAuth, (req: AuthedRequest, res) => {
+app.post('/api/messages/:scopeType(channel|dm)/:scopeId', requireAuth, messageSendLimit, (req: AuthedRequest, res) => {
   const me = req.user!;
   const scopeType = req.params.scopeType === 'dm' ? 'dm' : 'channel';
   const scopeId = String(req.params.scopeId);
@@ -1496,6 +2053,12 @@ app.post('/api/messages/:scopeType/:scopeId', requireAuth, (req: AuthedRequest, 
     const ctx = ch ? store.getServerPermissions(ch.serverId, me.id) : null;
     if (ctx && !ctx.perms.uploadFiles) {
       res.status(403).json({ error: 'You do not have permission to attach files in this channel.' });
+      return;
+    }
+  }
+  for (const att of attachments) {
+    if (!canReferenceUrl(me.id, att.url)) {
+      res.status(403).json({ error: 'You do not have permission to attach one or more referenced files.' });
       return;
     }
   }
@@ -1751,13 +2314,24 @@ app.post('/api/messages/:messageId/reactions', requireAuth, (req: AuthedRequest,
 
 app.post('/api/read/:scopeId', requireAuth, (req: AuthedRequest, res) => {
   const scopeId = String(req.params.scopeId);
+  const isChannel = store.db.channels.some((c) => c.id === scopeId);
+  const isDm = !isChannel && store.db.conversations.some((c) => c.id === scopeId);
+  if (!isChannel && !isDm) {
+    res.status(404).json({ error: 'Channel or conversation not found.' });
+    return;
+  }
+  const scopeType = isChannel ? 'channel' : 'dm';
+  if (!canReadScope(req.user!.id, scopeType, scopeId)) {
+    res.status(403).json({ error: 'You do not have access to this conversation.' });
+    return;
+  }
   res.json({ scopeId, readAt: store.markScopeRead(req.user!.id, scopeId) });
 });
 
 // ========================
 // FRIENDS & DIRECT MESSAGES
 // ========================
-app.post('/api/friends/request', requireAuth, (req: AuthedRequest, res) => {
+app.post('/api/friends/request', requireAuth, friendRequestLimit, (req: AuthedRequest, res) => {
   const me = req.user!;
   const username = typeof req.body?.username === 'string' ? normalizeUsername(req.body.username) : '';
   const target = username
@@ -1862,7 +2436,7 @@ app.get('/api/friends', requireAuth, (req: AuthedRequest, res) => {
   });
 });
 
-app.post('/api/conversations', requireAuth, (req: AuthedRequest, res) => {
+app.post('/api/conversations', requireAuth, conversationCreateLimit, (req: AuthedRequest, res) => {
   const me = req.user!;
   const participantIdsRaw: string[] = Array.isArray(req.body?.participantIds)
     ? req.body.participantIds.filter((id: unknown): id is string => typeof id === 'string')
@@ -1964,11 +2538,38 @@ app.use('/api', (_req, res) => {
 // HTTP + WEBSOCKET + WEBRTC SIGNALING
 // ========================
 const httpServer = http.createServer(app);
-const wss = new WebSocketServer({ noServer: true });
+const wss = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD_BYTES });
 
 httpServer.on('upgrade', (req, socket, head) => {
-  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-  if (url.pathname !== '/ws') {
+  if (shuttingDown) {
+    socket.write(
+      'HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nServer shutting down'
+    );
+    socket.destroy();
+    return;
+  }
+  let pathname = '';
+  try {
+    pathname = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`).pathname;
+  } catch {
+    socket.destroy();
+    return;
+  }
+  if (pathname !== '/ws') {
+    const wsProto = req.headers['sec-websocket-protocol'];
+    const isViteDevUpgrade =
+      process.env.NODE_ENV !== 'production' &&
+      process.env.DISABLE_HMR !== 'true' &&
+      pathname === '/__vite_hmr' &&
+      (wsProto === 'vite-hmr' || wsProto === 'vite-ping');
+    if (isViteDevUpgrade) return;
+    socket.destroy();
+    return;
+  }
+  if (!isAllowedWsOrigin(req)) {
+    socket.write(
+      'HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nForbidden origin'
+    );
     socket.destroy();
     return;
   }
@@ -1977,23 +2578,69 @@ httpServer.on('upgrade', (req, socket, head) => {
   });
 });
 
+let socketIdSeq = 0;
+
+const heartbeatTimer = setInterval(() => {
+  for (const client of wss.clients) {
+    if (client.readyState !== WebSocket.OPEN) continue;
+    const meta = socketMeta.get(client);
+    if (meta && !store.isSessionHashValid(meta.tokenHash)) {
+      revokeSocket(client, 'Session expired or revoked');
+      continue;
+    }
+    if (aliveSockets.get(client) === false) {
+      client.terminate();
+      continue;
+    }
+    aliveSockets.set(client, false);
+    try {
+      client.ping();
+    } catch {
+      client.terminate();
+    }
+  }
+}, heartbeatIntervalMs);
+heartbeatTimer.unref?.();
+
 wss.on('connection', (ws, req) => {
+  const socketId = `sock_${++socketIdSeq}`;
   let boundUserId: string | null = null;
+  let boundTokenHash: string | null = null;
+  let authAttempts = 0;
   let authTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const bindUser = (user: StoredUser) => {
-    if (boundUserId) return;
+  aliveSockets.set(ws, true);
+  ws.on('pong', () => {
+    aliveSockets.set(ws, true);
+  });
+
+  const notifyThrottled = (eventName: string) => {
+    if (wsErrorNoticeLimiter.check(`err:${socketId}`).allowed) {
+      sendWs(ws, 'error', { error: `Rate limit exceeded for "${eventName}". Please slow down.` });
+    }
+  };
+
+  const bindUser = (user: StoredUser, tokenHash: string) => {
+    if (boundUserId || revokedSockets.has(ws)) return;
     boundUserId = user.id;
+    boundTokenHash = tokenHash;
     if (authTimer) {
       clearTimeout(authTimer);
       authTimer = null;
     }
-    let set = socketsByUser.get(user.id);
-    if (!set) {
-      set = new Set();
-      socketsByUser.set(user.id, set);
+    socketMeta.set(ws, { userId: user.id, tokenHash });
+    let userSet = socketsByUser.get(user.id);
+    if (!userSet) {
+      userSet = new Set();
+      socketsByUser.set(user.id, userSet);
     }
-    set.add(ws);
+    userSet.add(ws);
+    let sessionSet = socketsBySessionHash.get(tokenHash);
+    if (!sessionSet) {
+      sessionSet = new Set();
+      socketsBySessionHash.set(tokenHash, sessionSet);
+    }
+    sessionSet.add(ws);
     const becameOnline = store.markSocketConnected(user.id);
     sendWs(ws, 'ready', { userId: user.id });
     if (becameOnline) broadcastPresence(user);
@@ -2002,35 +2649,74 @@ wss.on('connection', (ws, req) => {
   const { token } = extractToken(req);
   if (token) {
     const user = store.resolveSession(token);
-    if (user) bindUser(user);
+    if (user) bindUser(user, sha256(token));
   }
   if (!boundUserId) {
     authTimer = setTimeout(() => {
       if (!boundUserId) ws.close(4001, 'Unauthorized');
     }, 5000);
+    authTimer.unref?.();
   }
 
   ws.on('message', (raw) => {
+    if (revokedSockets.has(ws)) return;
+    const hardCap = wsSocketHardCapLimiter.check(`hard:${socketId}`);
+    if (!hardCap.allowed) {
+      ws.close(1008, 'Rate limit exceeded');
+      return;
+    }
+    if (!wsSocketFrameLimiter.check(`frame:${socketId}`).allowed) {
+      notifyThrottled('messages');
+      return;
+    }
+
     try {
       const data = JSON.parse(String(raw)) as { event?: string; payload?: Record<string, unknown> };
       if (data.event === 'auth' && !boundUserId) {
-        const user = store.resolveSession(typeof data.payload?.token === 'string' ? data.payload.token : '');
+        authAttempts += 1;
+        if (authAttempts > WS_MAX_AUTH_ATTEMPTS) {
+          ws.close(4001, 'Unauthorized');
+          return;
+        }
+        const rawAuthToken = typeof data.payload?.token === 'string' ? data.payload.token : '';
+        const user = store.resolveSession(rawAuthToken);
         if (!user) {
           ws.close(4001, 'Unauthorized');
           return;
         }
-        bindUser(user);
+        bindUser(user, sha256(rawAuthToken));
         return;
       }
-      if (!boundUserId) return;
+      if (!boundUserId || !boundTokenHash) return;
+      if (!store.isSessionHashValid(boundTokenHash)) {
+        revokeSocket(ws, 'Session expired or revoked');
+        return;
+      }
       const user = store.getUserById(boundUserId);
-      if (!user) return;
+      if (!user) {
+        revokeSocket(ws, 'Session expired or revoked');
+        return;
+      }
 
       if (data.event === 'typing') {
+        if (!wsTypingLimiter.check(`typing:${user.id}`).allowed) {
+          notifyThrottled('typing');
+          return;
+        }
         const scopeType = data.payload?.scopeType === 'dm' ? 'dm' : 'channel';
         const scopeId = typeof data.payload?.scopeId === 'string' ? data.payload.scopeId : '';
         const active = Boolean(data.payload?.active);
         if (!scopeId || !canReadScope(user.id, scopeType, scopeId)) return;
+        if (active) {
+          const cooldownKey = `${user.id}:${scopeId}`;
+          const now = Date.now();
+          const lastAt = wsTypingActiveCooldown.get(cooldownKey) || 0;
+          if (now - lastAt < 1000) return;
+          if (wsTypingActiveCooldown.size > 10_000) wsTypingActiveCooldown.clear();
+          wsTypingActiveCooldown.set(cooldownKey, now);
+        } else {
+          wsTypingActiveCooldown.delete(`${user.id}:${scopeId}`);
+        }
         const recipients =
           scopeType === 'channel'
             ? store.getChannelViewerIds(scopeId)
@@ -2044,6 +2730,10 @@ wss.on('connection', (ws, req) => {
 
       // Real WebRTC voice room join / leave / state / SDP+ICE signaling
       if (data.event === 'voice:join') {
+        if (!wsVoiceJoinLimiter.check(`vjoin:${user.id}`).allowed) {
+          notifyThrottled('voice:join');
+          return;
+        }
         const channelId = typeof data.payload?.channelId === 'string' ? data.payload.channelId : '';
         const ch = store.db.channels.find((c) => c.id === channelId && c.kind === 'voice');
         if (!ch) return;
@@ -2073,27 +2763,64 @@ wss.on('connection', (ws, req) => {
       }
 
       if (data.event === 'voice:leave') {
+        if (!wsVoiceLeaveLimiter.check(`vleave:${user.id}`).allowed) {
+          notifyThrottled('voice:leave');
+          return;
+        }
         const left = store.leaveAllVoiceRooms(user.id);
         for (const cid of left) broadcastVoiceChannel(cid);
       }
 
       if (data.event === 'voice:state') {
+        if (!wsVoiceStateLimiter.check(`vstate:${user.id}`).allowed) {
+          notifyThrottled('voice:state');
+          return;
+        }
         const channelId = typeof data.payload?.channelId === 'string' ? data.payload.channelId : '';
         if (!channelId) return;
+        const room = store.voiceRooms.get(channelId);
+        if (!room || !room.has(user.id)) return;
+        const ch = store.db.channels.find((c) => c.id === channelId && c.kind === 'voice');
+        if (!ch) return;
+
+        let nextSharingScreen =
+          typeof data.payload?.sharingScreen === 'boolean' ? data.payload.sharingScreen : undefined;
+        if (nextSharingScreen === true) {
+          const ctx = store.getServerPermissions(ch.serverId, user.id);
+          if (
+            !ctx ||
+            !ctx.member ||
+            !canViewChannel(user.id, ctx.server, ch, ctx.roles, ctx.member) ||
+            !ctx.perms.shareScreen
+          ) {
+            sendWs(ws, 'voice:error', {
+              code: 'share_screen_forbidden',
+              channelId,
+              error: 'You do not have permission to share your screen in this voice room.',
+            });
+            nextSharingScreen = false;
+          }
+        }
+
         const updated = store.updateVoiceParticipant(user.id, channelId, {
           muted: typeof data.payload?.muted === 'boolean' ? data.payload.muted : undefined,
           deafened: typeof data.payload?.deafened === 'boolean' ? data.payload.deafened : undefined,
-          sharingScreen: typeof data.payload?.sharingScreen === 'boolean' ? data.payload.sharingScreen : undefined,
+          sharingScreen: nextSharingScreen,
           speaking: typeof data.payload?.speaking === 'boolean' ? data.payload.speaking : undefined,
         });
         if (updated) broadcastVoiceChannel(channelId);
       }
 
       if (data.event === 'voice:signal') {
+        if (!wsVoiceSignalLimiter.check(`vsig:${user.id}`).allowed) {
+          notifyThrottled('voice:signal');
+          return;
+        }
         const channelId = typeof data.payload?.channelId === 'string' ? data.payload.channelId : '';
         const targetUserId = typeof data.payload?.targetUserId === 'string' ? data.payload.targetUserId : '';
         const signal = data.payload?.signal;
-        if (!channelId || !targetUserId || !signal) return;
+        if (!channelId || !targetUserId || !signal || typeof signal !== 'object') return;
+        if (JSON.stringify(signal).length > WS_MAX_SIGNAL_BYTES) return;
         const room = store.voiceRooms.get(channelId);
         if (!room || !room.has(user.id) || !room.has(targetUserId)) return;
         broadcastToUsers([targetUserId], 'voice:signal', {
@@ -2104,6 +2831,10 @@ wss.on('connection', (ws, req) => {
       }
 
       if (data.event === 'ping') {
+        if (!wsPingLimiter.check(`ping:${socketId}`).allowed) {
+          notifyThrottled('ping');
+          return;
+        }
         sendWs(ws, 'pong', { t: Date.now() });
       }
     } catch {
@@ -2111,25 +2842,127 @@ wss.on('connection', (ws, req) => {
     }
   });
 
+  ws.on('error', (err) => {
+    const code = (err as { code?: string } | undefined)?.code;
+    if (code === 'WS_ERR_UNSUPPORTED_MESSAGE_LENGTH') return;
+    try {
+      ws.terminate();
+    } catch {
+      // ignore teardown errors
+    }
+  });
+
   ws.on('close', () => {
     if (authTimer) clearTimeout(authTimer);
-    if (!boundUserId) return;
-    const set = socketsByUser.get(boundUserId);
-    if (set) {
-      set.delete(ws);
-      if (set.size === 0) socketsByUser.delete(boundUserId);
-    }
-    const wentOffline = store.markSocketDisconnected(boundUserId);
-    if (wentOffline) {
-      const left = store.leaveAllVoiceRooms(boundUserId);
-      for (const cid of left) broadcastVoiceChannel(cid);
-      const user = store.getUserById(boundUserId);
-      if (user) broadcastPresence(user);
-    }
+    wsSocketFrameLimiter.delete(`frame:${socketId}`);
+    wsSocketHardCapLimiter.delete(`hard:${socketId}`);
+    wsPingLimiter.delete(`ping:${socketId}`);
+    wsErrorNoticeLimiter.delete(`err:${socketId}`);
+    detachSocket(ws);
   });
 });
 
+  const close = (closeOptions: { flush?: boolean; graceMs?: number } = {}): Promise<void> => {
+    if (closePromise) return closePromise;
+    shuttingDown = true;
+    const graceMs = Math.max(0, closeOptions.graceMs ?? shutdownGraceMs);
+    const shouldFlush = closeOptions.flush !== false;
+
+    closePromise = (async () => {
+      clearInterval(heartbeatTimer);
+      for (const timer of revokeTimers) clearTimeout(timer);
+      revokeTimers.clear();
+      limiters.disposeAll();
+      wsTypingActiveCooldown.clear();
+
+      // Stop accepting new HTTP connections right away.
+      const httpClosed = new Promise<void>((resolve) => {
+        if (!httpServer.listening) {
+          resolve();
+          return;
+        }
+        const forceTimer = setTimeout(() => {
+          httpServer.closeAllConnections?.();
+          resolve();
+        }, Math.max(graceMs + 500, 1500));
+        forceTimer.unref?.();
+        httpServer.close(() => {
+          clearTimeout(forceTimer);
+          resolve();
+        });
+        httpServer.closeIdleConnections?.();
+      });
+
+      // Notify connected WebSocket clients cleanly before terminating stragglers.
+      const openClients = Array.from(wss.clients);
+      if (openClients.length > 0) {
+        const wsDrain = Promise.all(
+          openClients.map(
+            (client) =>
+              new Promise<void>((resolve) => {
+                if (client.readyState === WebSocket.CLOSED) {
+                  resolve();
+                  return;
+                }
+                const finish = () => {
+                  clearTimeout(timer);
+                  resolve();
+                };
+                const timer = setTimeout(() => {
+                  if (client.readyState !== WebSocket.CLOSED) {
+                    try {
+                      client.terminate();
+                    } catch {
+                      // ignore terminate error
+                    }
+                  }
+                  resolve();
+                }, graceMs);
+                timer.unref?.();
+                client.once('close', finish);
+                try {
+                  client.close(1001, 'Server shutting down');
+                } catch {
+                  try {
+                    client.terminate();
+                  } catch {
+                    // ignore terminate error
+                  }
+                  finish();
+                }
+              })
+          )
+        );
+        await wsDrain;
+      }
+
+      await new Promise<void>((resolve) => wss.close(() => resolve()));
+      await httpClosed;
+
+      if (shouldFlush && store.hasPendingChanges()) {
+        const result = store.flushSync();
+        lastFlushOk = result.ok;
+      } else {
+        store.cancelScheduledSave();
+      }
+    })();
+
+    return closePromise;
+  };
+
+  return {
+    app,
+    httpServer,
+    wss,
+    store,
+    close,
+    isShuttingDown: () => shuttingDown,
+    wasLastFlushOk: () => lastFlushOk,
+  };
+}
+
 async function start(): Promise<void> {
+  const { app, httpServer, store, close, wasLastFlushOk } = createEmberServer();
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
@@ -2137,27 +2970,95 @@ async function start(): Promise<void> {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   } else {
+    const { createServer: createViteServer } = await import('vite');
+    const enableHmr = process.env.DISABLE_HMR !== 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: enableHmr,
+        ws: enableHmr ? { server: httpServer, path: '/__vite_hmr' } : false,
+      },
       appType: 'spa',
     });
+    if (!enableHmr) {
+      app.get('/@vite/client', async (_req, res, next) => {
+        try {
+          const result = await vite.transformRequest('/@vite/client');
+          if (!result?.code) {
+            next();
+            return;
+          }
+          // Vite 8 still calls wsTransport.connect() (default port 24678) even when hmr/ws are false.
+          const patched = result.code.replace(
+            'await wsTransport.connect(handlers);',
+            'return;'
+          );
+          res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-cache');
+          res.send(patched);
+        } catch {
+          next();
+        }
+      });
+    }
     app.use(vite.middlewares);
   }
-  httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`EMBER server listening on http://localhost:${PORT}`);
+
+  await new Promise<void>((resolve, reject) => {
+    httpServer.once('error', reject);
+    httpServer.listen(PORT, '0.0.0.0', () => {
+      httpServer.off('error', reject);
+      console.log(`EMBER server listening on http://localhost:${PORT}`);
+      resolve();
+    });
   });
+
+  let shutdownStarted = false;
+  const shutdown = (signal: NodeJS.Signals) => {
+    if (shutdownStarted) return;
+    shutdownStarted = true;
+    console.log(`[EMBER server] Received ${signal}. Starting graceful shutdown...`);
+    const forcedExit = setTimeout(() => {
+      console.error('[EMBER server] Graceful shutdown timed out; forcing exit.');
+      if (store.hasPendingChanges()) store.flushSync();
+      process.exit(1);
+    }, 10_000);
+    forcedExit.unref?.();
+
+    close({ flush: true })
+      .then(() => {
+        clearTimeout(forcedExit);
+        let exitCode = wasLastFlushOk() ? 0 : 1;
+        if (store.hasPendingChanges()) {
+          const finalFlush = store.flushSync();
+          if (!finalFlush.ok) exitCode = 1;
+        }
+        console.log(`[EMBER server] Graceful shutdown complete (exit ${exitCode}).`);
+        process.exit(exitCode);
+      })
+      .catch((err) => {
+        clearTimeout(forcedExit);
+        console.error('[EMBER server] Error during graceful shutdown:', err instanceof Error ? err.message : 'Unknown error');
+        if (store.hasPendingChanges()) store.flushSync();
+        process.exit(1);
+      });
+  };
+
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
 }
 
-process.on('SIGINT', () => {
-  store.flushSync();
-  process.exit(0);
-});
-process.on('SIGTERM', () => {
-  store.flushSync();
-  process.exit(0);
-});
+const isMainModule =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
-start().catch((err) => {
-  console.error('Failed to start EMBER server:', err);
-  process.exit(1);
-});
+if (isMainModule && process.env.EMBER_NO_AUTOSTART !== '1') {
+  start().catch((err) => {
+    if (err instanceof StoreLoadError) {
+      console.error(`[EMBER server] Startup aborted: ${err.message}`);
+    } else {
+      console.error('Failed to start EMBER server:', err instanceof Error ? err.message : err);
+    }
+    process.exit(1);
+  });
+}

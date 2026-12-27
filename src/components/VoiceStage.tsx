@@ -86,13 +86,13 @@ export const VoiceStage: React.FC<VoiceStageProps> = ({
 
   return (
     <div className="flex-1 flex flex-col min-w-0 h-full bg-[var(--bg-canvas)]">
-      <header className="h-12 shrink-0 px-4 flex items-center justify-between gap-3 border-b border-[var(--border-subtle)]">
+      <header className="h-12 shrink-0 px-3 sm:px-4 flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] pt-safe">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={onOpenMobileNav}
             aria-label="Open navigation"
-            className="lg:hidden w-9 h-9 -ml-1 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            className="lg:hidden w-10 h-10 -ml-1 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
           >
             <Menu className="w-5 h-5" />
           </button>
@@ -197,13 +197,13 @@ export const VoiceStage: React.FC<VoiceStageProps> = ({
               return (
                 <div
                   key={p.userId}
-                  className={`p-5 rounded-xl bg-[var(--bg-sidebar)] border flex flex-col items-center text-center gap-3 transition-colors ${
-                    isSpeaking ? 'border-emerald-500/80' : 'border-[var(--border-subtle)]'
+                  className={`p-5 rounded-2xl bg-[var(--bg-elevated)] border flex flex-col items-center text-center gap-3 transition-colors ${
+                    isSpeaking ? 'border-emerald-500/75' : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
                   }`}
                 >
                   <div
                     className={`rounded-full p-1 transition-colors ${
-                      isSpeaking ? 'bg-emerald-500/20' : 'bg-transparent'
+                      isSpeaking ? 'bg-emerald-500/18' : 'bg-transparent'
                     }`}
                   >
                     <Avatar name={name} src={p.user?.avatarUrl} size="xl" />
@@ -250,7 +250,7 @@ export const VoiceStage: React.FC<VoiceStageProps> = ({
       </div>
 
       {/* Bottom Voice Control Dock */}
-      <div className="shrink-0 px-4 py-3.5 border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex items-center justify-center gap-2.5">
+      <div className="shrink-0 px-3 sm:px-4 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-wrap items-center justify-center gap-2 pb-safe">
         {inThisRoom ? (
           <>
             <button
@@ -259,7 +259,7 @@ export const VoiceStage: React.FC<VoiceStageProps> = ({
               title={activeSession.muted ? 'Unmute microphone' : 'Mute microphone'}
               className={`h-10 px-4 rounded-lg inline-flex items-center gap-2 text-xs font-medium border transition-colors ${
                 activeSession.muted
-                  ? 'bg-red-950/60 border-red-800 text-red-200'
+                  ? 'bg-[var(--ember-danger-surface)] border-[var(--ember-danger-border)] text-[var(--ember-danger-text)]'
                   : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
               }`}
             >
@@ -273,7 +273,7 @@ export const VoiceStage: React.FC<VoiceStageProps> = ({
               title={activeSession.deafened ? 'Undeafen audio' : 'Deafen audio'}
               className={`h-10 px-4 rounded-lg inline-flex items-center gap-2 text-xs font-medium border transition-colors ${
                 activeSession.deafened
-                  ? 'bg-red-950/60 border-red-800 text-red-200'
+                  ? 'bg-[var(--ember-danger-surface)] border-[var(--ember-danger-border)] text-[var(--ember-danger-text)]'
                   : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
               }`}
             >
@@ -299,7 +299,7 @@ export const VoiceStage: React.FC<VoiceStageProps> = ({
             <button
               type="button"
               onClick={onLeave}
-              className="h-10 px-4 rounded-lg inline-flex items-center gap-2 text-xs font-medium bg-red-600 hover:bg-red-700 text-white transition-colors"
+              className="h-10 px-4 rounded-lg inline-flex items-center gap-2 text-xs font-medium bg-[var(--ember-accent)] hover:bg-[var(--ember-accent-hover)] text-white transition-colors"
             >
               <PhoneOff className="w-4 h-4" />
               <span>Leave</span>

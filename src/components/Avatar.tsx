@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { PresenceStatus } from '../types/ember.ts';
 import { getInitials } from '../lib/permissions.ts';
 import { STATUS_LABELS } from '../types/ember.ts';
@@ -15,10 +15,10 @@ interface AvatarProps {
 
 const SIZE_CLASSES: Record<NonNullable<AvatarProps['size']>, string> = {
   xs: 'w-6 h-6 text-[10px]',
-  sm: 'w-8 h-8 text-xs',
+  sm: 'w-8 h-8 text-[11px]',
   md: 'w-9 h-9 text-xs',
   lg: 'w-11 h-11 text-sm',
-  xl: 'w-16 h-16 text-xl',
+  xl: 'w-16 h-16 text-lg',
 };
 
 const DOT_CLASSES: Record<NonNullable<AvatarProps['size']>, string> = {
@@ -32,7 +32,7 @@ const DOT_CLASSES: Record<NonNullable<AvatarProps['size']>, string> = {
 const STATUS_COLOR: Record<PresenceStatus, string> = {
   online: 'bg-emerald-500',
   idle: 'bg-amber-500',
-  dnd: 'bg-red-500',
+  dnd: 'bg-[#d92d35]',
   offline: 'bg-zinc-500',
 };
 
@@ -46,13 +46,18 @@ export const Avatar: React.FC<AvatarProps> = ({
   className = '',
 }) => {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
   const roundedClass = square ? 'rounded-xl' : 'rounded-full';
   const showImage = Boolean(src && !failed);
 
   return (
     <div className={`relative inline-flex shrink-0 ${className}`}>
       <div
-        className={`${SIZE_CLASSES[size]} ${roundedClass} overflow-hidden flex items-center justify-center font-display font-semibold select-none bg-[#231919] text-[#f4eaea] border border-[var(--border-subtle)]`}
+        className={`${SIZE_CLASSES[size]} ${roundedClass} overflow-hidden flex items-center justify-center font-display font-semibold tracking-tight select-none bg-[var(--ember-avatar-bg)] text-[var(--ember-avatar-fg)] border border-[var(--border-subtle)]`}
       >
         {showImage ? (
           <img

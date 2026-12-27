@@ -125,6 +125,76 @@ export function getMemberHighestRole(roles: Role[], member: ServerMember | undef
   return assigned[0] || null;
 }
 
+export function getMemberHighestPosition(
+  userId: string,
+  server: Server,
+  roles: Role[],
+  member: ServerMember | undefined
+): number {
+  if (server.ownerId === userId) return Infinity;
+  return getMemberHighestRole(roles, member)?.position ?? 0;
+}
+
+export function hasAllPermissions(
+  actorPerms: RolePermissions,
+  requiredPerms: RolePermissions
+): boolean {
+  if (actorPerms.administrator) return true;
+  if (requiredPerms.administrator) return false;
+  return (Object.keys(requiredPerms) as Array<keyof RolePermissions>).every(
+    (k) => !requiredPerms[k] || Boolean(actorPerms[k])
+  );
+}
+
+export function getForbiddenPermissionGrants(
+  actorPerms: RolePermissions,
+  nextPerms: RolePermissions,
+  existingPerms?: RolePermissions
+): Array<keyof RolePermissions> {
+  if (actorPerms.administrator) return [];
+  const forbidden: Array<keyof RolePermissions> = [];
+  for (const key of Object.keys(nextPerms) as Array<keyof RolePermissions>) {
+    if (actorPerms[key]) continue;
+    const nextVal = Boolean(nextPerms[key]);
+    if (!existingPerms) {
+      if (nextVal) forbidden.push(key);
+    } else if (nextVal !== Boolean(existingPerms[key])) {
+      forbidden.push(key);
+    }
+  }
+  return forbidden;
+}
+
+export function canManageRole(
+  actorId: string,
+  server: Server,
+  roles: Role[],
+  actorMember: ServerMember | undefined,
+  targetRole: Role
+): boolean {
+  if (server.ownerId === actorId) return true;
+  if (!actorMember) return false;
+  const actorPerms = computeMemberPermissions(actorId, server, roles, actorMember);
+  if (!actorPerms.manageRoles) return false;
+  const actorPos = getMemberHighestPosition(actorId, server, roles, actorMember);
+  return targetRole.position < actorPos;
+}
+
+export function canManageMember(
+  actorId: string,
+  server: Server,
+  roles: Role[],
+  actorMember: ServerMember | undefined,
+  targetMember: ServerMember
+): boolean {
+  if (server.ownerId === actorId) return true;
+  if (targetMember.userId === server.ownerId) return false;
+  if (!actorMember) return false;
+  const actorPos = getMemberHighestPosition(actorId, server, roles, actorMember);
+  const targetPos = getMemberHighestPosition(targetMember.userId, server, roles, targetMember);
+  return actorPos > targetPos;
+}
+
 export function formatRelativeTime(iso: string): string {
   const date = new Date(iso);
   const now = new Date();

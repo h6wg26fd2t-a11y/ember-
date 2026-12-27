@@ -3,15 +3,17 @@ import React from 'react';
 interface EmberLogoProps {
   size?: number;
   showWordmark?: boolean;
+  inverted?: boolean;
   className?: string;
 }
 
 /**
- * Original EMBER geometric mark: two precision-cut crimson facets evoking a forged ember.
+ * Original EMBER geometric mark: precision-cut crimson facets evoking a forged ember.
  */
 export const EmberLogo: React.FC<EmberLogoProps> = ({
   size = 28,
   showWordmark = false,
+  inverted = false,
   className = '',
 }) => {
   return (
@@ -25,28 +27,17 @@ export const EmberLogo: React.FC<EmberLogoProps> = ({
         aria-hidden="true"
         className="shrink-0"
       >
-        <path
-          d="M18 3L30 16.5L18 33L6 16.5L18 3Z"
-          fill="#B91C1C"
-        />
-        <path
-          d="M18 3L30 16.5L18 22.5V3Z"
-          fill="#DC2626"
-        />
-        <path
-          d="M18 11.5L23.5 18L18 26L12.5 18L18 11.5Z"
-          fill="#140808"
-          fillOpacity="0.92"
-        />
-        <path
-          d="M18 15.2L20.8 18.6L18 22.6L15.2 18.6L18 15.2Z"
-          fill="#EF4444"
-        />
+        <path d="M18 2.5L30.5 16L18 33.5L5.5 16L18 2.5Z" fill="#9E161E" />
+        <path d="M18 2.5L30.5 16L18 22V2.5Z" fill="#C9222B" />
+        <path d="M18 10L24 17L18 26.5L12 17L18 10Z" fill="#0B090A" fillOpacity="0.95" />
+        <path d="M18 14.2L20.8 17.8L18 22.8L15.2 17.8L18 14.2Z" fill="#E53942" />
       </svg>
       {showWordmark && (
         <span
-          className="font-display font-bold tracking-[0.14em] text-[var(--text-primary)] whitespace-nowrap shrink-0"
-          style={{ fontSize: Math.max(15, Math.round(size * 0.68)) }}
+          className={`font-display font-semibold tracking-[0.18em] whitespace-nowrap shrink-0 ${
+            inverted ? 'text-[#F4F4F6]' : 'text-[var(--text-primary)]'
+          }`}
+          style={{ fontSize: Math.max(14, Math.round(size * 0.62)) }}
         >
           EMBER
         </span>

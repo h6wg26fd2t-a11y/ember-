@@ -191,9 +191,8 @@ export default function App() {
     let cancelled = false;
     (async () => {
       try {
-        const session = await api.me();
+        await api.me();
         if (cancelled) return;
-        setMemoryToken(session.token);
         const boot = await api.bootstrap();
         if (cancelled) return;
         applyBootstrap(boot);
@@ -496,7 +495,10 @@ export default function App() {
           }
 
           if (event === 'voice:error') {
-            const { error } = payload as { error: string };
+            const { error, code } = payload as { error: string; code?: string };
+            if (code === 'share_screen_forbidden') {
+              voiceRef.current.stopScreenShare();
+            }
             setVoiceToast(error || 'Voice connection error.');
             setTimeout(() => setVoiceToast(null), 4000);
           }
@@ -519,8 +521,15 @@ export default function App() {
         }
       };
 
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
         if (closed) return;
+        if (ev.code === 4001) {
+          closed = true;
+          setMemoryToken(null);
+          voiceRef.current.leaveRoom();
+          setUser(null);
+          return;
+        }
         const delay = Math.min(1000 * 2 ** attempt, 10000);
         attempt += 1;
         reconnectTimer = setTimeout(connect, delay);
@@ -780,9 +789,11 @@ export default function App() {
 
   if (booting) {
     return (
-      <div className="h-full w-full flex flex-col items-center justify-center bg-[var(--bg-rail)] gap-4">
-        <EmberLogo size={38} />
-        <p className="text-xs text-[var(--text-muted)] tracking-wider">Loading EMBER…</p>
+      <div className="h-full w-full flex flex-col items-center justify-center bg-[var(--bg-rail)] gap-5 px-6">
+        <EmberLogo size={38} showWordmark />
+        <div className="w-36 h-[2px] rounded-full bg-[var(--border-subtle)] overflow-hidden">
+          <div className="w-1/2 h-full rounded-full bg-[var(--ember-accent)] ember-loader-bar" />
+        </div>
       </div>
     );
   }
@@ -811,7 +822,7 @@ export default function App() {
               );
               setMobileNavOpen(false);
             }}
-            className={`flex-1 min-w-0 px-2.5 py-1.5 rounded-md flex items-center justify-between gap-2 text-[13.5px] transition-colors ${
+            className={`relative flex-1 min-w-0 px-2.5 py-2 lg:py-1.5 rounded-md flex items-center justify-between gap-2 text-[13.5px] transition-colors ${
               active
                 ? 'bg-[var(--bg-active)] text-[var(--text-primary)] font-medium'
                 : unread > 0
@@ -833,7 +844,7 @@ export default function App() {
               ) : ch.isPrivate ? (
                 <Lock className="w-3.5 h-3.5 text-[var(--ember-accent-text)] shrink-0" />
               ) : (
-                <Hash className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                <Hash className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[var(--ember-accent-text)]' : 'text-[var(--text-muted)]'}`} />
               )}
               <span className="truncate">{ch.name}</span>
             </span>
@@ -911,18 +922,18 @@ export default function App() {
   // Shared sidebar content for desktop and mobile drawer
   const renderSidebarRailAndNav = (forceShowChannelSidebar = false) => (
     <div className="flex h-full shrink-0">
-      {/* 1. Far-left circular server navigation rail */}
+      {/* 1. Far-left server navigation rail */}
       <nav
         aria-label="Servers"
-        className="w-[72px] h-full shrink-0 bg-[var(--bg-rail)] border-r border-[var(--border-subtle)] flex flex-col items-center py-3 gap-2 overflow-y-auto ember-scroll"
+        className="w-[68px] h-full shrink-0 bg-[var(--bg-rail)] border-r border-[var(--border-subtle)] flex flex-col items-center py-3 gap-2 overflow-y-auto no-scrollbar pt-safe pb-safe"
       >
         {/* Home / Direct Messages button */}
         <div className="relative flex items-center justify-center w-full shrink-0 group">
           <span
-            className={`absolute left-0 w-1 rounded-r-full bg-[var(--ember-accent)] transition-all ${
-              selectedRailServerId === null
-                ? 'h-9 opacity-100'
-                : 'h-0 opacity-0 group-hover:h-4 group-hover:opacity-80'
+            className={`absolute left-0 w-[3px] rounded-r-full bg-[var(--ember-accent)] transition-all duration-150 ${
+              selectedRailServerId === null && activeView.type !== 'hub'
+                ? 'h-7 opacity-100'
+                : 'h-0 opacity-0 group-hover:h-4 group-hover:opacity-75'
             }`}
           />
           <button
@@ -933,49 +944,49 @@ export default function App() {
               setMobileNavOpen(false);
             }}
             title="Direct messages & Friends"
-            className={`relative w-12 h-12 flex items-center justify-center transition-all duration-150 shrink-0 ${
-              selectedRailServerId === null
-                ? 'bg-[var(--ember-accent)] text-white rounded-2xl'
-                : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:bg-[var(--ember-accent)] hover:text-white rounded-full hover:rounded-2xl'
+            className={`relative w-11 h-11 flex items-center justify-center transition-all duration-150 shrink-0 border ${
+              selectedRailServerId === null && activeView.type !== 'hub'
+                ? 'rounded-2xl bg-[#181012] border-[var(--ember-accent)]/70'
+                : 'rounded-2xl bg-[var(--bg-elevated)] border-[var(--border-subtle)] hover:border-[var(--ember-accent)]/60 hover:bg-[#181012]'
             }`}
           >
-            <EmberLogo size={24} />
+            <EmberLogo size={23} />
             {pendingRequestsCount > 0 && (
-              <span className="absolute -bottom-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-[10px] font-mono font-semibold text-white flex items-center justify-center border-2 border-[var(--bg-rail)]">
+              <span className="absolute -bottom-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[var(--ember-accent)] text-[10px] font-mono font-semibold text-white flex items-center justify-center border-2 border-[var(--bg-rail)]">
                 {pendingRequestsCount}
               </span>
             )}
           </button>
         </div>
 
-        <div className="w-8 h-px bg-[var(--border-subtle)] my-0.5 shrink-0" />
+        <div className="w-7 h-px bg-[var(--border-subtle)] my-0.5 shrink-0" />
 
-        {/* Circular Server Icons */}
+        {/* Server Icons */}
         {servers.map((srv) => {
           const isSelected = selectedRailServerId === srv.id;
           const unread = getServerUnread(srv.id);
           return (
             <div key={srv.id} className="relative flex items-center justify-center w-full shrink-0 group">
               <span
-                className={`absolute left-0 w-1 rounded-r-full transition-all ${
+                className={`absolute left-0 w-[3px] rounded-r-full transition-all duration-150 ${
                   isSelected
-                    ? 'h-9 bg-[var(--ember-accent)] opacity-100'
+                    ? 'h-7 bg-[var(--ember-accent)] opacity-100'
                     : unread > 0
-                      ? 'h-2.5 bg-zinc-200 opacity-100 group-hover:h-5 group-hover:bg-[var(--ember-accent)]'
-                      : 'h-0 bg-[var(--ember-accent)] opacity-0 group-hover:h-4 group-hover:opacity-80'
+                      ? 'h-2 bg-[var(--text-primary)] opacity-90 group-hover:h-4 group-hover:bg-[var(--ember-accent)]'
+                      : 'h-0 bg-[var(--ember-accent)] opacity-0 group-hover:h-4 group-hover:opacity-75'
                 }`}
               />
               <button
                 type="button"
                 onClick={() => openServer(srv.id)}
                 title={srv.name}
-                className="relative w-12 h-12 flex items-center justify-center shrink-0"
+                className="relative w-11 h-11 flex items-center justify-center shrink-0"
               >
                 <div
-                  className={`w-full h-full overflow-hidden flex items-center justify-center font-display font-semibold text-sm border transition-all duration-150 ${
+                  className={`w-full h-full overflow-hidden flex items-center justify-center font-display font-semibold text-[13px] border transition-all duration-150 ${
                     isSelected
-                      ? 'rounded-2xl border-[var(--ember-accent)] bg-[#231414] text-white'
-                      : 'rounded-full group-hover:rounded-2xl border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] group-hover:border-[var(--ember-accent)]'
+                      ? 'rounded-2xl border-[var(--ember-accent)] bg-[#1f1314] text-white'
+                      : 'rounded-full group-hover:rounded-2xl border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] group-hover:border-[var(--ember-accent)]/60'
                   }`}
                 >
                   {srv.iconUrl ? (
@@ -985,7 +996,7 @@ export default function App() {
                   )}
                 </div>
                 {unread > 0 && !isSelected && (
-                  <span className="absolute -bottom-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--ember-accent)] text-[10px] font-mono font-semibold text-white flex items-center justify-center border-2 border-[var(--bg-rail)]">
+                  <span className="absolute -bottom-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[var(--ember-accent)] text-[10px] font-mono font-semibold text-white flex items-center justify-center border-2 border-[var(--bg-rail)]">
                     {unread > 99 ? '99' : unread}
                   </span>
                 )}
@@ -999,28 +1010,37 @@ export default function App() {
           type="button"
           onClick={() => setServerCreateModal({ open: true, tab: 'create' })}
           title="Add a server"
-          className="w-12 h-12 rounded-full hover:rounded-2xl bg-[var(--bg-elevated)] hover:bg-[var(--ember-accent)] text-[var(--ember-accent-text)] hover:text-white border border-[var(--border-subtle)] hover:border-transparent flex items-center justify-center transition-all duration-150 shrink-0"
+          className="w-11 h-11 rounded-full hover:rounded-2xl bg-[var(--bg-elevated)] hover:bg-[var(--ember-accent)] text-[var(--ember-accent-text)] hover:text-white border border-dashed border-[var(--border-strong)] hover:border-transparent flex items-center justify-center transition-all duration-150 shrink-0"
         >
-          <Plus className="w-5 h-5" />
+          <Plus className="w-4 h-4" />
         </button>
 
         {/* Discover / Community Hub */}
-        <button
-          type="button"
-          onClick={() => {
-            setSelectedRailServerId(null);
-            setActiveView({ type: 'hub' });
-            setMobileNavOpen(false);
-          }}
-          title="Discover servers & parties"
-          className={`w-12 h-12 rounded-full hover:rounded-2xl flex items-center justify-center transition-all duration-150 shrink-0 border ${
-            selectedRailServerId === null && activeView.type === 'hub'
-              ? 'rounded-2xl bg-[var(--ember-accent-soft)] border-[var(--ember-accent)] text-[var(--ember-accent-text)]'
-              : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]'
-          }`}
-        >
-          <Compass className="w-5 h-5" />
-        </button>
+        <div className="relative flex items-center justify-center w-full shrink-0 group">
+          <span
+            className={`absolute left-0 w-[3px] rounded-r-full bg-[var(--ember-accent)] transition-all duration-150 ${
+              selectedRailServerId === null && activeView.type === 'hub'
+                ? 'h-7 opacity-100'
+                : 'h-0 opacity-0 group-hover:h-4 group-hover:opacity-75'
+            }`}
+          />
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedRailServerId(null);
+              setActiveView({ type: 'hub' });
+              setMobileNavOpen(false);
+            }}
+            title="Discover servers & parties"
+            className={`w-11 h-11 rounded-full hover:rounded-2xl flex items-center justify-center transition-all duration-150 shrink-0 border ${
+              selectedRailServerId === null && activeView.type === 'hub'
+                ? 'rounded-2xl bg-[var(--ember-accent-soft)] border-[var(--ember-accent)]/70 text-[var(--ember-accent-text)]'
+                : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            <Compass className="w-[18px] h-[18px]" />
+          </button>
+        </div>
 
         <div className="flex-1" />
 
@@ -1031,7 +1051,7 @@ export default function App() {
           onClick={() => setLeftSidebarOpen((v) => !v)}
           title={leftSidebarOpen ? 'Collapse channels sidebar' : 'Expand channels sidebar'}
           aria-label={leftSidebarOpen ? 'Collapse channels sidebar' : 'Expand channels sidebar'}
-          className="hidden lg:flex w-10 h-10 rounded-full hover:rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-active)] text-[var(--text-muted)] hover:text-[var(--text-primary)] items-center justify-center transition-all shrink-0"
+          className="hidden lg:flex w-10 h-10 rounded-xl bg-[var(--bg-elevated)] hover:bg-[var(--bg-active)] border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)] items-center justify-center transition-colors shrink-0"
         >
           {leftSidebarOpen ? (
             <PanelLeftClose className="w-4 h-4" />
@@ -1043,7 +1063,7 @@ export default function App() {
 
       {/* 2. Channel / DM Sidebar */}
       {(forceShowChannelSidebar || leftSidebarOpen) && (
-      <aside className="w-[244px] h-full shrink-0 bg-[var(--bg-sidebar)] border-r border-[var(--border-subtle)] flex flex-col">
+      <aside className="w-[244px] max-w-[calc(100vw-116px)] lg:max-w-none h-full shrink-0 bg-[var(--bg-sidebar)] border-r border-[var(--border-subtle)] flex flex-col pt-safe">
         {selectedRailServerId && activeSnapshot ? (
           <>
             {/* Server Header (48px aligned with chat & right panel) */}
@@ -1062,7 +1082,7 @@ export default function App() {
               {serverMenuOpen && (
                 <>
                   <div className="fixed inset-0 z-30" onClick={() => setServerMenuOpen(false)} />
-                  <div className="absolute left-2.5 right-2.5 top-12 z-40 py-1.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] shadow-2xl ember-scale-in">
+                  <div className="absolute left-2.5 right-2.5 top-12 z-40 py-1.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] ember-shadow-popover ember-scale-in">
                     {(activeServerPerms?.createInvites || activeServerPerms?.manageServer) && (
                       <button
                         type="button"
@@ -1211,15 +1231,20 @@ export default function App() {
           </>
         ) : (
           <>
-            {/* Home / Friends & Direct Messages Top Search (Discord style, 48px aligned) */}
+            {/* Home / Friends & Direct Messages Top Search (48px aligned) */}
             <div className="h-12 px-2.5 border-b border-[var(--border-subtle)] flex items-center shrink-0">
               <button
                 type="button"
                 onClick={() => setQuickConnectOpen(true)}
-                className="w-full h-8 px-2.5 rounded-md bg-[var(--bg-rail)] hover:bg-[var(--bg-elevated)] border border-[var(--border-subtle)] flex items-center justify-between text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
+                className="w-full h-8 px-2.5 rounded-md bg-[var(--bg-rail)] hover:bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] flex items-center justify-between gap-2 text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
               >
-                <span className="truncate">Find or start a conversation</span>
-                <Search className="w-3.5 h-3.5 shrink-0 ml-1.5" />
+                <span className="flex items-center gap-1.5 min-w-0">
+                  <Search className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Quick search</span>
+                </span>
+                <kbd className="hidden sm:inline text-[10px] font-mono px-1.5 py-0.5 rounded bg-[var(--bg-sidebar)] border border-[var(--border-subtle)] text-[var(--text-muted)] shrink-0">
+                  ⌘K
+                </kbd>
               </button>
             </div>
 
@@ -1352,7 +1377,7 @@ export default function App() {
 
         {/* Docked Active Voice Panel */}
         {voice.session && (
-          <div className="shrink-0 px-2.5 py-2 border-t border-[var(--border-subtle)] bg-[#0c1411] flex items-center justify-between gap-2">
+          <div className="shrink-0 px-2.5 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => {
@@ -1367,20 +1392,21 @@ export default function App() {
               }}
               className="min-w-0 text-left flex-1"
             >
-              <p className="text-[11px] font-semibold text-emerald-400 truncate">
-                Voice connected
+              <p className="text-[11px] font-semibold text-emerald-500 truncate flex items-center gap-1.5">
+                <Volume2 className="w-3 h-3 shrink-0" />
+                <span>Voice connected</span>
               </p>
-              <p className="text-[11px] text-zinc-300 truncate">{voice.session.channelName}</p>
+              <p className="text-[11px] text-[var(--text-secondary)] truncate">{voice.session.channelName}</p>
             </button>
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 onClick={() => void voice.toggleScreenShare()}
                 title={voice.session.sharingScreen ? 'Stop sharing screen' : 'Share screen'}
-                className={`w-7 h-7 rounded-md flex items-center justify-center transition-colors ${
+                className={`w-8 h-8 rounded-md flex items-center justify-center transition-colors ${
                   voice.session.sharingScreen
                     ? 'bg-[var(--ember-accent)] text-white'
-                    : 'hover:bg-white/10 text-zinc-200'
+                    : 'hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {voice.session.sharingScreen ? (
@@ -1393,7 +1419,7 @@ export default function App() {
                 type="button"
                 onClick={voice.leaveRoom}
                 title="Disconnect"
-                className="w-7 h-7 rounded-md flex items-center justify-center hover:bg-red-600 text-red-400 hover:text-white transition-colors"
+                className="w-8 h-8 rounded-md flex items-center justify-center hover:bg-[var(--ember-accent)] text-[var(--ember-accent-text)] hover:text-white transition-colors"
               >
                 <PhoneOff className="w-3.5 h-3.5" />
               </button>
@@ -1401,8 +1427,8 @@ export default function App() {
           </div>
         )}
 
-        {/* 5. Bottom-Left User Panel (Avatar, Username, Status, Mic, Headset, Settings) */}
-        <div className="shrink-0 h-[54px] px-2 border-t border-[var(--border-subtle)] bg-[var(--bg-rail)] flex items-center justify-between gap-1.5">
+        {/* 5. Bottom-Left User Panel */}
+        <div className="shrink-0 min-h-[56px] px-2 py-1.5 border-t border-[var(--border-subtle)] bg-[var(--bg-rail)] flex items-center justify-between gap-1.5 pb-safe">
           <button
             type="button"
             onClick={() => setUserSettingsOpen(true)}
@@ -1717,14 +1743,14 @@ export default function App() {
       {/* Mobile Navigation Drawer */}
       {mobileNavOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="fixed inset-0 bg-black/70" onClick={() => setMobileNavOpen(false)} />
-          <div className="relative z-10 h-full flex shadow-2xl">
+          <div className="fixed inset-0 bg-black/70 backdrop-blur-[2px]" onClick={() => setMobileNavOpen(false)} />
+          <div className="relative z-10 h-full flex items-stretch ember-drawer-in ember-shadow-modal">
             {renderSidebarRailAndNav(true)}
             <button
               type="button"
               onClick={() => setMobileNavOpen(false)}
               aria-label="Close navigation"
-              className="absolute top-3 -right-11 w-9 h-9 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-primary)] flex items-center justify-center"
+              className="mt-3 ml-2 w-9 h-9 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-[var(--text-primary)] flex items-center justify-center shrink-0 pt-safe"
             >
               <X className="w-4 h-4" />
             </button>
@@ -2075,7 +2101,7 @@ export default function App() {
       />
 
       {voiceToast && (
-        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-red-950/95 border border-red-800 text-xs text-red-100 shadow-2xl">
+        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--ember-danger-border)] text-xs text-[var(--ember-danger-text)] ember-shadow-popover ember-fade-in">
           {voiceToast}
         </div>
       )}

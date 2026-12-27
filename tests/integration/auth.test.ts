@@ -1,0 +1,319 @@
+import request from 'supertest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createTestEmberServer, type TestEmberContext } from '../helpers/testServer.ts';
+
+describe('Authentication & Session API', () => {
+  let ctx: TestEmberContext;
+
+  beforeEach(() => {
+    ctx = createTestEmberServer();
+  });
+
+  afterEach(async () => {
+    await ctx.close();
+  });
+
+  it('registers a user, returns session token, and populates /api/auth/me and /api/bootstrap', async () => {
+    const reg = await request(ctx.app)
+      .post('/api/auth/register')
+      .send({
+        email: 'Kai@Ember.Test',
+        username: 'Kai_Valen',
+        displayName: 'Kai Valen',
+        password: 'StrongPassword123!',
+      })
+      .expect(201);
+
+    expect(reg.body.token).toBeTruthy();
+    expect(reg.body.user.email).toBe('kai@ember.test');
+    expect(reg.body.user.username).toBe('kai_valen');
+    expect(reg.body.user.passwordHash).toBeUndefined();
+
+    const me = await request(ctx.app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${reg.body.token}`)
+      .expect(200);
+    expect(me.body.user.id).toBe(reg.body.user.id);
+    expect(me.body.token).toBeUndefined();
+
+    const meCookie = await request(ctx.app)
+      .get('/api/auth/me')
+      .set('Cookie', `ember_session=${encodeURIComponent(reg.body.token)}`)
+      .expect(200);
+    expect(meCookie.body.user.id).toBe(reg.body.user.id);
+    expect(meCookie.body.token).toBeUndefined();
+
+    const boot = await request(ctx.app)
+      .get('/api/bootstrap')
+      .set('Authorization', `Bearer ${reg.body.token}`)
+      .expect(200);
+    expect(boot.body.user.username).toBe('kai_valen');
+    expect(Array.isArray(boot.body.servers)).toBe(true);
+    expect(Array.isArray(boot.body.conversations)).toBe(true);
+    expect(Array.isArray(boot.body.parties)).toBe(true);
+  });
+
+  it('rejects invalid registration inputs and duplicate email/username', async () => {
+    await request(ctx.app)
+      .post('/api/auth/register')
+      .send({ email: 'not-an-email', username: 'valid_user', displayName: 'X', password: 'StrongPassword123!' })
+      .expect(400);
+
+    await request(ctx.app)
+      .post('/api/auth/register')
+      .send({ email: 'ok@ember.test', username: 'ab', displayName: 'X', password: 'StrongPassword123!' })
+      .expect(400);
+
+    await request(ctx.app)
+      .post('/api/auth/register')
+      .send({ email: 'ok@ember.test', username: 'valid_user', displayName: 'X', password: 'short' })
+      .expect(400);
+
+    await ctx.registerUser({ email: 'dup@ember.test', username: 'dupuser' });
+
+    await request(ctx.app)
+      .post('/api/auth/register')
+      .send({ email: 'dup@ember.test', username: 'another_user', displayName: 'X', password: 'StrongPassword123!' })
+      .expect(409);
+
+    await request(ctx.app)
+      .post('/api/auth/register')
+      .send({ email: 'other@ember.test', username: 'dupuser', displayName: 'X', password: 'StrongPassword123!' })
+      .expect(409);
+  });
+
+  it('logs in with valid credentials, rejects wrong password, and revokes token on logout', async () => {
+    await ctx.registerUser({
+      email: 'nova@ember.test',
+      username: 'nova',
+      password: 'CorrectPassword99!',
+    });
+
+    await request(ctx.app)
+      .post('/api/auth/login')
+      .send({ email: 'nova@ember.test', password: 'WrongPassword!' })
+      .expect(401);
+
+    const login = await request(ctx.app)
+      .post('/api/auth/login')
+      .send({ email: 'nova@ember.test', password: 'CorrectPassword99!' })
+      .expect(200);
+    expect(login.body.token).toBeTruthy();
+
+    await request(ctx.app)
+      .post('/api/auth/logout')
+      .set('Authorization', `Bearer ${login.body.token}`)
+      .expect(200);
+
+    await request(ctx.app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${login.body.token}`)
+      .expect(401);
+  });
+
+  it('blocks unauthenticated requests and cookie-based CSRF without trusted origin', async () => {
+    await request(ctx.app).get('/api/auth/me').expect(401);
+    await request(ctx.app).get('/api/auth/me').set('Authorization', 'Bearer bad-token').expect(401);
+
+    const { token } = await ctx.registerUser({ email: 'csrf@ember.test', username: 'csrfuser' });
+    await request(ctx.app)
+      .post('/api/servers')
+      .set('Cookie', `ember_session=${encodeURIComponent(token)}`)
+      .set('Origin', 'https://evil.example')
+      .send({ name: 'Bad', description: '', template: 'blank' })
+      .expect(403);
+
+    await request(ctx.app)
+      .post('/api/servers')
+      .set('Cookie', `ember_session=${encodeURIComponent(token)}`)
+      .set('X-Requested-With', 'ember')
+      .send({ name: 'Allowed', description: '', template: 'blank' })
+      .expect(201);
+  });
+
+  it('delivers password recovery out-of-band without exposing codes and returns 503 when unconfigured', async () => {
+    // 1. Unconfigured provider returns 503 and does not leak account existence
+    await ctx.close();
+    ctx = createTestEmberServer({ sendPasswordResetEmail: null });
+    await ctx.registerUser({
+      email: 'noconfig@ember.test',
+      username: 'noconfig',
+      password: 'OldPassword123!',
+    });
+
+    const unconfiguredKnown = await request(ctx.app)
+      .post('/api/auth/forgot-password')
+      .send({ email: 'noconfig@ember.test' })
+      .expect(503);
+    expect(unconfiguredKnown.body.recoveryCode).toBeUndefined();
+    expect(unconfiguredKnown.body.deliveryConfigured).toBe(false);
+
+    const unconfiguredUnknown = await request(ctx.app)
+      .post('/api/auth/forgot-password')
+      .send({ email: 'missing@ember.test' })
+      .expect(503);
+    expect(unconfiguredUnknown.body).toEqual(unconfiguredKnown.body);
+
+    // 2. Configured out-of-band email provider sends code without returning it in HTTP response
+    await ctx.close();
+    const sentEmails: Array<{ to: string; code: string; expiresInMinutes: number }> = [];
+    ctx = createTestEmberServer({
+      sendPasswordResetEmail: async (payload) => {
+        sentEmails.push(payload);
+      },
+    });
+
+    const { token: oldToken } = await ctx.registerUser({
+      email: 'recover@ember.test',
+      username: 'recoverme',
+      password: 'OldPassword123!',
+    });
+
+    // Non-existent account returns identical generic success without sending email
+    const unknown = await request(ctx.app)
+      .post('/api/auth/forgot-password')
+      .send({ email: 'nobody@ember.test' })
+      .expect(200);
+    expect(unknown.body.recoveryCode).toBeUndefined();
+    expect(sentEmails).toHaveLength(0);
+
+    const forgot = await request(ctx.app)
+      .post('/api/auth/forgot-password')
+      .send({ email: 'recover@ember.test' })
+      .expect(200);
+    expect(forgot.body.recoveryCode).toBeUndefined();
+    expect(forgot.body.message).toBe(unknown.body.message);
+    expect(sentEmails).toHaveLength(1);
+    expect(sentEmails[0].to).toBe('recover@ember.test');
+    expect(sentEmails[0].code).toMatch(/^\d{6}$/);
+
+    // Invalid code rejected
+    await request(ctx.app)
+      .post('/api/auth/reset-password')
+      .send({ email: 'recover@ember.test', code: '000000', newPassword: 'NewPassword456!' })
+      .expect(400);
+
+    const reset = await request(ctx.app)
+      .post('/api/auth/reset-password')
+      .send({ email: 'recover@ember.test', code: sentEmails[0].code, newPassword: 'NewPassword456!' })
+      .expect(200);
+    expect(reset.body.token).toBeTruthy();
+
+    // Old session revoked
+    await request(ctx.app).get('/api/auth/me').set('Authorization', `Bearer ${oldToken}`).expect(401);
+    // Old password rejected, new password accepted
+    await request(ctx.app)
+      .post('/api/auth/login')
+      .send({ email: 'recover@ember.test', password: 'OldPassword123!' })
+      .expect(401);
+    await request(ctx.app)
+      .post('/api/auth/login')
+      .send({ email: 'recover@ember.test', password: 'NewPassword456!' })
+      .expect(200);
+  });
+
+  it('invalidates recovery code after 5 failed verification attempts', async () => {
+    await ctx.close();
+    const sentEmails: Array<{ to: string; code: string; expiresInMinutes: number }> = [];
+    ctx = createTestEmberServer({
+      sendPasswordResetEmail: async (payload) => {
+        sentEmails.push(payload);
+      },
+    });
+    await ctx.registerUser({
+      email: 'lockout@ember.test',
+      username: 'lockout_u',
+      password: 'OldPassword123!',
+    });
+
+    await request(ctx.app)
+      .post('/api/auth/forgot-password')
+      .send({ email: 'lockout@ember.test' })
+      .expect(200);
+    const realCode = sentEmails[0].code;
+    const wrongCode = realCode === '111111' ? '222222' : '111111';
+
+    for (let i = 0; i < 5; i += 1) {
+      await request(ctx.app)
+        .post('/api/auth/reset-password')
+        .send({ email: 'lockout@ember.test', code: wrongCode, newPassword: 'NewPassword456!' })
+        .expect(400);
+    }
+
+    // Even the real code fails once invalidated (and rate limiter blocks 6th try with 429)
+    const tokenRecord = ctx.store.db.resetTokens.find((t) => t.email === 'lockout@ember.test');
+    expect(tokenRecord?.used).toBe(true);
+    const afterLockout = await request(ctx.app)
+      .post('/api/auth/reset-password')
+      .send({ email: 'lockout@ember.test', code: realCode, newPassword: 'NewPassword456!' });
+    expect([400, 429]).toContain(afterLockout.status);
+  });
+
+  it('updates user profile, rejects unsafe avatar URLs, and changes password', async () => {
+    const { token } = await ctx.registerUser({
+      email: 'profile@ember.test',
+      username: 'profile_u',
+      password: 'Password123!',
+    });
+
+    await request(ctx.app)
+      .patch('/api/users/me')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ avatarUrl: 'javascript:alert(1)' })
+      .expect(400);
+
+    const updated = await request(ctx.app)
+      .patch('/api/users/me')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        displayName: 'Ember Knight',
+        bio: 'Competitive tactician',
+        status: 'dnd',
+        gameActivity: { title: 'Valorant', mode: 'Ranked' },
+        settings: { notifications: { muteGaming: true } },
+      })
+      .expect(200);
+
+    expect(updated.body.user.displayName).toBe('Ember Knight');
+    expect(updated.body.user.status).toBe('dnd');
+    expect(updated.body.user.gameActivity.title).toBe('Valorant');
+    expect(updated.body.user.settings.notifications.muteGaming).toBe(true);
+
+    const secondLogin = await request(ctx.app)
+      .post('/api/auth/login')
+      .send({ email: 'profile@ember.test', password: 'Password123!' })
+      .expect(200);
+    const otherUser = await ctx.registerUser({ email: 'bystander@ember.test', username: 'bystander' });
+
+    await request(ctx.app)
+      .post('/api/users/me/change-password')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ currentPassword: 'Wrong!', newPassword: 'NewPassword999!' })
+      .expect(400);
+
+    await request(ctx.app)
+      .post('/api/users/me/change-password')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ currentPassword: 'Password123!', newPassword: 'NewPassword999!' })
+      .expect(200);
+
+    // Current session stays active; other sessions for the same user are revoked
+    await request(ctx.app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    await request(ctx.app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${secondLogin.body.token}`)
+      .expect(401);
+    await request(ctx.app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${otherUser.token}`)
+      .expect(200);
+
+    await request(ctx.app)
+      .post('/api/auth/login')
+      .send({ email: 'profile@ember.test', password: 'NewPassword999!' })
+      .expect(200);
+  });
+});

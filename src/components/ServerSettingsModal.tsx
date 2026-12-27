@@ -16,7 +16,14 @@ import {
 import { Modal } from './Modal.tsx';
 import { Avatar } from './Avatar.tsx';
 import { api, ApiError } from '../lib/api.ts';
-import { computeMemberPermissions, formatRelativeTime } from '../lib/permissions.ts';
+import {
+  canManageMember,
+  canManageRole,
+  computeMemberPermissions,
+  formatRelativeTime,
+  getMemberHighestPosition,
+  hasAllPermissions,
+} from '../lib/permissions.ts';
 import {
   DEFAULT_MEMBER_PERMISSIONS,
   PERMISSION_KEYS,
@@ -50,6 +57,7 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
   const myMember = members.find((m) => m.userId === currentUser.id);
   const perms = computeMemberPermissions(currentUser.id, server, roles, myMember);
   const isOwner = server.ownerId === currentUser.id;
+  const myHighestPosition = getMemberHighestPosition(currentUser.id, server, roles, myMember);
 
   const [tab, setTab] = useState<'overview' | 'invites' | 'roles' | 'members' | 'reports'>(initialTab);
   const [name, setName] = useState(server.name);
@@ -246,13 +254,13 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
       </div>
 
       {error && (
-        <div className="mb-4 flex items-center gap-2 px-3 py-2 rounded-lg bg-red-950/50 border border-red-900/60 text-xs text-red-200">
-          <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+        <div className="mb-4 flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--ember-danger-surface)] border border-[var(--ember-danger-border)] text-xs text-[var(--ember-danger-text)]">
+          <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
       {savedMsg && (
-        <div className="mb-4 px-3 py-2 rounded-lg bg-[var(--bg-sidebar)] border border-[var(--border-strong)] text-xs text-emerald-400">
+        <div className="mb-4 px-3 py-2 rounded-lg bg-[var(--bg-sidebar)] border border-[var(--border-strong)] text-xs text-emerald-500">
           {savedMsg}
         </div>
       )}
@@ -400,7 +408,7 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(true)}
-                  className="px-3 py-1.5 rounded-lg border border-red-900/70 text-red-300 hover:bg-red-950/40 text-xs font-medium"
+                  className="px-3 py-1.5 rounded-lg border border-[var(--ember-danger-border)] text-[var(--ember-danger-text)] hover:bg-[var(--ember-danger-surface)] text-xs font-medium transition-colors"
                 >
                   Delete server
                 </button>
@@ -523,7 +531,7 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
                       ))}
                     </div>
                   </div>
-                  {!selectedRole.isDefault && (
+                  {!selectedRole.isDefault && canManageRole(currentUser.id, server, roles, myMember, selectedRole) && (
                     <button
                       type="button"
                       onClick={() => void api.deleteRole(server.id, selectedRole.id)}
@@ -538,6 +546,8 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
                 <div className="divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] rounded-lg bg-[var(--bg-sidebar)] max-h-64 overflow-y-auto ember-scroll">
                   {PERMISSION_KEYS.map((perm) => {
                     const enabled = selectedRole.permissions[perm.key];
+                    const canEditRole = canManageRole(currentUser.id, server, roles, myMember, selectedRole);
+                    const canTogglePerm = isOwner || (canEditRole && perms[perm.key]);
                     return (
                       <div key={perm.key} className="flex items-center justify-between gap-3 px-3 py-2.5">
                         <div className="min-w-0">
@@ -548,10 +558,11 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
                           type="button"
                           role="switch"
                           aria-checked={enabled}
+                          disabled={!canTogglePerm}
                           onClick={() => void handleToggleRolePerm(selectedRole, perm.key)}
                           className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 ${
-                            enabled ? 'bg-[var(--ember-accent)]' : 'bg-[var(--bg-active)]'
-                          }`}
+                            !canTogglePerm ? 'opacity-40 cursor-not-allowed' : ''
+                          } ${enabled ? 'bg-[var(--ember-accent)]' : 'bg-[var(--bg-active)]'}`}
                         >
                           <span
                             className={`block w-4 h-4 rounded-full bg-white transition-transform ${
@@ -595,12 +606,24 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
                       .filter((r) => !r.isDefault)
                       .map((r) => {
                         const has = m.roleIds.includes(r.id);
+                        const canTargetMember =
+                          isOwner ||
+                          m.userId === currentUser.id ||
+                          canManageMember(currentUser.id, server, roles, myMember, m);
+                        const canToggleThisRole =
+                          isOwner ||
+                          (canTargetMember &&
+                            r.position < myHighestPosition &&
+                            (has || hasAllPermissions(perms, r.permissions)));
                         return (
                           <button
                             key={r.id}
                             type="button"
+                            disabled={!canToggleThisRole}
                             onClick={() => void handleToggleMemberRole(m.userId, m.roleIds, r.id)}
                             className={`px-2 py-1 rounded text-[11px] border transition-colors ${
+                              !canToggleThisRole ? 'opacity-40 cursor-not-allowed' : ''
+                            } ${
                               has
                                 ? 'border-[var(--ember-accent)] bg-[var(--ember-accent-soft)] text-[var(--text-primary)]'
                                 : 'border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -610,16 +633,19 @@ export const ServerSettingsModal: React.FC<ServerSettingsModalProps> = ({
                           </button>
                         );
                       })}
-                  {perms.kickMembers && !memberIsOwner && m.userId !== currentUser.id && (
-                    <button
-                      type="button"
-                      onClick={() => void handleKick(m.userId)}
-                      title="Remove member"
-                      className="w-7 h-7 rounded-md flex items-center justify-center text-[var(--text-muted)] hover:text-red-400 hover:bg-red-950/40"
-                    >
-                      <UserMinus className="w-3.5 h-3.5" />
-                    </button>
-                  )}
+                  {perms.kickMembers &&
+                    !memberIsOwner &&
+                    m.userId !== currentUser.id &&
+                    canManageMember(currentUser.id, server, roles, myMember, m) && (
+                      <button
+                        type="button"
+                        onClick={() => void handleKick(m.userId)}
+                        title="Remove member"
+                        className="w-7 h-7 rounded-md flex items-center justify-center text-[var(--text-muted)] hover:text-red-400 hover:bg-red-950/40"
+                      >
+                        <UserMinus className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                 </div>
               </div>
             );

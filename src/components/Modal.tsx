@@ -31,7 +31,7 @@ export const Modal: React.FC<ModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-black/72 backdrop-blur-[2px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -40,11 +40,11 @@ export const Modal: React.FC<ModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`ember-scale-in w-full ${widthClass} max-h-[90vh] flex flex-col bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-xl shadow-2xl overflow-hidden`}
+        className={`ember-scale-in w-full ${widthClass} max-h-[92dvh] sm:max-h-[90vh] flex flex-col bg-[var(--bg-elevated)] border border-[var(--border-subtle)] rounded-t-2xl sm:rounded-xl ember-shadow-modal overflow-hidden`}
       >
-        <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-[var(--border-subtle)] shrink-0">
+        <div className="flex items-start justify-between gap-4 px-5 sm:px-6 py-4 border-b border-[var(--border-subtle)] shrink-0">
           <div className="min-w-0">
-            <h2 className="font-display text-lg font-semibold text-[var(--text-primary)] leading-tight">
+            <h2 className="font-display text-[17px] font-semibold text-[var(--text-primary)] tracking-[-0.015em] leading-tight">
               {title}
             </h2>
             {subtitle && (
@@ -62,7 +62,7 @@ export const Modal: React.FC<ModalProps> = ({
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto ember-scroll px-6 py-5">
+        <div className="flex-1 overflow-y-auto ember-scroll px-5 sm:px-6 py-5 pb-safe">
           {children}
         </div>
       </div>

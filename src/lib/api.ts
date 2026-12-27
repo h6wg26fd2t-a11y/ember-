@@ -77,10 +77,10 @@ export const api = {
 
   logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
 
-  me: () => request<{ token: string; user: AuthUser }>('/api/auth/me'),
+  me: () => request<{ user: AuthUser }>('/api/auth/me'),
 
   forgotPassword: (email: string) =>
-    request<{ ok: boolean; message: string; recoveryCode?: string }>('/api/auth/forgot-password', {
+    request<{ ok: boolean; message: string; deliveryConfigured?: boolean }>('/api/auth/forgot-password', {
       method: 'POST',
       body: JSON.stringify({ email }),
     }),

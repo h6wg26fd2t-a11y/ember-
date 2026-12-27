@@ -30,6 +30,7 @@ import {
   DEFAULT_MEMBER_PERMISSIONS,
 } from '../src/types/ember.ts';
 import {
+  canSendInChannel,
   canViewChannel,
   computeMemberPermissions,
 } from '../src/lib/permissions.ts';
@@ -61,8 +62,19 @@ export interface StoredSession {
 export interface StoredResetToken {
   email: string;
   codeHash: string;
+  salt?: string;
+  attempts?: number;
   expiresAt: string;
   used: boolean;
+}
+
+export interface StoredUpload {
+  filename: string;
+  uploaderId: string;
+  originalName: string;
+  mimeType: string;
+  size: number;
+  createdAt: string;
 }
 
 export interface DatabaseSchema {
@@ -70,6 +82,7 @@ export interface DatabaseSchema {
   users: StoredUser[];
   sessions: StoredSession[];
   resetTokens: StoredResetToken[];
+  uploads: StoredUpload[];
   servers: Server[];
   categories: Category[];
   channels: Channel[];
@@ -90,9 +103,9 @@ const DATA_DIR = path.resolve(process.cwd(), 'data');
 export const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
 const DB_FILE = path.resolve(DATA_DIR, 'ember-store.json');
 
-export function ensureDirectories(): void {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+export function ensureDirectories(dataDir: string = DATA_DIR): void {
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.mkdirSync(path.resolve(dataDir, 'uploads'), { recursive: true });
 }
 
 export function defaultUserSettings(): UserSettings {
@@ -130,6 +143,7 @@ function emptyDb(): DatabaseSchema {
     users: [],
     sessions: [],
     resetTokens: [],
+    uploads: [],
     servers: [],
     categories: [],
     channels: [],
@@ -173,6 +187,27 @@ export function sha256(value: string): string {
   return crypto.createHash('sha256').update(value).digest('hex');
 }
 
+export function hashResetCode(code: string, saltHex?: string): { codeHash: string; salt: string } {
+  const salt = saltHex || crypto.randomBytes(16).toString('hex');
+  return { codeHash: sha256(`${salt}:${code}`), salt };
+}
+
+export function verifyResetCode(code: string, record: StoredResetToken): boolean {
+  const candidateHex = record.salt ? sha256(`${record.salt}:${code}`) : sha256(code);
+  const candidate = Buffer.from(candidateHex, 'hex');
+  const expected = Buffer.from(record.codeHash, 'hex');
+  if (candidate.length !== expected.length) return false;
+  return crypto.timingSafeEqual(candidate, expected);
+}
+
+const UPLOAD_FILENAME_RE = /^[a-f0-9-]{36}\.[a-z0-9]+$/i;
+
+export function extractUploadFilename(url: string | null | undefined): string | null {
+  if (!url || typeof url !== 'string' || !url.startsWith('/api/uploads/')) return null;
+  const raw = url.slice('/api/uploads/'.length).split('?')[0].split('#')[0];
+  return UPLOAD_FILENAME_RE.test(raw) ? raw : null;
+}
+
 export function isValidSafeUrl(url: string | null | undefined): boolean {
   if (!url) return true;
   if (url.startsWith('/api/uploads/')) return /^\/api\/uploads\/[a-zA-Z0-9._-]+$/.test(url);
@@ -198,40 +233,285 @@ export function normalizeChannelName(input: string): string {
     .slice(0, 48);
 }
 
+export class StoreLoadError extends Error {
+  public readonly code: string;
+  public readonly filePath: string;
+
+  constructor(message: string, code: string, filePath: string) {
+    super(message);
+    this.name = 'StoreLoadError';
+    this.code = code;
+    this.filePath = filePath;
+  }
+}
+
+export interface FlushResult {
+  ok: boolean;
+  error?: Error;
+}
+
+export interface StoreHealthStatus {
+  ready: boolean;
+  hasPendingChanges: boolean;
+  lastSavedAt: string | null;
+  lastError: string | null;
+  consecutiveFailures: number;
+  backupAvailable: boolean;
+}
+
+export interface EmberStoreOptions {
+  backupIntervalMs?: number;
+}
+
+const REQUIRED_CORE_ARRAYS = [
+  'users',
+  'sessions',
+  'resetTokens',
+  'servers',
+  'categories',
+  'channels',
+  'roles',
+  'members',
+  'invites',
+  'messages',
+  'friendships',
+  'conversations',
+  'notifications',
+] as const;
+
+const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports'] as const;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+export function validateDatabaseSchema(parsed: unknown): {
+  valid: boolean;
+  reason?: string;
+} {
+  if (!isPlainObject(parsed)) {
+    return { valid: false, reason: 'Database root must be a JSON object.' };
+  }
+  if (parsed.version !== undefined && (typeof parsed.version !== 'number' || !Number.isFinite(parsed.version))) {
+    return { valid: false, reason: 'Field "version" must be a finite number.' };
+  }
+  if (!('users' in parsed) || !Array.isArray(parsed.users)) {
+    return { valid: false, reason: 'Required array field "users" is missing or invalid.' };
+  }
+  for (const key of REQUIRED_CORE_ARRAYS) {
+    if (key in parsed && !Array.isArray(parsed[key])) {
+      return { valid: false, reason: `Field "${key}" must be an array.` };
+    }
+  }
+  for (const key of OPTIONAL_ARRAYS) {
+    if (key in parsed && parsed[key] !== undefined && !Array.isArray(parsed[key])) {
+      return { valid: false, reason: `Field "${key}" must be an array when present.` };
+    }
+  }
+  if ('readStates' in parsed && parsed.readStates !== undefined && !isPlainObject(parsed.readStates)) {
+    return { valid: false, reason: 'Field "readStates" must be an object when present.' };
+  }
+  return { valid: true };
+}
+
+function normalizeParsedDb(parsed: Record<string, unknown>): DatabaseSchema {
+  return {
+    ...emptyDb(),
+    ...(parsed as Partial<DatabaseSchema>),
+    readStates: isPlainObject(parsed.readStates) ? (parsed.readStates as Record<string, Record<string, string>>) : {},
+    uploads: Array.isArray(parsed.uploads) ? (parsed.uploads as StoredUpload[]) : [],
+    parties: Array.isArray(parsed.parties) ? (parsed.parties as GamingParty[]) : [],
+    pulse: Array.isArray(parsed.pulse) ? (parsed.pulse as PulseItem[]) : [],
+    reports: Array.isArray(parsed.reports) ? (parsed.reports as UserReport[]) : [],
+  };
+}
+
+function fsyncDirectoryBestEffort(dirPath: string): void {
+  let fd: number | null = null;
+  try {
+    fd = fs.openSync(dirPath, 'r');
+    fs.fsyncSync(fd);
+  } catch {
+    // Some filesystems/platforms disallow fsync on directories.
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // ignore close error
+      }
+    }
+  }
+}
+
+function writeFileAtomically(targetPath: string, content: string): void {
+  const dir = path.dirname(targetPath);
+  fs.mkdirSync(dir, { recursive: true });
+  const uniqueTmp = `${targetPath}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  const expectedBytes = Buffer.byteLength(content, 'utf-8');
+  let fd: number | null = null;
+  try {
+    fd = fs.openSync(uniqueTmp, 'w', 0o600);
+    fs.writeFileSync(fd, content, 'utf-8');
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = null;
+
+    const writtenSize = fs.statSync(uniqueTmp).size;
+    if (writtenSize !== expectedBytes) {
+      throw new Error(`Short write detected (expected ${expectedBytes} bytes, wrote ${writtenSize} bytes).`);
+    }
+
+    fs.renameSync(uniqueTmp, targetPath);
+    fsyncDirectoryBestEffort(dir);
+  } catch (err) {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // ignore close error
+      }
+    }
+    try {
+      if (fs.existsSync(uniqueTmp)) fs.unlinkSync(uniqueTmp);
+    } catch {
+      // ignore temp cleanup error
+    }
+    throw err;
+  }
+}
+
+function readAndValidateStoreFile(filePath: string): DatabaseSchema {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(filePath, 'utf-8');
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code || 'READ_ERROR';
+    throw new StoreLoadError(
+      `Failed to read EMBER database file (${code}). Refusing to start with empty data.`,
+      code,
+      filePath
+    );
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new StoreLoadError(
+      'EMBER database file contains invalid JSON. Original file has been preserved.',
+      'INVALID_JSON',
+      filePath
+    );
+  }
+
+  const check = validateDatabaseSchema(parsed);
+  if (!check.valid) {
+    throw new StoreLoadError(
+      `EMBER database schema validation failed: ${check.reason} Original file has been preserved.`,
+      'INVALID_SCHEMA',
+      filePath
+    );
+  }
+
+  return normalizeParsedDb(parsed as Record<string, unknown>);
+}
+
+function safeErrorCode(err: unknown): string {
+  const code = (err as NodeJS.ErrnoException)?.code;
+  if (typeof code === 'string' && code) return code;
+  if (err instanceof Error && err.name) return err.name;
+  return 'UNKNOWN_ERROR';
+}
+
 export class EmberStore {
+  public readonly dataDir: string;
+  public readonly uploadsDir: string;
+  public readonly backupsDir: string;
+  public readonly backupFile: string;
+  private readonly dbFile: string;
+  private readonly backupIntervalMs: number;
   public db: DatabaseSchema;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingChanges = false;
+  private lastSavedAt: string | null = null;
+  private lastBackupAtMs = 0;
+  private lastPersistError: string | null = null;
+  private consecutivePersistFailures = 0;
   private onlineUserCounts: Map<string, number> = new Map();
   // Live voice room state (channelId -> Map<userId, VoiceParticipant>)
   public voiceRooms: Map<string, Map<string, VoiceParticipant>> = new Map();
 
-  constructor() {
-    ensureDirectories();
+  constructor(dataDir?: string, options: EmberStoreOptions = {}) {
+    this.dataDir = path.resolve(dataDir || process.env.EMBER_DATA_DIR || DATA_DIR);
+    this.uploadsDir = path.resolve(this.dataDir, 'uploads');
+    this.backupsDir = path.resolve(this.dataDir, 'backups');
+    this.dbFile = path.resolve(this.dataDir, 'ember-store.json');
+    this.backupFile = path.resolve(this.backupsDir, 'ember-store.bak.json');
+    this.backupIntervalMs = Math.max(0, options.backupIntervalMs ?? 60_000);
+    ensureDirectories(this.dataDir);
+    fs.mkdirSync(this.backupsDir, { recursive: true });
     this.db = this.load();
     this.migrate();
     this.pruneExpired();
   }
 
+  public static restoreFromBackup(dataDir?: string): {
+    restoredFrom: string;
+    preservedCorruptPath: string | null;
+  } {
+    const resolvedDir = path.resolve(dataDir || process.env.EMBER_DATA_DIR || DATA_DIR);
+    const dbFile = path.resolve(resolvedDir, 'ember-store.json');
+    const backupsDir = path.resolve(resolvedDir, 'backups');
+    const backupFile = path.resolve(backupsDir, 'ember-store.bak.json');
+
+    if (!fs.existsSync(backupFile)) {
+      throw new StoreLoadError(
+        'No backup database file found for recovery.',
+        'BACKUP_MISSING',
+        backupFile
+      );
+    }
+
+    const validatedBackup = readAndValidateStoreFile(backupFile);
+    let preservedCorruptPath: string | null = null;
+
+    if (fs.existsSync(dbFile)) {
+      fs.mkdirSync(backupsDir, { recursive: true });
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      preservedCorruptPath = path.resolve(backupsDir, `ember-store.corrupt-${stamp}.json`);
+      fs.copyFileSync(dbFile, preservedCorruptPath);
+    }
+
+    writeFileAtomically(dbFile, JSON.stringify(validatedBackup));
+    return { restoredFrom: backupFile, preservedCorruptPath };
+  }
+
   private load(): DatabaseSchema {
-    try {
-      if (!fs.existsSync(DB_FILE)) return emptyDb();
-      const raw = fs.readFileSync(DB_FILE, 'utf-8');
-      const parsed = JSON.parse(raw) as Partial<DatabaseSchema>;
-      return {
-        ...emptyDb(),
-        ...parsed,
-        readStates: parsed.readStates || {},
-        parties: Array.isArray(parsed.parties) ? parsed.parties : [],
-        pulse: Array.isArray(parsed.pulse) ? parsed.pulse : [],
-        reports: Array.isArray(parsed.reports) ? parsed.reports : [],
-      };
-    } catch {
+    if (!fs.existsSync(this.dbFile)) {
       return emptyDb();
+    }
+    try {
+      const db = readAndValidateStoreFile(this.dbFile);
+      this.lastSavedAt = fs.statSync(this.dbFile).mtime.toISOString();
+      return db;
+    } catch (err) {
+      const code = err instanceof StoreLoadError ? err.code : safeErrorCode(err);
+      console.error(
+        `[EMBER store] Fatal load error (${code}) for "${this.dbFile}". Original file preserved; startup aborted.`
+      );
+      if (err instanceof StoreLoadError) throw err;
+      throw new StoreLoadError(
+        `Failed to load EMBER database (${code}). Original file has been preserved.`,
+        code,
+        this.dbFile
+      );
     }
   }
 
   private migrate(): void {
     const defaults = defaultUserSettings();
+    if (!Array.isArray(this.db.uploads)) this.db.uploads = [];
     for (const u of this.db.users) {
       if (u.gameActivity === undefined) u.gameActivity = null;
       u.settings = {
@@ -273,21 +553,100 @@ export class EmberStore {
     this.db.version = 2;
   }
 
+  public createBackup(label?: string): string | null {
+    if (!fs.existsSync(this.dbFile)) return null;
+    // Validate the on-disk file before backing it up so a broken file never overwrites a good backup.
+    const existingRaw = fs.readFileSync(this.dbFile, 'utf-8');
+    const parsed = JSON.parse(existingRaw);
+    const check = validateDatabaseSchema(parsed);
+    if (!check.valid) {
+      throw new StoreLoadError(
+        `Refusing to back up invalid database file: ${check.reason}`,
+        'INVALID_SCHEMA',
+        this.dbFile
+      );
+    }
+
+    fs.mkdirSync(this.backupsDir, { recursive: true });
+    const target = label
+      ? path.resolve(this.backupsDir, `ember-store.${label.replace(/[^a-zA-Z0-9._-]/g, '_')}.bak.json`)
+      : this.backupFile;
+    writeFileAtomically(target, existingRaw);
+    if (!label) this.lastBackupAtMs = Date.now();
+    return target;
+  }
+
   public scheduleSave(): void {
+    this.pendingChanges = true;
     if (this.saveTimer) return;
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
       this.flushSync();
     }, 150);
+    this.saveTimer.unref?.();
   }
 
-  public flushSync(): void {
+  public cancelScheduledSave(): void {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+  }
+
+  public hasPendingChanges(): boolean {
+    return this.pendingChanges;
+  }
+
+  public getHealthStatus(): StoreHealthStatus {
+    return {
+      ready: this.consecutivePersistFailures === 0,
+      hasPendingChanges: this.pendingChanges,
+      lastSavedAt: this.lastSavedAt,
+      lastError: this.lastPersistError,
+      consecutiveFailures: this.consecutivePersistFailures,
+      backupAvailable: fs.existsSync(this.backupFile),
+    };
+  }
+
+  public flushSync(options?: { forceBackup?: boolean }): FlushResult {
+    this.cancelScheduledSave();
     try {
-      const tmp = `${DB_FILE}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(this.db), 'utf-8');
-      fs.renameSync(tmp, DB_FILE);
+      const serialized = JSON.stringify(this.db);
+      if (typeof serialized !== 'string' || serialized.length === 0) {
+        throw new Error('Serialized database payload is empty.');
+      }
+
+      fs.mkdirSync(this.dataDir, { recursive: true });
+
+      // Rotate a rolling backup from the previously committed on-disk file when due.
+      if (
+        fs.existsSync(this.dbFile) &&
+        (options?.forceBackup || Date.now() - this.lastBackupAtMs >= this.backupIntervalMs)
+      ) {
+        try {
+          this.createBackup();
+        } catch (backupErr) {
+          console.error(
+            `[EMBER store] Backup rotation failed (${safeErrorCode(backupErr)}); continuing atomic primary write.`
+          );
+        }
+      }
+
+      writeFileAtomically(this.dbFile, serialized);
+      this.pendingChanges = false;
+      this.lastSavedAt = new Date().toISOString();
+      this.lastPersistError = null;
+      this.consecutivePersistFailures = 0;
+      return { ok: true };
     } catch (err) {
-      console.error('Failed to persist EMBER store:', err);
+      const code = safeErrorCode(err);
+      this.pendingChanges = true;
+      this.consecutivePersistFailures += 1;
+      this.lastPersistError = `Persistence failed (${code}).`;
+      console.error(
+        `[EMBER store] Persistence failed (${code}) while saving "${this.dbFile}" (failure #${this.consecutivePersistFailures}). Existing database file left unchanged.`
+      );
+      return { ok: false, error: err instanceof Error ? err : new Error(String(err)) };
     }
   }
 
@@ -396,14 +755,29 @@ export class EmberStore {
     return this.getUserById(session.userId) || null;
   }
 
+  public isSessionHashValid(tokenHash: string | null | undefined): boolean {
+    if (!tokenHash || typeof tokenHash !== 'string') return false;
+    const session = this.db.sessions.find((s) => s.tokenHash === tokenHash);
+    if (!session) return false;
+    if (new Date(session.expiresAt).getTime() <= Date.now()) {
+      this.db.sessions = this.db.sessions.filter((s) => s.tokenHash !== tokenHash);
+      this.scheduleSave();
+      return false;
+    }
+    return Boolean(this.getUserById(session.userId));
+  }
+
   public revokeSession(rawToken: string): void {
     const hash = sha256(rawToken);
     this.db.sessions = this.db.sessions.filter((s) => s.tokenHash !== hash);
     this.scheduleSave();
   }
 
-  public revokeAllUserSessions(userId: string): void {
-    this.db.sessions = this.db.sessions.filter((s) => s.userId !== userId);
+  public revokeAllUserSessions(userId: string, exceptToken?: string): void {
+    const keepHash = exceptToken ? sha256(exceptToken) : null;
+    this.db.sessions = this.db.sessions.filter(
+      (s) => s.userId !== userId || (keepHash !== null && s.tokenHash === keepHash)
+    );
     this.scheduleSave();
   }
 
@@ -1107,13 +1481,14 @@ export class EmberStore {
       if (!channel) return { allowed: false, status: 404, error: 'Channel not found.', recipients: [] };
       const ctx = this.getServerPermissions(channel.serverId, userId);
       if (!ctx || !ctx.member) return { allowed: false, status: 403, error: 'Not a member of this server.', recipients: [] };
+      if (!canViewChannel(userId, ctx.server, channel, ctx.roles, ctx.member)) {
+        return { allowed: false, status: 403, error: 'You do not have access to this channel.', recipients: [] };
+      }
       if (channel.kind === 'voice') return { allowed: false, status: 400, error: 'Voice channels do not accept text posts.', recipients: [] };
-      if (channel.kind === 'announcement') {
-        const canAnnounce = ctx.perms.administrator || ctx.perms.manageMessages || ctx.perms.manageChannels || ctx.perms.manageServer;
-        if (!canAnnounce) {
+      if (!canSendInChannel(userId, ctx.server, channel, ctx.roles, ctx.member)) {
+        if (channel.kind === 'announcement') {
           return { allowed: false, status: 403, error: 'Only moderators and admins can post in announcement channels.', recipients: [] };
         }
-      } else if (!ctx.perms.administrator && !ctx.perms.sendMessages) {
         return { allowed: false, status: 403, error: 'You do not have permission to send messages here.', recipients: [] };
       }
       return { allowed: true, status: 200, recipients: this.getChannelViewerIds(channel.id) };
@@ -1183,6 +1558,64 @@ export class EmberStore {
     const ua = this.getUserById(a);
     const ub = this.getUserById(b);
     return Boolean(ua?.blockedUserIds.includes(b) || ub?.blockedUserIds.includes(a));
+  }
+
+  public recordUpload(entry: StoredUpload): void {
+    this.db.uploads.push(entry);
+    this.scheduleSave();
+  }
+
+  public canUserAccessScope(userId: string, scopeType: 'channel' | 'dm', scopeId: string): boolean {
+    if (scopeType === 'channel') {
+      const ch = this.db.channels.find((c) => c.id === scopeId);
+      if (!ch) return false;
+      const ctx = this.getServerPermissions(ch.serverId, userId);
+      if (!ctx || !ctx.member) return false;
+      return canViewChannel(userId, ctx.server, ch, ctx.roles, ctx.member);
+    }
+    const conv = this.db.conversations.find((c) => c.id === scopeId);
+    return Boolean(conv && conv.participantIds.includes(userId));
+  }
+
+  public canUserAccessUpload(userId: string, filename: string): boolean {
+    if (!UPLOAD_FILENAME_RE.test(filename)) return false;
+    const meta = this.db.uploads.find((u) => u.filename === filename);
+    if (meta && meta.uploaderId === userId) return true;
+
+    for (const msg of this.db.messages) {
+      if (msg.deleted) continue;
+      if (msg.attachments.some((a) => extractUploadFilename(a.url) === filename)) {
+        if (this.canUserAccessScope(userId, msg.scopeType, msg.scopeId)) return true;
+      }
+    }
+
+    if (
+      this.db.users.some(
+        (u) => extractUploadFilename(u.avatarUrl) === filename
+      )
+    ) {
+      return true;
+    }
+
+    for (const srv of this.db.servers) {
+      if (
+        extractUploadFilename(srv.iconUrl) === filename ||
+        extractUploadFilename(srv.bannerUrl) === filename
+      ) {
+        if (srv.isPublic || this.getServerMember(srv.id, userId)) return true;
+      }
+    }
+
+    for (const conv of this.db.conversations) {
+      if (
+        extractUploadFilename(conv.iconUrl) === filename &&
+        conv.participantIds.includes(userId)
+      ) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   public sharesServer(a: string, b: string): boolean {

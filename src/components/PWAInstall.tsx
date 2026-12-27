@@ -118,14 +118,14 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = fa
         </button>
 
         {showIOSGuide && (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-            onClick={() => setShowIOSGuide(false)}
-          >
             <div
-              className="w-full max-w-sm rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] p-5 space-y-3"
-              onClick={(e) => e.stopPropagation()}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 backdrop-blur-[2px] p-4"
+              onClick={() => setShowIOSGuide(false)}
             >
+              <div
+                className="w-full max-w-sm rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] ember-shadow-modal ember-scale-in p-5 space-y-3"
+                onClick={(e) => e.stopPropagation()}
+              >
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-base font-semibold text-[var(--text-primary)]">
                   Install EMBER on iOS
@@ -166,9 +166,9 @@ export const OfflineIndicator: React.FC = () => {
   if (isOnline) return null;
 
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-3.5 py-2 rounded-lg bg-amber-600 text-white text-xs font-medium shadow-xl">
+    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[var(--bg-elevated)] border border-amber-500/40 text-amber-400 text-xs font-medium ember-shadow-popover max-w-[calc(100vw-2rem)]">
       <WifiOff className="w-3.5 h-3.5 shrink-0" />
-      <span>Offline — reconnecting when your network returns.</span>
+      <span className="truncate">Offline — reconnecting when your network returns.</span>
     </div>
   );
 };

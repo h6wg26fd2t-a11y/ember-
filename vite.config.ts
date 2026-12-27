@@ -15,12 +15,12 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],
         manifest: {
           id: '/',
-          name: 'EMBER — Communication & Gaming',
+          name: 'EMBER — Communities, Chat & Voice',
           short_name: 'EMBER',
           description:
-            'Lightweight next-generation communication, voice rooms, gaming parties, and community spaces.',
-          theme_color: '#09090B',
-          background_color: '#0E0E11',
+            'Minimalist real-time communication for private communities, channels, direct messages, and peer-to-peer voice rooms.',
+          theme_color: '#070709',
+          background_color: '#0D0D10',
           display: 'standalone',
           start_url: '/',
           scope: '/',

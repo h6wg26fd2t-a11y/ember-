@@ -132,13 +132,13 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
   return (
     <div className="flex-1 flex flex-col min-w-0 h-full bg-[var(--bg-canvas)]">
       {/* Header */}
-      <header className="h-12 shrink-0 px-4 flex items-center justify-between gap-3 border-b border-[var(--border-subtle)]">
-        <div className="flex items-center gap-3 min-w-0 overflow-x-auto no-scrollbar">
+      <header className="h-12 shrink-0 px-3 sm:px-4 flex items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] pt-safe">
+        <div className="flex items-center gap-2.5 min-w-0 overflow-x-auto no-scrollbar">
           <button
             type="button"
             onClick={onOpenMobileNav}
             aria-label="Open navigation"
-            className="lg:hidden w-9 h-9 -ml-1 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] shrink-0"
+            className="lg:hidden w-10 h-10 -ml-1 rounded-lg flex items-center justify-center text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] shrink-0"
           >
             <Menu className="w-5 h-5" />
           </button>
@@ -195,10 +195,12 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
           <button
             type="button"
             onClick={onOpenGroupModal}
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs font-medium text-[var(--text-primary)] shrink-0 whitespace-nowrap transition-colors"
+            aria-label="New group conversation"
+            title="New group conversation"
+            className="inline-flex items-center justify-center gap-1.5 w-8 h-8 sm:w-auto sm:px-3 sm:py-1.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs font-medium text-[var(--text-primary)] shrink-0 whitespace-nowrap transition-colors"
           >
             <Users className="w-3.5 h-3.5" />
-            <span>New group</span>
+            <span className="hidden sm:inline">New group</span>
           </button>
           {onOpenNotifications && (
             <button
@@ -235,13 +237,13 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
       {/* Body */}
       <div className="flex-1 overflow-y-auto ember-scroll px-5 py-6 max-w-3xl w-full">
         {error && (
-          <div className="mb-4 flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-red-950/50 border border-red-900/60 text-xs text-red-200">
-            <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+          <div className="mb-4 flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-[var(--ember-danger-surface)] border border-[var(--ember-danger-border)] text-xs text-[var(--ember-danger-text)]">
+            <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
         {notice && (
-          <div className="mb-4 flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-xs text-emerald-400">
+          <div className="mb-4 flex items-center gap-2 px-3.5 py-2.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-xs text-emerald-500">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{notice}</span>
           </div>
