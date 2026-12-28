@@ -1088,6 +1088,9 @@ app.post('/api/integrations/shopify/connect', requireAuth, async (req: AuthedReq
 });
 
 app.get('/api/integrations/shopify/orders', requireAuth, async (req: AuthedRequest, res) => {
+  const rate = integrationLimiter.check(`integration_read:${req.user!.id}`);
+  setRateLimitHeaders(res, rate);
+  if (!rate.allowed) { res.status(429).json({ error: 'Demasiadas sincronizações. Tenta novamente dentro de um minuto.' }); return; }
   const record = getUserIntegration(req.user!.id, 'shopify');
   if (!record) { res.status(404).json({ error: 'A loja Shopify ainda não está ligada.' }); return; }
   try {
