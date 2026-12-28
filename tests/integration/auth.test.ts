@@ -53,6 +53,38 @@ describe('Authentication & Session API', () => {
     expect(Array.isArray(boot.body.parties)).toBe(true);
   });
 
+  it('supports registration and login in stateless HTTP mode used by serverless deployments', async () => {
+    await ctx.close();
+    ctx = createTestEmberServer({ enableWebSockets: false });
+
+    const registration = await request(ctx.app)
+      .post('/api/auth/register')
+      .send({
+        email: 'serverless@ember.test',
+        username: 'serverless_user',
+        displayName: 'Serverless User',
+        password: 'StrongPassword123!',
+      })
+      .expect(201);
+
+    expect(registration.body.token).toBeTruthy();
+
+    await request(ctx.app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${registration.body.token}`)
+      .expect(200);
+
+    const login = await request(ctx.app)
+      .post('/api/auth/login')
+      .send({ email: 'serverless@ember.test', password: 'StrongPassword123!' })
+      .expect(200);
+
+    await request(ctx.app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${login.body.token}`)
+      .expect(200);
+  });
+
   it('rejects invalid registration inputs and duplicate email/username', async () => {
     await request(ctx.app)
       .post('/api/auth/register')
