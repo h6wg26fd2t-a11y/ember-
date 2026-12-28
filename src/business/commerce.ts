@@ -106,32 +106,82 @@ export function generateWeeklyActions(orders: SalesOrder[]): WeeklyAction[] {
     recommendation: "Importa um CSV de encomendas para a EMBER poder analisar o negócio.",
     confidence: "high",
   }];
+
   const metrics = calculateCommerceMetrics(orders);
-  const actions: WeeklyAction[] = [{
-    id: "baseline", title: "Define uma meta semanal de vendas",
-    evidence: `${metrics.orders} encomendas e ${metrics.revenue.toFixed(2)} ${metrics.currency} de receita nos dados importados.`,
-    recommendation: "Compara esta base com a próxima semana antes de aumentar o investimento em marketing.",
-    confidence: "high",
-  }];
-  const productTotals = new Map<string, number>();
-  for (const order of orders) if (order.product) productTotals.set(order.product, (productTotals.get(order.product) ?? 0) + order.total);
-  const best = [...productTotals.entries()].sort((a, b) => b[1] - a[1])[0];
-  if (best) actions.push({
-    id: "top-product", title: "Analisa o produto com maior receita",
-    evidence: `${best[0]} representa ${best[1].toFixed(2)} ${metrics.currency} nos registos importados.`,
-    recommendation: "Confirma margem, stock e taxa de conversão antes de promover mais este produto.",
-    confidence: "medium",
-  });
-  const dated = orders.filter((o) => Number.isFinite(Date.parse(o.date)));
+  const dated = orders
+    .map((order) => ({ ...order, stamp: Date.parse(order.date) }))
+    .filter((order) => Number.isFinite(order.stamp))
+    .sort((a, b) => a.stamp - b.stamp);
+  const actions: WeeklyAction[] = [];
+  const day = 86_400_000;
+
   if (dated.length >= 2) {
-    const latest = Math.max(...dated.map((o) => Date.parse(o.date)));
-    const oldest = Math.min(...dated.map((o) => Date.parse(o.date)));
+    const latestDay = Math.floor(dated[dated.length - 1].stamp / day) * day;
+    const currentStart = latestDay - 6 * day;
+    const previousStart = currentStart - 7 * day;
+    const sum = (from: number, to: number) => dated
+      .filter((order) => order.stamp >= from && order.stamp < to)
+      .reduce((total, order) => total + order.total, 0);
+    const current = sum(currentStart, latestDay + day);
+    const previous = sum(previousStart, currentStart);
+    if (previous > 0) {
+      const change = ((current - previous) / previous) * 100;
+      actions.push({
+        id: "weekly-trend",
+        title: change < -10 ? "Investiga a quebra de receita" : change > 10 ? "Aproveita a aceleração das vendas" : "Mantém a monitorização semanal",
+        evidence: `Últimos 7 dias: ${current.toFixed(2)} ${metrics.currency}; 7 dias anteriores: ${previous.toFixed(2)} ${metrics.currency} (${change >= 0 ? "+" : ""}${change.toFixed(1)}%).`,
+        recommendation: change < -10
+          ? "Verifica tráfego, conversão, stock e campanhas antes de aumentar o orçamento."
+          : change > 10
+            ? "Confirma stock e margem dos produtos mais vendidos antes de escalar campanhas."
+            : "Compara semanas equivalentes e acompanha conversão e margem antes de alterar campanhas.",
+        confidence: "medium",
+      });
+    }
+  }
+
+  const productTotals = new Map<string, number>();
+  for (const order of orders) {
+    if (order.product && order.product !== "Sem produto") {
+      productTotals.set(order.product, (productTotals.get(order.product) ?? 0) + order.total);
+    }
+  }
+  const rankedProducts = [...productTotals.entries()].sort((a, b) => b[1] - a[1]);
+  const best = rankedProducts[0];
+  if (best) {
+    const share = metrics.revenue > 0 ? (best[1] / metrics.revenue) * 100 : 0;
     actions.push({
-      id: "coverage", title: "Verifica a cobertura temporal",
-      evidence: `Os dados abrangem ${Math.ceil((latest - oldest) / 86_400_000) + 1} dias.`,
-      recommendation: "Importa um período completo e compara semanas equivalentes para evitar conclusões precipitadas.",
+      id: "product-concentration",
+      title: share >= 60 ? "Reduz a dependência do produto líder" : "Aprofunda a oportunidade do produto líder",
+      evidence: `${best[0]} gerou ${best[1].toFixed(2)} ${metrics.currency}, ${share.toFixed(1)}% da receita importada.`,
+      recommendation: share >= 60
+        ? "Valida stock e margem e testa produtos complementares para reduzir a dependência de um único artigo."
+        : "Analisa margem, stock e conversão deste produto antes de o destacar em campanhas ou bundles.",
       confidence: "medium",
     });
   }
+
+  const productRows = orders.filter((order) => order.product && order.product !== "Sem produto").length;
+  if (metrics.averageOrderValue > 0 && orders.length >= 3) {
+    const productCoverage = (productRows / orders.length) * 100;
+    actions.push({
+      id: "basket-value",
+      title: "Testa uma melhoria do valor médio da encomenda",
+      evidence: `Valor médio atual: ${metrics.averageOrderValue.toFixed(2)} ${metrics.currency}; produtos identificados em ${productCoverage.toFixed(0)}% das encomendas.`,
+      recommendation: "Testa um bundle ou um complemento relevante e compara o valor médio e a conversão; não assumes que uma subida do ticket compensa uma queda de conversão.",
+      confidence: productCoverage >= 80 ? "medium" : "low",
+    });
+  }
+
+  if (actions.length === 0) {
+    actions.push({
+      id: "baseline",
+      title: "Cria uma linha de base de desempenho",
+      evidence: `${metrics.orders} encomendas e ${metrics.revenue.toFixed(2)} ${metrics.currency} na amostra importada.`,
+      recommendation: "Importa períodos completos e compara semanas equivalentes para detetar tendências com mais confiança.",
+      confidence: "high",
+    });
+  }
+
   return actions.slice(0, 3);
 }
