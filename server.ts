@@ -257,7 +257,7 @@ export function createEmberServer(options: CreateEmberServerOptions = {}) {
       request.end();
     });
   };
-  const callPrintify = async (token: string, endpoint: string) => fetch('https://api.printify.com/v1/' + endpoint.replace(/^\\/+/, ''), {
+  const callPrintify = async (token: string, endpoint: string) => fetch('https://api.printify.com/v1/' + endpoint, {
     headers: { Authorization: 'Bearer ' + token, 'User-Agent': 'EMBER Business OS (support@ember.app)', Accept: 'application/json' },
     signal: AbortSignal.timeout(20_000),
   });
@@ -975,7 +975,7 @@ app.post('/api/integrations/printify/connect', requireAuth, async (req: AuthedRe
     return;
   }
   const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
-  if (token.length < 20 || token.length > 3000 || /\\s/.test(token)) {
+  if (token.length < 20 || token.length > 3000 || token.split('').some(char => char.charCodeAt(0) <= 32)) {
     res.status(400).json({ error: 'O token Printify não parece válido. Confirma que copiaste o token completo.' });
     return;
   }
@@ -1025,7 +1025,7 @@ app.get('/api/integrations/printify/shops/:shopId/orders', requireAuth, async (r
   const record = getUserIntegration(req.user!.id, 'printify');
   if (!record) { res.status(404).json({ error: 'A conta Printify ainda não está ligada.' }); return; }
   const shopId = String(req.params.shopId || '');
-  if (!/^\\d{1,20}$/.test(shopId)) { res.status(400).json({ error: 'ID de loja inválido.' }); return; }
+  if (!shopId || shopId.length > 20 || !shopId.split('').every(char => char >= '0' && char <= '9')) { res.status(400).json({ error: 'ID de loja inválido.' }); return; }
   try {
     const token = decryptIntegrationSecret(record.encryptedSecret);
     const shopsResponse = await callPrintify(token, 'shops.json');
