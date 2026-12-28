@@ -70,6 +70,24 @@ describe('Printify account integration', () => {
     expect(ctx.store.db.integrations.some(item => item.userId === user.id)).toBe(false);
   });
 
+  it('connects Stripe with a restricted read-only key and encrypts the credential', async () => {
+    const { token, user } = await ctx.registerUser();
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+      livemode: false,
+      available: [{ currency: 'eur', amount: 1000 }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    const response = await request(ctx.app)
+      .post('/api/integrations/stripe/connect')
+      .set('Authorization', 'Bearer ' + token)
+      .send({ key: 'rk_test_' + 'a'.repeat(40) })
+      .expect(200);
+    expect(response.body.connected).toBe(true);
+    expect(response.body.mode).toBe('test');
+    const stored = ctx.store.db.integrations.find(item => item.userId === user.id && item.provider === 'stripe');
+    expect(stored).toBeTruthy();
+    expect(stored!.encryptedSecret).not.toContain('rk_test_');
+  });
+
   it('rejects insecure or local WooCommerce URLs before making outbound requests', async () => {
     const { token, user } = await ctx.registerUser();
     await request(ctx.app)
