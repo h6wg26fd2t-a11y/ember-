@@ -28,7 +28,7 @@ jobs:
       - name: Type-check and lint
         run: bun run lint
       - name: Run tests
-        run: bun test
+        run: bun run test
       - name: Build production assets
         run: bun run build
       - name: Commit generated lockfile
