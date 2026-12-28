@@ -25,6 +25,7 @@ import {
   verifyResetCode,
   type StoredUser,
   type StoredIntegration,
+  type StoredBusinessSale,
 } from './server/store.ts';
 import {
   RateLimiterRegistry,
@@ -838,7 +839,7 @@ app.post('/api/website/generate', requireAuth, async (req: AuthedRequest, res: R
      const record = {
        id: existing?.id || createId('sale'),
        userId: req.user!.id,
-       source,
+       source: source as StoredBusinessSale['source'],
        externalKey,
        orderId,
        amount,
