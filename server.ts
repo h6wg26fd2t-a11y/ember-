@@ -817,9 +817,9 @@ app.post('/api/website/generate', requireAuth, async (req: AuthedRequest, res: R
      res.status(400).json({ error: 'Fonte ou conjunto de vendas inválido. O limite é 5000 linhas por importação.' }); return;
    }
    const userSalesCount = store.db.businessSales.filter(item => item.userId === req.user!.id).length;
-   if (userSalesCount + rows.length > 50_000) { res.status(413).json({ error: 'O histórico desta conta atingiu o limite de 50000 linhas. Exporta os dados antes de continuar.' }); return; }
    const importedAt = new Date().toISOString();
    let rejected = 0;
+   let inserted = 0;
    for (let index = 0; index < rows.length; index += 1) {
      const input = rows[index] && typeof rows[index] === 'object' ? rows[index] as Record<string, unknown> : {};
      const orderId = typeof input.orderId === 'string' ? input.orderId.trim().slice(0, 160) : '';
@@ -834,6 +834,7 @@ app.post('/api/website/generate', requireAuth, async (req: AuthedRequest, res: R
          !Number.isFinite(quantity) || quantity < 0 || quantity > 1_000_000) { rejected += 1; continue; }
      const externalKey = sha256([source, orderId, product, date, String(quantity)].join(':'));
      const existing = store.db.businessSales.find(item => item.userId === req.user!.id && item.source === source && item.externalKey === externalKey);
+     if (!existing && userSalesCount + inserted >= 50_000) { rejected += 1; continue; }
      const record = {
        id: existing?.id || createId('sale'),
        userId: req.user!.id,
@@ -848,7 +849,8 @@ app.post('/api/website/generate', requireAuth, async (req: AuthedRequest, res: R
        status,
        importedAt,
      };
-     if (existing) Object.assign(existing, record); else store.db.businessSales.push(record);
+     if (existing) Object.assign(existing, record);
+     else { store.db.businessSales.push(record); inserted += 1; }
    }
    store.scheduleSave();
    res.status(200).json({ saved: rows.length - rejected, rejected, importedAt });
