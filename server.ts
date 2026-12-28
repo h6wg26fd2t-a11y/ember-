@@ -257,6 +257,29 @@ export function createEmberServer(options: CreateEmberServerOptions = {}) {
       request.end();
     });
   };
+
+  const normalizeShopifyDomain = (raw: string): string | null => {
+    const value = raw.trim().toLowerCase().replace(/^https?:\\/\\//, '').replace(/\\/$/, '');
+    if (value.length > 255 || !/^[a-z0-9][a-z0-9-]*\\.myshopify\\.com$/.test(value)) return null;
+    return value;
+  };
+  const callShopify = async (domain: string, token: string, query: string, variables: Record<string, unknown> = {}) => {
+    const normalized = normalizeShopifyDomain(domain);
+    if (!normalized) throw new Error('Invalid Shopify domain.');
+    const response = await fetch('https://' + normalized + '/admin/api/2026-10/graphql.json', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Shopify-Access-Token': token,
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ query, variables }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const payload = await response.json() as { data?: Record<string, any>; errors?: Array<{ message?: string }> };
+    return { status: response.status, payload };
+  };
+
   const callStripe = async (key: string, endpoint: string) => fetch('https://api.stripe.com/v1/' + endpoint, {
     headers: { Authorization: 'Bearer ' + key, Accept: 'application/json' },
     signal: AbortSignal.timeout(20_000),
@@ -1020,6 +1043,102 @@ app.get('/api/integrations/woocommerce/orders', requireAuth, async (req: AuthedR
 app.delete('/api/integrations/woocommerce', requireAuth, (req: AuthedRequest, res) => {
   const before = store.db.integrations.length;
   store.db.integrations = store.db.integrations.filter(item => !(item.userId === req.user!.id && item.provider === 'woocommerce'));
+  if (store.db.integrations.length !== before) store.scheduleSave();
+  res.json({ disconnected: true });
+});
+
+
+app.post('/api/integrations/shopify/connect', requireAuth, async (req: AuthedRequest, res) => {
+  const rate = integrationLimiter.check(`integration:${req.user!.id}`);
+  setRateLimitHeaders(res, rate);
+  if (!rate.allowed) { res.status(429).json({ error: 'Demasiadas tentativas. Tenta novamente dentro de um minuto.' }); return; }
+  if (!integrationEncryptionKey()) { res.status(503).json({ error: 'Falta configurar EMBER_INTEGRATION_ENCRYPTION_KEY no servidor.', code: 'INTEGRATION_ENCRYPTION_NOT_CONFIGURED' }); return; }
+  const shopDomain = typeof req.body?.shopDomain === 'string' ? normalizeShopifyDomain(req.body.shopDomain) : null;
+  const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+  if (!shopDomain || !token.startsWith('shpat_') || token.length < 20 || token.length > 300) {
+    res.status(400).json({ error: 'Indica o domínio *.myshopify.com e um Admin API access token (shpat_) válido.' }); return;
+  }
+  try {
+    const result = await callShopify(shopDomain, token, 'query { shop { name myshopifyDomain } }');
+    if (result.status === 401 || result.status === 403) { res.status(400).json({ error: 'A Shopify rejeitou o token. Confirma o token e as permissões read_orders e read_products.' }); return; }
+    const shop = result.payload.data?.shop as { name?: string; myshopifyDomain?: string } | undefined;
+    if (result.status < 200 || result.status >= 300 || !shop?.myshopifyDomain || result.payload.errors?.length) {
+      res.status(502).json({ error: 'Não foi possível validar a loja Shopify. Confirma o domínio e as permissões da app.' }); return;
+    }
+    const now = new Date().toISOString();
+    const existing = getUserIntegration(req.user!.id, 'shopify');
+    const record: StoredIntegration = {
+      id: existing?.id || createId('int'),
+      userId: req.user!.id,
+      provider: 'shopify',
+      encryptedSecret: encryptIntegrationSecret(JSON.stringify({ shopDomain, token })),
+      metadata: { shopDomain, shopName: String(shop.name || shopDomain), verified: 'true' },
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
+    };
+    if (existing) Object.assign(existing, record); else store.db.integrations.push(record);
+    store.scheduleSave();
+    res.json({ connected: true, shopDomain, shopName: String(shop.name || shopDomain) });
+  } catch (error) {
+    console.error('[integrations] Shopify connect failed:', error);
+    res.status(502).json({ error: 'Não foi possível contactar a Shopify. Verifica o domínio e tenta novamente.' });
+  }
+});
+
+app.get('/api/integrations/shopify/orders', requireAuth, async (req: AuthedRequest, res) => {
+  const record = getUserIntegration(req.user!.id, 'shopify');
+  if (!record) { res.status(404).json({ error: 'A loja Shopify ainda não está ligada.' }); return; }
+  try {
+    const credentials = JSON.parse(decryptIntegrationSecret(record.encryptedSecret)) as { shopDomain: string; token: string };
+    const query = `query EmberOrders($first: Int!) {
+      orders(first: $first, sortKey: CREATED_AT, reverse: true) {
+        edges { node {
+          id name createdAt cancelledAt displayFinancialStatus
+          totalPriceSet { shopMoney { amount currencyCode } }
+          lineItems(first: 50) { edges { node {
+            title quantity
+            discountedTotalSet { shopMoney { amount currencyCode } }
+          } } }
+        } }
+      }
+    }`;
+    const result = await callShopify(credentials.shopDomain, credentials.token, query, { first: 50 });
+    if (result.status === 401 || result.status === 403) { res.status(502).json({ error: 'A Shopify recusou o acesso. Verifica se o token continua ativo.' }); return; }
+    const edges = result.payload.data?.orders?.edges;
+    if (result.status < 200 || result.status >= 300 || !Array.isArray(edges) || result.payload.errors?.length) {
+      res.status(502).json({ error: 'Não foi possível sincronizar encomendas Shopify.' }); return;
+    }
+    const orders = edges.map((edge: any) => {
+      const order = edge?.node || {};
+      const money = order.totalPriceSet?.shopMoney || {};
+      const itemEdges = Array.isArray(order.lineItems?.edges) ? order.lineItems.edges : [];
+      return {
+        id: String(order.id || order.name || ''),
+        amount: Math.max(0, Number(money.amount) || 0),
+        currency: String(money.currencyCode || 'unknown').toLowerCase(),
+        createdAt: typeof order.createdAt === 'string' ? order.createdAt : '',
+        status: order.cancelledAt ? 'cancelled' : String(order.displayFinancialStatus || 'unknown').toLowerCase(),
+        products: itemEdges.slice(0, 50).map((itemEdge: any) => {
+          const item = itemEdge?.node || {};
+          const itemMoney = item.discountedTotalSet?.shopMoney || {};
+          return {
+            name: typeof item.title === 'string' ? item.title.slice(0, 120) : 'Produto Shopify',
+            quantity: Math.max(1, Math.min(1000, Number(item.quantity) || 1)),
+            revenue: Math.max(0, Number(itemMoney.amount) || 0),
+          };
+        }),
+      };
+    });
+    res.json({ orders, shopDomain: credentials.shopDomain });
+  } catch (error) {
+    console.error('[integrations] Shopify orders failed:', error);
+    res.status(502).json({ error: 'Falha ao consultar encomendas Shopify.' });
+  }
+});
+
+app.delete('/api/integrations/shopify', requireAuth, (req: AuthedRequest, res) => {
+  const before = store.db.integrations.length;
+  store.db.integrations = store.db.integrations.filter(item => !(item.userId === req.user!.id && item.provider === 'shopify'));
   if (store.db.integrations.length !== before) store.scheduleSave();
   res.json({ disconnected: true });
 });
