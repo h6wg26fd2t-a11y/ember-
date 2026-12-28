@@ -84,6 +84,7 @@ export interface BusinessWorkspace {
   ownerId: string;
   createdAt: string;
   updatedAt: string;
+  onboardingCompletedAt?: string | null;
 }
 
 export interface BusinessWorkspaceMember {
@@ -94,6 +95,31 @@ export interface BusinessWorkspaceMember {
 }
 
 export interface BusinessWorkspaceInvite { id: string; workspaceId: string; email: string; role: 'admin' | 'member'; tokenHash: string; invitedBy: string; createdAt: string; expiresAt: string; acceptedAt: string | null; }
+
+export interface StoredBusinessProject {
+  id: string;
+  workspaceId: string;
+  createdBy: string;
+  name: string;
+  description: string;
+  type: string;
+  status: 'active' | 'paused' | 'completed';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StoredBusinessGoal {
+  id: string;
+  workspaceId: string;
+  projectId: string;
+  createdBy: string;
+  title: string;
+  target: number;
+  currency: string;
+  dueDate: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface StoredBusinessSalesDataset {
   workspaceId: string;
@@ -140,6 +166,8 @@ export interface DatabaseSchema {
   businessWorkspaces: BusinessWorkspace[];
   businessWorkspaceMembers: BusinessWorkspaceMember[];
   businessWorkspaceInvites: BusinessWorkspaceInvite[];
+  businessProjects: StoredBusinessProject[];
+  businessGoals: StoredBusinessGoal[];
   businessSales: StoredBusinessSalesDataset[];
   businessAutomations: StoredBusinessAutomation[];
   businessWebsiteDrafts: StoredBusinessWebsiteDraft[];
@@ -207,6 +235,8 @@ function emptyDb(): DatabaseSchema {
     businessWorkspaces: [],
     businessWorkspaceMembers: [],
     businessWorkspaceInvites: [],
+    businessProjects: [],
+    businessGoals: [],
     businessSales: [],
     businessAutomations: [],
     businessWebsiteDrafts: [],
@@ -334,7 +364,7 @@ const REQUIRED_CORE_ARRAYS = [
   'notifications',
 ] as const;
 
-const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'businessWorkspaces', 'businessWorkspaceMembers', 'businessWorkspaceInvites', 'businessSales', 'businessAutomations', 'businessWebsiteDrafts'] as const;
+const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'businessWorkspaces', 'businessWorkspaceMembers', 'businessWorkspaceInvites', 'businessProjects', 'businessGoals', 'businessSales', 'businessAutomations', 'businessWebsiteDrafts'] as const;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -622,6 +652,8 @@ export class EmberStore {
     if (!Array.isArray(this.db.businessWorkspaces)) this.db.businessWorkspaces = [];
     if (!Array.isArray(this.db.businessWorkspaceMembers)) this.db.businessWorkspaceMembers = [];
     if (!Array.isArray(this.db.businessWorkspaceInvites)) this.db.businessWorkspaceInvites = [];
+    if (!Array.isArray(this.db.businessProjects)) this.db.businessProjects = [];
+    if (!Array.isArray(this.db.businessGoals)) this.db.businessGoals = [];
     if (!Array.isArray(this.db.businessSales)) this.db.businessSales = [];
     if (!Array.isArray(this.db.businessAutomations)) this.db.businessAutomations = [];
     if (!Array.isArray(this.db.businessWebsiteDrafts)) this.db.businessWebsiteDrafts = [];
