@@ -48,6 +48,7 @@ import type {
 } from './src/types/ember.ts';
 import { DEFAULT_MEMBER_PERMISSIONS } from './src/types/ember.ts';
 import { previewSalesCsv, calculateCommerceMetrics } from './src/business/commerce.ts';
+import { runDueBusinessAutomations } from './server/businessAutomations.ts';
 import {
   canManageMember,
   canManageRole,
@@ -137,6 +138,14 @@ export function createEmberServer(options: CreateEmberServerOptions = {}) {
   let shuttingDown = false;
   let closePromise: Promise<void> | null = null;
   let lastFlushOk = true;
+  const automationSchedulerTimer = setInterval(() => {
+    try {
+      runDueBusinessAutomations(store);
+    } catch (error) {
+      console.error('[EMBER automations] Scheduled run failed:', error instanceof Error ? error.message : 'Unknown error');
+    }
+  }, 60_000);
+  automationSchedulerTimer.unref?.();
 
   const explicitAllowedWsOrigins = new Set<string>();
   const addAllowedOrigin = (raw: string | undefined) => {
@@ -3061,6 +3070,7 @@ wss.on('connection', (ws, req) => {
 
     closePromise = (async () => {
       clearInterval(heartbeatTimer);
+      clearInterval(automationSchedulerTimer);
       for (const timer of revokeTimers) clearTimeout(timer);
       revokeTimers.clear();
       limiters.disposeAll();

@@ -1,0 +1,48 @@
+import type { EmberStore } from './store.ts';
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function runDueBusinessAutomations(store: EmberStore, now = new Date()): number {
+  let completed = 0;
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const periodEnd = today.toISOString().slice(0, 10);
+  const start = new Date(today);
+  start.setUTCDate(start.getUTCDate() - 6);
+  const periodStart = start.toISOString().slice(0, 10);
+
+  for (const automation of store.db.businessAutomations) {
+    if (!automation.weeklySummaryEnabled) continue;
+    const dueBase = automation.lastRun?.ranAt ?? automation.updatedAt;
+    const dueAt = Date.parse(dueBase) + WEEK_MS;
+    if (!Number.isFinite(dueAt) || now.getTime() < dueAt) continue;
+
+    const dataset = store.db.businessSales.find((item) => item.workspaceId === automation.workspaceId);
+    const rows = (dataset?.rows ?? []).filter((row) => row.date >= periodStart && row.date <= periodEnd);
+    const orderIds = new Set(rows.map((row) => row.orderId));
+    const revenue = rows.reduce((sum, row) => sum + row.total, 0);
+    const byProduct = new Map<string, number>();
+    for (const row of rows) {
+      const product = row.product?.trim() || 'Sem produto identificado';
+      byProduct.set(product, (byProduct.get(product) ?? 0) + row.total);
+    }
+    const top = [...byProduct.entries()].sort((a, b) => b[1] - a[1])[0];
+    const ranAt = now.toISOString();
+
+    automation.lastRun = {
+      ranAt,
+      periodStart,
+      periodEnd,
+      currency: rows[0]?.currency || dataset?.rows[0]?.currency || 'EUR',
+      revenue,
+      orders: orderIds.size,
+      averageOrderValue: orderIds.size ? revenue / orderIds.size : 0,
+      topProduct: top?.[0] ?? null,
+      topProductRevenue: top?.[1] ?? 0,
+    };
+    automation.updatedAt = ranAt;
+    completed += 1;
+  }
+
+  if (completed > 0) store.scheduleSave();
+  return completed;
+}
