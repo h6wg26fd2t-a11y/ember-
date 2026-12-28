@@ -21,6 +21,7 @@ import {
   verifyPassword,
   verifyResetCode,
   type StoredUser,
+  type StoredIntegration,
 } from './server/store.ts';
 import {
   RateLimiterRegistry,
@@ -165,6 +166,34 @@ export function createEmberServer(options: CreateEmberServerOptions = {}) {
 
   const clientIp = (req: Request): string =>
     req.ip || req.socket.remoteAddress || 'unknown';
+  const integrationEncryptionKey = (): Buffer | null => {
+    const secret = process.env.EMBER_INTEGRATION_ENCRYPTION_KEY || '';
+    if (secret.length < 32) return null;
+    return crypto.createHash('sha256').update(secret).digest();
+  };
+  const encryptIntegrationSecret = (plain: string): string => {
+    const key = integrationEncryptionKey();
+    if (!key) throw new Error('Integration encryption is not configured.');
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const encrypted = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
+    return [iv.toString('base64url'), cipher.getAuthTag().toString('base64url'), encrypted.toString('base64url')].join('.');
+  };
+  const decryptIntegrationSecret = (stored: string): string => {
+    const key = integrationEncryptionKey();
+    if (!key) throw new Error('Integration encryption is not configured.');
+    const [ivPart, tagPart, dataPart] = stored.split('.');
+    if (!ivPart || !tagPart || !dataPart) throw new Error('Stored integration credential is invalid.');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivPart, 'base64url'));
+    decipher.setAuthTag(Buffer.from(tagPart, 'base64url'));
+    return Buffer.concat([decipher.update(Buffer.from(dataPart, 'base64url')), decipher.final()]).toString('utf8');
+  };
+  const getUserIntegration = (userId: string, provider: StoredIntegration['provider']) =>
+    store.db.integrations.find(item => item.userId === userId && item.provider === provider);
+  const callPrintify = async (token: string, endpoint: string) => fetch('https://api.printify.com/v1/' + endpoint.replace(/^\\/+/, ''), {
+    headers: { Authorization: 'Bearer ' + token, 'User-Agent': 'EMBER Business OS (support@ember.app)', Accept: 'application/json' },
+    signal: AbortSignal.timeout(20_000),
+  });
   const emailHashKey = (raw: unknown): string => {
     const normalized = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
     return normalized ? sha256(normalized).slice(0, 16) : 'empty';
@@ -187,6 +216,7 @@ export function createEmberServer(options: CreateEmberServerOptions = {}) {
   const apiGlobalLimiter = limiters.create({ max: 300, windowMs: 60_000 });
   const websiteGenerationLimiter = limiters.create({ max: 4, windowMs: 60_000 });
   const businessAnalysisLimiter = limiters.create({ max: 8, windowMs: 60_000 });
+  const integrationLimiter = limiters.create({ max: 12, windowMs: 60_000 });
   const uploadReadLimiter = limiters.create({ max: 240, windowMs: 60_000 });
   const registerIpLimiter = limiters.create({ max: 15, windowMs: 15 * 60_000 });
   const loginIpLimiter = limiters.create({ max: 20, windowMs: 15 * 60_000 });
@@ -785,6 +815,100 @@ app.use('/api', (req, res, next) => {
     return;
   }
   next();
+});
+
+
+app.get('/api/integrations', requireAuth, (req: AuthedRequest, res) => {
+  const integrations = store.db.integrations.filter(item => item.userId === req.user!.id).map(item => ({
+    provider: item.provider,
+    connected: true,
+    metadata: item.metadata,
+    updatedAt: item.updatedAt,
+  }));
+  res.json({ integrations, encryptionConfigured: Boolean(integrationEncryptionKey()) });
+});
+
+app.post('/api/integrations/printify/connect', requireAuth, async (req: AuthedRequest, res) => {
+  const rate = integrationLimiter.check(`integration:${req.user!.id}`);
+  setRateLimitHeaders(res, rate);
+  if (!rate.allowed) { res.status(429).json({ error: 'Demasiadas tentativas. Tenta novamente dentro de um minuto.' }); return; }
+  if (!integrationEncryptionKey()) {
+    res.status(503).json({ error: 'Falta configurar EMBER_INTEGRATION_ENCRYPTION_KEY no servidor (mínimo 32 caracteres).', code: 'INTEGRATION_ENCRYPTION_NOT_CONFIGURED' });
+    return;
+  }
+  const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+  if (token.length < 20 || token.length > 3000 || /\\s/.test(token)) {
+    res.status(400).json({ error: 'O token Printify não parece válido. Confirma que copiaste o token completo.' });
+    return;
+  }
+  try {
+    const response = await callPrintify(token, 'shops.json');
+    if (!response.ok) {
+      res.status(response.status === 401 || response.status === 403 ? 400 : 502).json({ error: response.status === 401 || response.status === 403 ? 'A Printify rejeitou o token. Confirma-o e verifica as permissões.' : 'A Printify não está disponível neste momento.' });
+      return;
+    }
+    const shops = await response.json() as Array<{ id: number | string; title?: string; sales_channel?: string }>;
+    if (!Array.isArray(shops)) { res.status(502).json({ error: 'Resposta inesperada da Printify.' }); return; }
+    const now = new Date().toISOString();
+    const existing = getUserIntegration(req.user!.id, 'printify');
+    const record: StoredIntegration = {
+      id: existing?.id || createId('int'),
+      userId: req.user!.id,
+      provider: 'printify',
+      encryptedSecret: encryptIntegrationSecret(token),
+      metadata: { shopCount: String(shops.length), shopNames: shops.slice(0, 5).map(shop => String(shop.title || shop.id)).join(', ') },
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
+    };
+    if (existing) Object.assign(existing, record); else store.db.integrations.push(record);
+    store.scheduleSave();
+    res.json({ connected: true, shops: shops.map(shop => ({ id: String(shop.id), title: String(shop.title || 'Printify shop'), salesChannel: String(shop.sales_channel || '') })) });
+  } catch (error) {
+    console.error('[integrations] Printify connect failed:', error);
+    res.status(502).json({ error: 'Não foi possível contactar a Printify. Tenta novamente.' });
+  }
+});
+
+app.get('/api/integrations/printify/shops', requireAuth, async (req: AuthedRequest, res) => {
+  const record = getUserIntegration(req.user!.id, 'printify');
+  if (!record) { res.status(404).json({ error: 'A conta Printify ainda não está ligada.' }); return; }
+  try {
+    const response = await callPrintify(decryptIntegrationSecret(record.encryptedSecret), 'shops.json');
+    if (!response.ok) { res.status(response.status === 401 ? 401 : 502).json({ error: 'Não foi possível obter as lojas Printify.' }); return; }
+    const shops = await response.json();
+    res.json({ shops });
+  } catch (error) {
+    console.error('[integrations] Printify shops failed:', error);
+    res.status(502).json({ error: 'Falha ao consultar as lojas Printify.' });
+  }
+});
+
+app.get('/api/integrations/printify/shops/:shopId/orders', requireAuth, async (req: AuthedRequest, res) => {
+  const record = getUserIntegration(req.user!.id, 'printify');
+  if (!record) { res.status(404).json({ error: 'A conta Printify ainda não está ligada.' }); return; }
+  const shopId = String(req.params.shopId || '');
+  if (!/^\\d{1,20}$/.test(shopId)) { res.status(400).json({ error: 'ID de loja inválido.' }); return; }
+  try {
+    const token = decryptIntegrationSecret(record.encryptedSecret);
+    const shopsResponse = await callPrintify(token, 'shops.json');
+    if (!shopsResponse.ok) { res.status(502).json({ error: 'Não foi possível validar a loja Printify.' }); return; }
+    const shops = await shopsResponse.json() as Array<{ id: number | string }>;
+    if (!Array.isArray(shops) || !shops.some(shop => String(shop.id) === shopId)) { res.status(404).json({ error: 'Esta loja não pertence à conta Printify ligada.' }); return; }
+    const response = await callPrintify(token, `shops/${shopId}/orders.json?page=1&limit=50`);
+    if (!response.ok) { res.status(502).json({ error: 'Não foi possível obter as encomendas Printify.' }); return; }
+    const payload = await response.json();
+    res.json({ orders: payload });
+  } catch (error) {
+    console.error('[integrations] Printify orders failed:', error);
+    res.status(502).json({ error: 'Falha ao consultar encomendas Printify.' });
+  }
+});
+
+app.delete('/api/integrations/printify', requireAuth, (req: AuthedRequest, res) => {
+  const before = store.db.integrations.length;
+  store.db.integrations = store.db.integrations.filter(item => !(item.userId === req.user!.id && item.provider === 'printify'));
+  if (store.db.integrations.length !== before) store.scheduleSave();
+  res.json({ disconnected: true });
 });
 
 // ========================
