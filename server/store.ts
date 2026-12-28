@@ -594,7 +594,9 @@ export class EmberStore {
     }
     if (!Array.isArray(this.db.businessWorkspaces)) this.db.businessWorkspaces = [];
     if (!Array.isArray(this.db.businessWorkspaceMembers)) this.db.businessWorkspaceMembers = [];
-    this.db.version = 4;
+    if (!Array.isArray(this.db.businessSales)) this.db.businessSales = [];
+    if (!Array.isArray(this.db.businessAutomations)) this.db.businessAutomations = [];
+    this.db.version = 5;
   }
 
   public createBackup(label?: string): string | null {
