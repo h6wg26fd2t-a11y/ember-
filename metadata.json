@@ -1,9 +1,7 @@
 {
   "name": "EMBER Business",
   "description": "Plataforma de inteligência comercial para negócios online e ecommerce: vendas, decisões, automações e crescimento.",
-  "requestFramePermissions": [
-    "microphone"
-  ],
+  "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
   ]
