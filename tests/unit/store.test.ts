@@ -102,6 +102,18 @@ describe('EmberStore persistence, sessions, and permissions', () => {
     expect(store.resolveSession(t2)).toBeNull();
   });
 
+  it('persists and restores upload blobs through configured external storage callbacks', async () => {
+    const blobs = new Map<string, Uint8Array>();
+    store = new EmberStore(tmpDir, {
+      saveUploadBlob: async (filename, content) => { blobs.set(filename, new Uint8Array(content)); },
+      loadUploadBlob: async (filename) => blobs.get(filename) ?? null,
+    });
+    const content = new Uint8Array([7, 8, 9]);
+    await store.persistUploadBlob('upload.png', content);
+    expect(Array.from((await store.loadUploadBlob('upload.png')) ?? [])).toEqual([7, 8, 9]);
+    expect(await store.loadUploadBlob('missing.png')).toBeNull();
+  });
+
   it('waits for the external PostgreSQL snapshot after a successful local flush', async () => {
     let calls = 0;
     store = new EmberStore(tmpDir, { onFlush: async () => { calls += 1; } });
