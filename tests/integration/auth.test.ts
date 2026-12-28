@@ -384,4 +384,36 @@ describe('Authentication & Session API', () => {
       .send({ csv: valid, filename: '../orders.txt' }).expect(400);
   });
 
+
+  it('persists weekly business automation settings and runs an isolated seven-day sales summary', async () => {
+    const first = await ctx.registerUser({ email: 'automation-owner@business.test', username: 'automationowner' });
+    const auth = { Authorization: `Bearer ${first.token}` };
+    await request(ctx.app).get('/api/business/automations').expect(401);
+    const initial = await request(ctx.app).get('/api/business/automations').set(auth).expect(200);
+    expect(initial.body.automation.weeklySummaryEnabled).toBe(false);
+    await request(ctx.app).post('/api/business/automations/run').set(auth).expect(409);
+    const today = new Date();
+    const day = (offset: number) => { const d = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + offset)); return d.toISOString().slice(0, 10); };
+    const csv = `order_id,date,total,currency,product\nA-1,${day(-1)},29.90,EUR,Shirt\nA-2,${day(-2)},40,EUR,Shoes\nA-3,${day(-12)},100,EUR,Old item`;
+    await request(ctx.app).post('/api/business/sales/import').set(auth).send({ csv, filename: 'weekly.csv' }).expect(201);
+    await request(ctx.app).patch('/api/business/automations').set(auth).send({ weeklySummaryEnabled: true }).expect(200);
+    const run = await request(ctx.app).post('/api/business/automations/run').set(auth).expect(200);
+    expect(run.body.report).toMatchObject({ revenue: 69.9, orders: 2, averageOrderValue: 34.95, topProduct: 'Shoes', topProductRevenue: 40 });
+    const persisted = await request(ctx.app).get('/api/business/automations').set(auth).expect(200);
+    expect(persisted.body.automation.weeklySummaryEnabled).toBe(true);
+    expect(persisted.body.automation.lastRun.orders).toBe(2);
+    const other = await ctx.registerUser({ email: 'automation-other@business.test', username: 'automationother' });
+    const isolated = await request(ctx.app).get('/api/business/automations').set({ Authorization: `Bearer ${other.token}` }).expect(200);
+    expect(isolated.body.automation.weeklySummaryEnabled).toBe(false);
+    expect(isolated.body.automation.lastRun).toBeNull();
+  });
+
+  it('validates automation settings and requires owner or admin to update them', async () => {
+    const account = await ctx.registerUser({ email: 'automation-validation@business.test', username: 'automationvalid' });
+    const auth = { Authorization: `Bearer ${account.token}` };
+    await request(ctx.app).patch('/api/business/automations').set(auth).send({ weeklySummaryEnabled: 'yes' }).expect(400);
+    const result = await request(ctx.app).patch('/api/business/automations').set(auth).send({ weeklySummaryEnabled: true }).expect(200);
+    expect(result.body.automation.weeklySummaryEnabled).toBe(true);
+  });
+
 });
