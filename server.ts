@@ -186,6 +186,7 @@ export function createEmberServer(options: CreateEmberServerOptions = {}) {
   // HTTP rate limiters
   const apiGlobalLimiter = limiters.create({ max: 300, windowMs: 60_000 });
   const websiteGenerationLimiter = limiters.create({ max: 4, windowMs: 60_000 });
+  const businessAnalysisLimiter = limiters.create({ max: 8, windowMs: 60_000 });
   const uploadReadLimiter = limiters.create({ max: 240, windowMs: 60_000 });
   const registerIpLimiter = limiters.create({ max: 15, windowMs: 15 * 60_000 });
   const loginIpLimiter = limiters.create({ max: 20, windowMs: 15 * 60_000 });
@@ -665,6 +666,79 @@ app.post('/api/website/generate', async (req: Request, res: Response) => {
   } catch (error) {
     console.error('[website-ai] Generation error:', error);
     res.status(502).json({ error: 'A geração demorou demasiado ou falhou. Tenta novamente.' });
+  }
+});
+
+
+app.post('/api/business/analyze', async (req: Request, res: Response) => {
+  const rate = businessAnalysisLimiter.check(`business_ai:${clientIp(req)}`);
+  setRateLimitHeaders(res, rate);
+  if (!rate.allowed) {
+    res.status(429).json({ error: 'Atingiste o limite temporário de análises. Tenta novamente dentro de um minuto.' });
+    return;
+  }
+  if (!process.env.GEMINI_API_KEY) {
+    res.status(503).json({ error: 'A análise por IA ainda não está configurada. Adiciona GEMINI_API_KEY às variáveis de ambiente.', code: 'AI_NOT_CONFIGURED' });
+    return;
+  }
+  const body = req.body || {};
+  const business = typeof body.business === 'string' ? body.business.slice(0, 100) : 'Negócio';
+  const orders = Number(body.orders);
+  const revenue = Number(body.revenue);
+  const averageOrder = Number(body.averageOrder);
+  if (!Number.isFinite(orders) || orders < 1 || orders > 1_000_000 ||
+      !Number.isFinite(revenue) || revenue < 0 || revenue > 1_000_000_000 ||
+      !Number.isFinite(averageOrder) || averageOrder < 0) {
+    res.status(400).json({ error: 'Os dados de vendas enviados não são válidos.' });
+    return;
+  }
+  const products = Array.isArray(body.products)
+    ? body.products.slice(0, 5).map((item: unknown) => {
+        const row = item && typeof item === 'object' ? item as Record<string, unknown> : {};
+        return {
+          name: typeof row.name === 'string' ? row.name.slice(0, 100) : 'Produto',
+          quantity: Number.isFinite(Number(row.quantity)) ? Math.max(0, Number(row.quantity)) : 0,
+          revenue: Number.isFinite(Number(row.revenue)) ? Math.max(0, Number(row.revenue)) : 0,
+        };
+      })
+    : [];
+  const prompt = [
+    'És a EMBER Intelligence, um analista sénior de ecommerce. Analisa apenas os dados fornecidos.',
+    'Responde em português de Portugal, com linguagem clara, direta e útil.',
+    'Estrutura a resposta em: Diagnóstico, Oportunidades (3 ações concretas por ordem de impacto), O que falta medir.',
+    'Não inventes margens, tráfego, conversões, stock, carrinhos abandonados, tendências temporais ou causas que não estejam nos dados.',
+    'Distingue claramente factos observados de hipóteses. Recomenda ações pequenas, mensuráveis e de baixo custo.',
+    'Dados agregados fornecidos pelo utilizador:',
+    JSON.stringify({ business, orders, revenue, averageOrder, products }),
+  ].join('\n');
+  try {
+    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.35, maxOutputTokens: 1800, responseMimeType: 'text/plain' },
+      }),
+      signal: AbortSignal.timeout(45_000),
+    });
+    const payload = await response.json() as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      error?: { message?: string };
+    };
+    if (!response.ok) {
+      console.error('[business-ai] Gemini request failed:', response.status, payload.error?.message || 'unknown error');
+      res.status(response.status === 429 ? 503 : 502).json({ error: 'Não foi possível analisar as vendas neste momento. Tenta novamente mais tarde.' });
+      return;
+    }
+    const analysis = payload.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('').trim() || '';
+    if (!analysis) {
+      res.status(502).json({ error: 'A IA não devolveu uma análise. Tenta novamente.' });
+      return;
+    }
+    res.json({ analysis: analysis.slice(0, 12000), model: 'gemini-2.5-flash' });
+  } catch (error) {
+    console.error('[business-ai] Analysis error:', error);
+    res.status(502).json({ error: 'A análise demorou demasiado ou falhou. Tenta novamente.' });
   }
 });
 
