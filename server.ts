@@ -880,7 +880,7 @@ app.get('/api/business/sales', requireAuth, (req: AuthedRequest, res) => {
 });
 
 app.post('/api/business/sales/import', requireAuth, (req: AuthedRequest, res) => {
-  const access = getBusinessWorkspaceForUser(req.user!.id);
+  const access = getBusinessWorkspaceForUser(req.user!);
   if (!access) {
     res.status(404).json({ error: 'Business workspace not found.' });
     return;
