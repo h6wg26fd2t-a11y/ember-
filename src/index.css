@@ -300,3 +300,64 @@
   .ember-business-shell main .rounded-xl,
   .ember-business-shell button:not(:disabled) { transition: none; }
 }
+
+
+/* EMBER visual layer — cinematic champagne lighting, depth and editorial dashboard surfaces */
+.ember-business-shell {
+  background:
+    radial-gradient(ellipse 58rem 34rem at 76% -8%, rgba(201,169,104,.14), transparent 68%),
+    radial-gradient(ellipse 38rem 28rem at 4% 42%, rgba(153,119,63,.075), transparent 70%),
+    radial-gradient(ellipse 42rem 30rem at 92% 78%, rgba(201,169,104,.045), transparent 72%),
+    #090909;
+}
+.ember-business-shell::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: .16;
+  background-image: linear-gradient(rgba(220,198,154,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(220,198,154,.045) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: linear-gradient(to bottom, black, transparent 78%);
+}
+.ember-business-shell main {
+  position: relative;
+}
+.ember-business-shell main .rounded-xl,
+.ember-business-shell main .rounded-2xl {
+  backdrop-filter: blur(12px);
+}
+.ember-business-shell main .rounded-xl:hover,
+.ember-business-shell main .rounded-2xl:hover {
+  border-color: rgba(205,176,119,.24);
+}
+.ember-business-shell main button:not(:disabled):hover {
+  filter: brightness(1.08);
+}
+.ember-business-shell main [class*="bg-gradient"] {
+  background-blend-mode: screen, normal;
+}
+.ember-business-shell main img {
+  object-fit: cover;
+}
+.ember-business-shell main svg {
+  shape-rendering: geometricPrecision;
+}
+.ember-business-shell .ember-visual-glow {
+  position: relative;
+  isolation: isolate;
+}
+.ember-business-shell .ember-visual-glow::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(135deg, rgba(218,190,135,.38), transparent 38%, rgba(218,190,135,.08));
+  filter: blur(16px);
+  opacity: .55;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ember-business-shell::before { animation: none; }
+}
