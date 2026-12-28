@@ -936,6 +936,84 @@ app.post('/api/business/sales/import', requireAuth, (req: AuthedRequest, res) =>
   res.status(201).json({ dataset, metrics });
 });
 
+
+// ========================
+// EMBER BUSINESS AUTOMATIONS
+// ========================
+app.get('/api/business/automations', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace } = getBusinessWorkspaceForUser(req.user!);
+  let automation = store.db.businessAutomations.find((item) => item.workspaceId === workspace.id);
+  if (!automation) {
+    automation = { workspaceId: workspace.id, weeklySummaryEnabled: false, updatedAt: new Date().toISOString(), lastRun: null };
+  }
+  res.json({ automation });
+});
+
+app.patch('/api/business/automations', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (membership.role !== 'owner' && membership.role !== 'admin') {
+    res.status(403).json({ error: 'You do not have permission to change workspace automations.' });
+    return;
+  }
+  if (typeof req.body?.weeklySummaryEnabled !== 'boolean') {
+    res.status(400).json({ error: 'weeklySummaryEnabled must be a boolean.' });
+    return;
+  }
+  let automation = store.db.businessAutomations.find((item) => item.workspaceId === workspace.id);
+  if (!automation) {
+    automation = { workspaceId: workspace.id, weeklySummaryEnabled: false, updatedAt: new Date().toISOString(), lastRun: null };
+    store.db.businessAutomations.push(automation);
+  }
+  automation.weeklySummaryEnabled = req.body.weeklySummaryEnabled;
+  automation.updatedAt = new Date().toISOString();
+  store.scheduleSave();
+  res.json({ automation });
+});
+
+app.post('/api/business/automations/run', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (membership.role !== 'owner' && membership.role !== 'admin') {
+    res.status(403).json({ error: 'You do not have permission to run workspace automations.' });
+    return;
+  }
+  const automation = store.db.businessAutomations.find((item) => item.workspaceId === workspace.id);
+  if (!automation?.weeklySummaryEnabled) {
+    res.status(409).json({ error: 'Enable the weekly business summary before running it.' });
+    return;
+  }
+  const now = new Date();
+  const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const start = new Date(end);
+  start.setUTCDate(start.getUTCDate() - 6);
+  const periodStart = start.toISOString().slice(0, 10);
+  const periodEnd = end.toISOString().slice(0, 10);
+  const dataset = store.db.businessSales.find((item) => item.workspaceId === workspace.id);
+  const rows = (dataset?.rows || []).filter((row) => row.date >= periodStart && row.date <= periodEnd);
+  const orderIds = new Set(rows.map((row) => row.orderId));
+  const revenue = rows.reduce((sum, row) => sum + row.total, 0);
+  const byProduct = new Map<string, number>();
+  for (const row of rows) {
+    const name = row.product?.trim() || 'Sem produto identificado';
+    byProduct.set(name, (byProduct.get(name) || 0) + row.total);
+  }
+  const top = [...byProduct.entries()].sort((a, b) => b[1] - a[1])[0];
+  const currency = rows[0]?.currency || dataset?.rows[0]?.currency || 'EUR';
+  const ranAt = new Date().toISOString();
+  const report = {
+    ranAt, periodStart, periodEnd, currency, revenue, orders: orderIds.size,
+    averageOrderValue: orderIds.size ? revenue / orderIds.size : 0,
+    topProduct: top?.[0] || null, topProductRevenue: top?.[1] || 0,
+  };
+  if (!automation) {
+    res.status(409).json({ error: 'Automation settings not found.' });
+    return;
+  }
+  automation.lastRun = report;
+  automation.updatedAt = ranAt;
+  store.scheduleSave();
+  res.json({ report, source: dataset ? 'workspace-sales' : 'no-sales-data' });
+});
+
 app.get('/api/bootstrap', requireAuth, (req: AuthedRequest, res) => {
   res.json(store.getBootstrapPayload(req.user!));
 });
