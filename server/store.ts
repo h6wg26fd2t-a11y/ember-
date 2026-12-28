@@ -77,6 +77,21 @@ export interface StoredUpload {
   createdAt: string;
 }
 
+export interface BusinessWorkspace {
+  id: string;
+  name: string;
+  ownerId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BusinessWorkspaceMember {
+  workspaceId: string;
+  userId: string;
+  role: 'owner' | 'admin' | 'member';
+  joinedAt: string;
+}
+
 export interface DatabaseSchema {
   version: number;
   users: StoredUser[];
@@ -97,6 +112,8 @@ export interface DatabaseSchema {
   parties: GamingParty[];
   pulse: PulseItem[];
   reports: UserReport[];
+  businessWorkspaces: BusinessWorkspace[];
+  businessWorkspaceMembers: BusinessWorkspaceMember[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -279,7 +296,7 @@ const REQUIRED_CORE_ARRAYS = [
   'notifications',
 ] as const;
 
-const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports'] as const;
+const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'businessWorkspaces', 'businessWorkspaceMembers'] as const;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -323,6 +340,8 @@ function normalizeParsedDb(parsed: Record<string, unknown>): DatabaseSchema {
     parties: Array.isArray(parsed.parties) ? (parsed.parties as GamingParty[]) : [],
     pulse: Array.isArray(parsed.pulse) ? (parsed.pulse as PulseItem[]) : [],
     reports: Array.isArray(parsed.reports) ? (parsed.reports as UserReport[]) : [],
+    businessWorkspaces: Array.isArray(parsed.businessWorkspaces) ? (parsed.businessWorkspaces as BusinessWorkspace[]) : [],
+    businessWorkspaceMembers: Array.isArray(parsed.businessWorkspaceMembers) ? (parsed.businessWorkspaceMembers as BusinessWorkspaceMember[]) : [],
   };
 }
 
@@ -550,7 +569,9 @@ export class EmberStore {
               : 'community';
       }
     }
-    this.db.version = 2;
+    if (!Array.isArray(this.db.businessWorkspaces)) this.db.businessWorkspaces = [];
+    if (!Array.isArray(this.db.businessWorkspaceMembers)) this.db.businessWorkspaceMembers = [];
+    this.db.version = 3;
   }
 
   public createBackup(label?: string): string | null {
