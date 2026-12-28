@@ -108,6 +108,12 @@ export const api = {
   updateBusinessMemberRole: (userId: string, role: 'admin' | 'member') => request<{ member: unknown }>(`/api/business/workspace/members/${encodeURIComponent(userId)}`, { method: 'PATCH', body: JSON.stringify({ role }) }),
   removeBusinessMember: (userId: string) => request<{ ok: boolean }>(`/api/business/workspace/members/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
 
+  generateBusinessWebsiteCopy: (brief: { brand: string; category: string; audience: string; offer: string; currentHeadline?: string; currentDescription?: string }) =>
+    request<{ copy: { headline: string; description: string; cta: string; aboutHeadline: string; aboutDescription: string; productSectionHeadline: string }; provider: 'gemini' }>('/api/business/website/generate', {
+      method: 'POST',
+      body: JSON.stringify({ brief }),
+    }),
+
   getBusinessSales: () => request<{ dataset: { workspaceId: string; importedBy: string; filename: string; importedAt: string; rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string }> } | null }>('/api/business/sales'),
 
   getBusinessAutomation: () => request<{ automation: { workspaceId: string; weeklySummaryEnabled: boolean; updatedAt: string; lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number; actions?: Array<{ id: string; title: string; evidence: string; recommendation: string; confidence: 'low' | 'medium' | 'high' }> } } }>('/api/business/automations'),
