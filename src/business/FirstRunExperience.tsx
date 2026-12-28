@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { ArrowRight, Flag, Layers3, Sparkles, Target } from 'lucide-react';
 import { api } from '../lib/api.ts';
 
-export default function FirstRunExperience() {
-  const [phase, setPhase] = useState<'intro' | 'setup' | 'closed'>('intro');
+export default function FirstRunExperience({ onStartWebsite }: { onStartWebsite: (brief: { projectName: string; description: string; projectType: string }) => void }) {
+  const [phase, setPhase] = useState<'intro' | 'setup' | 'ai' | 'closed'>('intro');
   const [projectName, setProjectName] = useState('');
   const [description, setDescription] = useState('');
   const [projectType, setProjectType] = useState('Loja online');
@@ -45,7 +45,7 @@ export default function FirstRunExperience() {
         goalTarget: target,
         dueDate,
       });
-      setPhase('closed');
+      setPhase('ai');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível guardar o projeto. Tenta novamente.');
     } finally {
@@ -75,6 +75,20 @@ export default function FirstRunExperience() {
           <p className="mt-7 text-[11px] tracking-[.48em] text-[#c4a66e]">EMBER BUSINESS</p>
           <h1 className="mt-4 text-2xl font-medium tracking-tight">Clareza. Decisão. Crescimento.</h1>
           <p className="mt-3 text-xs tracking-wide text-neutral-500">O teu negócio começa aqui.</p>
+        </div>
+      ) : phase === 'ai' ? (
+        <div className="ember-setup-panel my-auto w-full max-w-xl rounded-[28px] border border-[#c4a66e]/25 bg-[#101011] p-7 text-center shadow-[0_28px_100px_rgba(0,0,0,.6)] sm:p-10">
+          <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl border border-[#c4a66e]/35 bg-[#c4a66e]/[.08] text-[#d9bd87] shadow-[0_0_55px_rgba(196,166,110,.12)]"><Sparkles size={27}/></div>
+          <p className="mt-7 text-[10px] tracking-[.38em] text-[#c4a66e]">EMBER AI · WEBSITE STUDIO</p>
+          <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Agora vamos dar vida ao teu negócio.</h2>
+          <p className="mx-auto mt-4 max-w-md text-sm leading-6 text-neutral-400">Conhece a tua assistente de criação. Vai transformar o briefing que acabaste de preencher na primeira versão do teu website — estrutura, identidade e conteúdo — e poderás ajustar tudo antes de publicar.</p>
+          <div className="mt-7 rounded-2xl border border-white/[.08] bg-black/25 p-4 text-left">
+            <div className="flex items-center gap-2 text-xs font-medium text-neutral-200"><WandSparkles size={15} className="text-[#d9bd87]"/> O teu briefing está pronto</div>
+            <p className="mt-2 text-xs text-neutral-500">{projectName.trim()} · {projectType}</p>
+            {description.trim() && <p className="mt-1 text-xs leading-5 text-neutral-500">{description.trim()}</p>}
+          </div>
+          <button type="button" onClick={() => onStartWebsite({ projectName: projectName.trim(), description: description.trim(), projectType })} className="mt-7 flex w-full items-center justify-center gap-2 rounded-xl bg-[#c4a66e] px-5 py-4 text-sm font-semibold text-black transition hover:bg-[#d6b77c]">Conhecer a minha IA e criar website <ArrowRight size={16}/></button>
+          <p className="mt-4 text-[10px] leading-5 text-neutral-600">A IA propõe a primeira versão. Tu manténs o controlo e aprovas cada alteração.</p>
         </div>
       ) : (
         <div className="ember-setup-panel my-auto w-full max-w-2xl rounded-[28px] border border-white/10 bg-[#101011] p-5 shadow-[0_28px_100px_rgba(0,0,0,.6)] sm:p-9">
