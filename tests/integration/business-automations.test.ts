@@ -1,0 +1,45 @@
+import request from 'supertest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createTestEmberServer, type TestEmberContext } from '../helpers/testServer.ts';
+
+describe('Business automation API', () => {
+  let ctx: TestEmberContext;
+  beforeEach(() => { ctx = createTestEmberServer(); });
+  afterEach(async () => { await ctx.close(); });
+
+  it('runs a weekly report with current-day ISO timestamps and persists actions', async () => {
+    const { token, user } = await ctx.registerUser({ email: 'automation@ember.test', username: 'automation_owner' });
+    const auth = { Authorization: `Bearer ${token}` };
+    const initial = await request(ctx.app).get('/api/business/automations').set(auth).expect(200);
+    expect(initial.body.automation.weeklySummaryEnabled).toBe(false);
+    await request(ctx.app).post('/api/business/automations/run').set(auth).expect(409);
+
+    const workspaceId = ctx.store.db.businessWorkspaces.find((workspace) => workspace.ownerId === user.id)!.id;
+    const today = new Date().toISOString();
+    ctx.store.db.businessSales.push({
+      workspaceId, importedBy: user.id, filename: 'sales.csv', importedAt: today,
+      rows: [
+        { orderId: 'ORDER-1', date: today, total: 45, currency: 'EUR', product: 'Camisa' },
+        { orderId: 'ORDER-2', date: today, total: 65, currency: 'EUR', product: 'Sapatos' },
+      ],
+    });
+    await request(ctx.app).patch('/api/business/automations').set(auth).send({ weeklySummaryEnabled: true }).expect(200);
+    const run = await request(ctx.app).post('/api/business/automations/run').set(auth).expect(200);
+    expect(run.body.report.orders).toBe(2);
+    expect(run.body.report.revenue).toBe(110);
+    expect(run.body.report.actions.length).toBeGreaterThan(0);
+    expect(run.body.report.actions[0].recommendation).toBeTruthy();
+
+    const persisted = await request(ctx.app).get('/api/business/automations').set(auth).expect(200);
+    expect(persisted.body.automation.lastRun.actions.length).toBeGreaterThan(0);
+  });
+
+  it('keeps automation settings isolated between workspaces', async () => {
+    const first = await ctx.registerUser({ email: 'first-auto@ember.test', username: 'first_auto' });
+    const second = await ctx.registerUser({ email: 'second-auto@ember.test', username: 'second_auto' });
+    await request(ctx.app).patch('/api/business/automations').set('Authorization', `Bearer ${first.token}`).send({ weeklySummaryEnabled: true }).expect(200);
+    const secondWorkspace = await request(ctx.app).get('/api/business/automations').set('Authorization', `Bearer ${second.token}`).expect(200);
+    expect(secondWorkspace.body.automation.weeklySummaryEnabled).toBe(false);
+    expect(secondWorkspace.body.automation.lastRun).toBeNull();
+  });
+});
