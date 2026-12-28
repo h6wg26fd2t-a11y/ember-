@@ -134,6 +134,12 @@ export const api = {
       body: JSON.stringify({ messages }),
     }),
 
+  diagnoseBusinessAI: () =>
+    request<{ ok: boolean; configured?: boolean; provider?: string; model?: string; code?: string; providerStatus?: number | null; error?: string; detail?: string; message?: string }>('/api/business/ai/diagnostics', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+
   getBusinessSales: () => request<{ dataset: { workspaceId: string; importedBy: string; filename: string; importedAt: string; rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string }> } | null }>('/api/business/sales'),
 
   getBusinessAutomation: () => request<{ automation: { workspaceId: string; weeklySummaryEnabled: boolean; updatedAt: string; lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number; actions?: Array<{ id: string; title: string; evidence: string; recommendation: string; confidence: 'low' | 'medium' | 'high' }> } } }>('/api/business/automations'),
