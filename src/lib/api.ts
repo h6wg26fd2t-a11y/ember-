@@ -102,6 +102,7 @@ export const api = {
 
   getBusinessWorkspaceMembers: () => request<{ members: Array<{ userId: string; username: string; displayName: string; email: string; role: 'owner' | 'admin' | 'member'; joinedAt: string }>; invites: Array<{ id: string; workspaceId: string; email: string; role: 'admin' | 'member'; invitedBy: string; createdAt: string; expiresAt: string; acceptedAt: string | null }> }>('/api/business/workspace/members'),
   inviteBusinessMember: (email: string, role: 'admin' | 'member') => request<{ invite: { id: string; email: string; role: 'admin' | 'member'; expiresAt: string }; token: string }>('/api/business/workspace/invites', { method: 'POST', body: JSON.stringify({ email, role }) }),
+  acceptBusinessInvite: (token: string) => request<{ workspace: { id: string; name: string }; membership: { workspaceId: string; userId: string; role: 'admin'|'member'; joinedAt: string } }>('/api/business/workspace/invites/accept', { method: 'POST', body: JSON.stringify({ token }) }),
   updateBusinessMemberRole: (userId: string, role: 'admin' | 'member') => request<{ member: unknown }>(`/api/business/workspace/members/${encodeURIComponent(userId)}`, { method: 'PATCH', body: JSON.stringify({ role }) }),
   removeBusinessMember: (userId: string) => request<{ ok: boolean }>(`/api/business/workspace/members/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
 

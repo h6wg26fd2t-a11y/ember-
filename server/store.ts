@@ -50,6 +50,7 @@ export interface StoredUser {
   settings: UserSettings;
   blockedUserIds: string[];
   createdAt: string;
+  activeBusinessWorkspaceId?: string | null;
 }
 
 export interface StoredSession {

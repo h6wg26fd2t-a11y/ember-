@@ -852,13 +852,15 @@ app.get('/api/auth/me', requireAuth, (req: AuthedRequest, res) => {
 // ========================
 function getOrCreateBusinessWorkspace(user: StoredUser) {
   const memberships = store.db.businessWorkspaceMembers.filter((m) => m.userId === user.id);
-  const existing = memberships.map((membership) => ({ membership, workspace: store.db.businessWorkspaces.find((w) => w.id === membership.workspaceId) })).find((entry) => Boolean(entry.workspace));
+  const preferred = user.activeBusinessWorkspaceId ? memberships.find((membership) => membership.workspaceId === user.activeBusinessWorkspaceId) : undefined;
+  const existing = (preferred ? [preferred] : memberships).map((membership) => ({ membership, workspace: store.db.businessWorkspaces.find((w) => w.id === membership.workspaceId) })).find((entry) => Boolean(entry.workspace));
   if (existing?.workspace) return { workspace: existing.workspace, membership: existing.membership };
   const now = new Date().toISOString();
   const workspace = { id: createId('bws'), name: (user.displayName || user.username || 'My business').trim().slice(0, 60) || 'My business', ownerId: user.id, createdAt: now, updatedAt: now };
   const membership = { workspaceId: workspace.id, userId: user.id, role: 'owner' as const, joinedAt: now };
   store.db.businessWorkspaces.push(workspace);
   store.db.businessWorkspaceMembers.push(membership);
+  user.activeBusinessWorkspaceId = workspace.id;
   store.scheduleSave();
   return { workspace, membership };
 }
@@ -881,6 +883,25 @@ app.patch('/api/business/workspace', requireAuth, (req: AuthedRequest, res) => {
   }
   workspace.name = name;
   workspace.updatedAt = new Date().toISOString();
+  store.scheduleSave();
+  res.json({ workspace, membership });
+});
+
+app.get('/api/business/workspaces', requireAuth, (req: AuthedRequest, res) => {
+  const memberships = store.db.businessWorkspaceMembers.filter((item) => item.userId === req.user!.id);
+  const workspaces = memberships.map((membership) => {
+    const workspace = store.db.businessWorkspaces.find((item) => item.id === membership.workspaceId);
+    return workspace ? { workspace, membership, active: req.user!.activeBusinessWorkspaceId === workspace.id } : null;
+  }).filter(Boolean);
+  res.json({ workspaces });
+});
+app.post('/api/business/workspaces/active', requireAuth, (req: AuthedRequest, res) => {
+  const workspaceId = typeof req.body?.workspaceId === 'string' ? req.body.workspaceId : '';
+  const membership = store.db.businessWorkspaceMembers.find((item) => item.userId === req.user!.id && item.workspaceId === workspaceId);
+  if (!membership) return res.status(403).json({ error: 'You do not have access to this workspace.' });
+  const workspace = store.db.businessWorkspaces.find((item) => item.id === workspaceId);
+  if (!workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  req.user!.activeBusinessWorkspaceId = workspace.id;
   store.scheduleSave();
   res.json({ workspace, membership });
 });
@@ -925,7 +946,7 @@ app.post('/api/business/workspace/invites/accept', requireAuth, (req: AuthedRequ
   if (!store.db.businessWorkspaces.some((item) => item.id === invite.workspaceId)) return res.status(404).json({ error: 'Business workspace no longer exists.' });
   if (store.db.businessWorkspaceMembers.some((item) => item.workspaceId === invite.workspaceId && item.userId === req.user!.id)) return res.status(409).json({ error: 'This account is already a workspace member.' });
   const member = { workspaceId: invite.workspaceId, userId: req.user!.id, role: invite.role, joinedAt: new Date().toISOString() };
-  store.db.businessWorkspaceMembers.push(member); invite.acceptedAt = new Date().toISOString(); store.scheduleSave();
+  store.db.businessWorkspaceMembers.push(member); invite.acceptedAt = new Date().toISOString(); req.user!.activeBusinessWorkspaceId = invite.workspaceId; store.scheduleSave();
   const workspace = store.db.businessWorkspaces.find((item) => item.id === invite.workspaceId)!;
   res.status(201).json({ workspace, membership: member });
 });

@@ -346,12 +346,17 @@ describe('Authentication & Session API', () => {
 
   it('creates secure team invitations, enforces email matching, and accepts each invitation once', async () => {
     const owner = await ctx.registerUser({ email: 'team-owner@business.test', username: 'teamowner' });
+    const ownerWorkspace = await request(ctx.app).get('/api/business/workspace').set('Authorization', `Bearer ${owner.token}`).expect(200);
     const invite = await request(ctx.app).post('/api/business/workspace/invites').set('Authorization', `Bearer ${owner.token}`).send({ email: 'new-member@business.test', role: 'member' }).expect(201);
     const outsider = await ctx.registerUser({ email: 'outsider@business.test', username: 'outsider' });
     await request(ctx.app).post('/api/business/workspace/invites/accept').set('Authorization', `Bearer ${outsider.token}`).send({ token: invite.body.token }).expect(403);
     const member = await ctx.registerUser({ email: 'new-member@business.test', username: 'newmember' });
+    const personalWorkspace = await request(ctx.app).get('/api/business/workspace').set('Authorization', `Bearer ${member.token}`).expect(200);
+    expect(personalWorkspace.body.workspace.id).not.toBe(ownerWorkspace.body.workspace.id);
     const accepted = await request(ctx.app).post('/api/business/workspace/invites/accept').set('Authorization', `Bearer ${member.token}`).send({ token: invite.body.token }).expect(201);
     expect(accepted.body.membership.role).toBe('member');
+    const active = await request(ctx.app).get('/api/business/workspace').set('Authorization', `Bearer ${member.token}`).expect(200);
+    expect(active.body.workspace.id).toBe(ownerWorkspace.body.workspace.id);
     await request(ctx.app).post('/api/business/workspace/invites/accept').set('Authorization', `Bearer ${member.token}`).send({ token: invite.body.token }).expect(404);
     const members = await request(ctx.app).get('/api/business/workspace/members').set('Authorization', `Bearer ${owner.token}`).expect(200);
     expect(members.body.members.map((item: any) => item.email)).toContain('new-member@business.test');
