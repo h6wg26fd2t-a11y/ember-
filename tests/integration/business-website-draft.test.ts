@@ -17,7 +17,7 @@ describe('Business website draft API', () => {
     const draft = {
       brand: 'North Studio',
       headline: 'Essentials, made to last.',
-      products: [{ name: 'Hoodie', price: '79 €' }],
+      products: [{ name: 'Hoodie', description: 'Soft cotton hoodie', price: '79 €' }],
       showContact: true,
     };
     const saved = await request(ctx.app).put('/api/business/website/draft').set(auth).send({ draft }).expect(200);
