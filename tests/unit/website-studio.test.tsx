@@ -1,0 +1,42 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import WebsiteStudio from '../../src/business/WebsiteStudio';
+
+describe('Website Studio',()=>{
+ beforeEach(()=>localStorage.clear());
+ it('edits the brand and headline in the live preview',()=>{
+  render(<WebsiteStudio workspaceId="test-user"/>);
+  fireEvent.change(screen.getByLabelText('Nome da marca'),{target:{value:'Atelier Norte'}});
+  fireEvent.change(screen.getByLabelText('Título principal'),{target:{value:'Design com propósito.'}});
+  expect(screen.getByText('ATELIER NORTE')).toBeTruthy();
+  expect(screen.getByText('Design com propósito.')).toBeTruthy();
+ });
+ it('creates a local concept based on the business category',()=>{
+  render(<WebsiteStudio workspaceId="test-user"/>);
+  fireEvent.change(screen.getByLabelText('Tipo de negócio'),{target:{value:'Restaurante'}});
+  fireEvent.click(screen.getByRole('button',{name:'Criar conceito inicial'}));
+  expect(screen.getByText('Sabores que ficam na memória.')).toBeTruthy();
+  expect(screen.getByRole('status').textContent).toContain('modelos locais');
+ });
+ it('switches to a mobile preview and persists the draft for the workspace',()=>{
+  const first=render(<WebsiteStudio workspaceId="test-user"/>);
+  fireEvent.change(screen.getByLabelText('Nome da marca'),{target:{value:'Loja Açoriana'}});
+  fireEvent.click(screen.getByRole('button',{name:'Pré-visualização telemóvel'}));
+  expect(screen.getByRole('button',{name:'Pré-visualização telemóvel'}).getAttribute('aria-pressed')).toBe('true');
+  first.unmount();
+  render(<WebsiteStudio workspaceId="test-user"/>);
+  expect(screen.getByLabelText('Nome da marca').value).toBe('Loja Açoriana');
+  expect(screen.getByText('LOJA AÇORIANA')).toBeTruthy();
+ });
+ it('exports a standalone HTML file',()=>{
+  const create=vi.fn(()=> 'blob:website'),revoke=vi.fn();
+  Object.defineProperty(URL,'createObjectURL',{configurable:true,value:create});
+  Object.defineProperty(URL,'revokeObjectURL',{configurable:true,value:revoke});
+  render(<WebsiteStudio workspaceId="test-user"/>);
+  fireEvent.click(screen.getByRole('button',{name:'Exportar website'}));
+  expect(create).toHaveBeenCalledOnce();
+  expect(revoke).toHaveBeenCalledWith('blob:website');
+  expect(screen.getByRole('status').textContent).toContain('exportado em HTML');
+ });
+});
