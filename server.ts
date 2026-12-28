@@ -904,7 +904,7 @@ app.post('/api/business/workspace/invites', requireAuth, (req: AuthedRequest, re
   const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
   if (membership.role !== 'owner' && membership.role !== 'admin') return res.status(403).json({ error: 'Only workspace owners and admins can invite members.' });
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-  const role = req.body?.role === 'admin' ? 'admin' : req.body?.role === 'member' ? 'member' : null;
+  const role: 'admin' | 'member' | null = req.body?.role === 'admin' ? 'admin' : req.body?.role === 'member' ? 'member' : null;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !role) return res.status(400).json({ error: 'Provide a valid email address and role.' });
   if (membership.role !== 'owner' && role === 'admin') return res.status(403).json({ error: 'Only the workspace owner can invite administrators.' });
   const existingUser = store.getUserByEmail(email);
