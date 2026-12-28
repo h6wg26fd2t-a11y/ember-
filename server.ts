@@ -106,6 +106,8 @@ export interface CreateEmberServerOptions {
   wsHeartbeatIntervalMs?: number;
   wsRevokeTerminateGraceMs?: number;
   wsShutdownGraceMs?: number;
+  /** Disable WebSocket heartbeat/upgrade handling in stateless HTTP serverless runtimes. */
+  enableWebSockets?: boolean;
 }
 
 const MAX_RESET_ATTEMPTS = 5;
@@ -3274,7 +3276,7 @@ httpServer.on('upgrade', (req, socket, head) => {
 
 let socketIdSeq = 0;
 
-const heartbeatTimer = setInterval(() => {
+const heartbeatTimer = options.enableWebSockets === false ? null : setInterval(() => {
   for (const client of wss.clients) {
     if (client.readyState !== WebSocket.OPEN) continue;
     const meta = socketMeta.get(client);
@@ -3294,7 +3296,7 @@ const heartbeatTimer = setInterval(() => {
     }
   }
 }, heartbeatIntervalMs);
-heartbeatTimer.unref?.();
+heartbeatTimer?.unref?.();
 
 wss.on('connection', (ws, req) => {
   const socketId = `sock_${++socketIdSeq}`;
@@ -3563,7 +3565,7 @@ wss.on('connection', (ws, req) => {
     const shouldFlush = closeOptions.flush !== false;
 
     closePromise = (async () => {
-      clearInterval(heartbeatTimer);
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
       for (const timer of revokeTimers) clearTimeout(timer);
       revokeTimers.clear();
       limiters.disposeAll();
