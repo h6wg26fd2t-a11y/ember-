@@ -31,11 +31,6 @@ function parseCSV(raw:string):Sale[]{
  if(di<0||oi<0||ai<0)throw Error('Cabeçalhos obrigatórios: date, order_id e amount. product e currency são opcionais.');
  const seen=new Set<string>();return lines.slice(1).filter(x=>x.trim()).map((line,i)=>{const r=split(line),amount=Number((r[ai]||'').replace(',','.'));const id=r[oi]||'';if(!id||seen.has(id))throw Error('ID de encomenda vazio ou duplicado na linha '+(i+2));seen.add(id);if(!Number.isFinite(amount)||amount<0)throw Error('Valor inválido na linha '+(i+2));const date=r[di];if(!date||Number.isNaN(Date.parse(date)))throw Error('Data inválida na linha '+(i+2));return {date,orderId:id,product:pi>=0?r[pi]||'Sem produto':'Sem produto',amount,currency:ci>=0?(r[ci]||'EUR').toUpperCase():'EUR'}});
 }
-const initialActions:Action[]=[
- {id:'a1',title:'Criar uma campanha para o Essential Hoodie',reason:'Este produto representa a maior fatia das vendas de demonstração.',impact:'Potencial: aumentar a receita do produto líder',status:'pending'},
- {id:'a2',title:'Testar um conjunto Hoodie + Tote',reason:'O valor médio por encomenda pode crescer com uma oferta complementar.',impact:'Objetivo: aumentar o valor médio por encomenda',status:'pending'},
- {id:'a3',title:'Rever a página do Studio Cap',reason:'O produto tem menos encomendas do que o produto principal.',impact:'Objetivo: melhorar a conversão',status:'pending'}
-];
 export default function BusinessApp(){
  const saved=readState();
  const [user,setUser]=useState<any>(null),[authMode,setAuthMode]=useState<'login'|'register'>('login'),[authView,setAuthView]=useState<'auth'|'forgot'|'reset'>('auth'),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[username,setUsername]=useState(''),[displayName,setDisplayName]=useState(''),[resetCode,setResetCode]=useState(''),[newPassword,setNewPassword]=useState(''),[authError,setAuthError]=useState(''),[authNotice,setAuthNotice]=useState(''),[busy,setBusy]=useState(false),[booting,setBooting]=useState(true);
