@@ -15,7 +15,7 @@ describe('Website Studio',()=>{
  it('creates a local concept based on the business category',()=>{
   render(<WebsiteStudio workspaceId="test-user"/>);
   fireEvent.change(screen.getByLabelText('Tipo de negócio'),{target:{value:'Restaurante'}});
-  fireEvent.click(screen.getByRole('button',{name:'Criar conceito inicial'}));
+  fireEvent.click(screen.getByRole('button',{name:'Usar conceito rápido'}));
   expect(screen.getByText('Sabores que ficam na memória.')).toBeTruthy();
   expect(screen.getByRole('status').textContent).toContain('modelos locais');
  });
