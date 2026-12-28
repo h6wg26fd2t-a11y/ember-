@@ -313,6 +313,7 @@ export interface StoreHealthStatus {
 
 export interface EmberStoreOptions {
   backupIntervalMs?: number;
+  onFlush?: () => Promise<void>;
 }
 
 const REQUIRED_CORE_ARRAYS = [
@@ -489,6 +490,9 @@ export class EmberStore {
   public readonly backupFile: string;
   private readonly dbFile: string;
   private readonly backupIntervalMs: number;
+  private readonly onFlush?: () => Promise<void>;
+  private externalPersistenceQueue: Promise<void> = Promise.resolve();
+  private externalPersistenceError: Error | null = null;
   public db: DatabaseSchema;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingChanges = false;
@@ -507,6 +511,7 @@ export class EmberStore {
     this.dbFile = path.resolve(this.dataDir, 'ember-store.json');
     this.backupFile = path.resolve(this.backupsDir, 'ember-store.bak.json');
     this.backupIntervalMs = Math.max(0, options.backupIntervalMs ?? 60_000);
+    this.onFlush = options.onFlush;
     ensureDirectories(this.dataDir);
     fs.mkdirSync(this.backupsDir, { recursive: true });
     this.db = this.load();
@@ -663,13 +668,35 @@ export class EmberStore {
 
   public getHealthStatus(): StoreHealthStatus {
     return {
-      ready: this.consecutivePersistFailures === 0,
+      ready: this.consecutivePersistFailures === 0 && this.externalPersistenceError === null,
       hasPendingChanges: this.pendingChanges,
       lastSavedAt: this.lastSavedAt,
-      lastError: this.lastPersistError,
+      lastError: this.externalPersistenceError?.message ?? this.lastPersistError,
       consecutiveFailures: this.consecutivePersistFailures,
       backupAvailable: fs.existsSync(this.backupFile),
     };
+  }
+
+  private queueExternalPersistence(): void {
+    if (!this.onFlush) return;
+    const task = this.externalPersistenceQueue.then(async () => {
+      await this.onFlush!();
+      this.externalPersistenceError = null;
+    });
+    this.externalPersistenceQueue = task.catch((error: unknown) => {
+      this.externalPersistenceError = error instanceof Error ? error : new Error(String(error));
+      console.error('[EMBER store] External PostgreSQL persistence failed:', this.externalPersistenceError.message);
+    });
+  }
+
+  public async waitForExternalPersistence(): Promise<void> {
+    await this.externalPersistenceQueue;
+    if (this.externalPersistenceError) throw this.externalPersistenceError;
+  }
+
+  public async syncExternalPersistence(): Promise<void> {
+    this.queueExternalPersistence();
+    await this.waitForExternalPersistence();
   }
 
   public flushSync(options?: { forceBackup?: boolean }): FlushResult {
@@ -701,6 +728,7 @@ export class EmberStore {
       this.lastSavedAt = new Date().toISOString();
       this.lastPersistError = null;
       this.consecutivePersistFailures = 0;
+      this.queueExternalPersistence();
       return { ok: true };
     } catch (err) {
       const code = safeErrorCode(err);
