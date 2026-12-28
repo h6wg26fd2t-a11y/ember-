@@ -3,13 +3,22 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createSnapshotSync, restoreSnapshot, saveState, StaleStateError, type Queryable } from '../../server/pgPersistence.ts';
+import { createSnapshotSync, loadUpload, restoreSnapshot, saveState, saveUpload, StaleStateError, type Queryable } from '../../server/pgPersistence.ts';
 
 function fakeDb() {
   let row: { revision: number; data: unknown } | null = null;
+  const uploads = new Map<string, Uint8Array>();
   const db: Queryable = {
     async query(sql, values = []) {
       if (sql.startsWith('SELECT revision')) return { rows: row ? [row] : [] };
+      if (sql.startsWith('INSERT INTO ember_uploads')) {
+        uploads.set(String(values[0]), values[1] as Uint8Array);
+        return { rows: [] };
+      }
+      if (sql.startsWith('SELECT content FROM ember_uploads')) {
+        const content = uploads.get(String(values[0]));
+        return { rows: content ? [{ content }] : [] };
+      }
       if (sql.startsWith('INSERT INTO ember_state')) {
         if (row) return { rows: [] };
         row = { revision: 1, data: JSON.parse(String(values[0])) };
@@ -41,6 +50,13 @@ describe('pgPersistence', () => {
     const second = tmpFile();
     expect(await restoreSnapshot(db, second)).toBe(2);
     expect(JSON.parse(fs.readFileSync(second, 'utf-8'))).toEqual({ users: [1, 2] });
+  });
+
+  it('replaces an existing upload when the same filename is saved again', async () => {
+    const db = fakeDb();
+    await saveUpload(db, 'brand-logo.png', new Uint8Array([1, 2]));
+    await saveUpload(db, 'brand-logo.png', new Uint8Array([3, 4]));
+    expect(Array.from((await loadUpload(db, 'brand-logo.png')) ?? [])).toEqual([3, 4]);
   });
 
   it('refuses to overwrite newer state', async () => {
