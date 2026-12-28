@@ -42,7 +42,7 @@ export default function BusinessAIChat({ workspaceId, businessName }: { workspac
     setError('');
     try {
       const result = await api.chatWithBusinessAI(next.slice(-16));
-      setMessages((current) => [...current, { role: 'model', content: result.reply }].slice(-40));
+      setMessages((current) => [...current, { role: 'model' as const, content: result.reply }].slice(-40));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível contactar a EMBER AI. Tenta novamente.');
     } finally { setSending(false); }
