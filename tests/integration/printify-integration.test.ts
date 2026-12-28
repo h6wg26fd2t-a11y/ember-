@@ -70,6 +70,22 @@ describe('Printify account integration', () => {
     expect(ctx.store.db.integrations.some(item => item.userId === user.id)).toBe(false);
   });
 
+  it('rejects insecure or local WooCommerce URLs before making outbound requests', async () => {
+    const { token, user } = await ctx.registerUser();
+    await request(ctx.app)
+      .post('/api/integrations/woocommerce/connect')
+      .set('Authorization', 'Bearer ' + token)
+      .send({ storeUrl: 'http://127.0.0.1', consumerKey: 'ck_' + 'a'.repeat(30), consumerSecret: 'cs_' + 'b'.repeat(30) })
+      .expect(400);
+    await request(ctx.app)
+      .post('/api/integrations/woocommerce/connect')
+      .set('Authorization', 'Bearer ' + token)
+      .send({ storeUrl: 'https://localhost', consumerKey: 'ck_' + 'a'.repeat(30), consumerSecret: 'cs_' + 'b'.repeat(30) })
+      .expect(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(ctx.store.db.integrations.some(item => item.userId === user.id)).toBe(false);
+  });
+
   it('refuses to store credentials when the encryption key is missing', async () => {
     const { token } = await ctx.registerUser();
     delete process.env.EMBER_INTEGRATION_ENCRYPTION_KEY;
