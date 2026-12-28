@@ -1024,6 +1024,7 @@ app.get('/api/integrations/woocommerce/orders', requireAuth, async (req: AuthedR
       return {
         id: String(order.id || ''),
         amount: Math.max(0, Number(order.total) || 0),
+        currency: typeof order.currency === 'string' ? order.currency.toLowerCase() : 'unknown',
         createdAt: typeof order.date_created === 'string' ? order.date_created : '',
         status: typeof order.status === 'string' ? order.status : 'unknown',
         products: items.slice(0, 30).map(item => ({
