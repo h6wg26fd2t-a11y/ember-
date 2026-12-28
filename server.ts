@@ -1080,6 +1080,50 @@ app.post('/api/business/website/generate', requireAuth, (req: AuthedRequest, res
 });
 
 // ========================
+// EMBER BUSINESS WEBSITE DRAFTS
+// ========================
+app.get('/api/business/website/draft', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace } = getBusinessWorkspaceForUser(req.user!);
+  const saved = store.db.businessWebsiteDrafts.find((item) => item.workspaceId === workspace.id);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ draft: saved?.draft ?? null, updatedAt: saved?.updatedAt ?? null });
+});
+
+app.put('/api/business/website/draft', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace } = getBusinessWorkspaceForUser(req.user!);
+  const draft = req.body?.draft;
+  if (!draft || typeof draft !== 'object' || Array.isArray(draft)) {
+    return res.status(400).json({ error: 'O rascunho do website é inválido.' });
+  }
+  let serialized: string;
+  try {
+    serialized = JSON.stringify(draft);
+  } catch {
+    return res.status(400).json({ error: 'O rascunho do website não pode ser guardado.' });
+  }
+  if (Buffer.byteLength(serialized, 'utf8') > 64 * 1024) {
+    return res.status(413).json({ error: 'O rascunho excede o limite de 64 KB.' });
+  }
+  const updatedAt = new Date().toISOString();
+  const existing = store.db.businessWebsiteDrafts.find((item) => item.workspaceId === workspace.id);
+  if (existing) {
+    existing.draft = JSON.parse(serialized) as Record<string, unknown>;
+    existing.updatedBy = req.user!.id;
+    existing.updatedAt = updatedAt;
+  } else {
+    store.db.businessWebsiteDrafts.push({
+      workspaceId: workspace.id,
+      updatedBy: req.user!.id,
+      updatedAt,
+      draft: JSON.parse(serialized) as Record<string, unknown>,
+    });
+  }
+  store.scheduleSave();
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ ok: true, updatedAt });
+});
+
+// ========================
 // EMBER BUSINESS AUTOMATIONS
 // ========================
 app.get('/api/business/automations', requireAuth, (req: AuthedRequest, res) => {
