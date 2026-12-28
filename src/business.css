@@ -45,3 +45,5 @@
 .integration-mini span{font-size:10px;color:#8d897f;line-height:1.5}
 .integration-mini small{font-size:9px;color:#b49a6a}
 @media(max-width:640px){.ember-auth-card{padding:26px 20px}.integration-panel{padding:15px}.integration-grid{grid-template-columns:1fr}.integration-card{padding:14px}.integration-card-head{align-items:flex-start}.integration-status{font-size:9px}}
+
+.logout-btn{display:grid;place-items:center;width:32px;height:32px;border:1px solid #302d27;border-radius:7px;background:transparent;color:#aaa398;cursor:pointer}.logout-btn:hover{color:#d8bd87;border-color:#665537}
