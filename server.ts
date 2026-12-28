@@ -859,7 +859,7 @@ function getOrCreateBusinessWorkspace(user: StoredUser) {
   const existing = (preferred ? [preferred] : memberships).map((membership) => ({ membership, workspace: store.db.businessWorkspaces.find((w) => w.id === membership.workspaceId) })).find((entry) => Boolean(entry.workspace));
   if (existing?.workspace) return { workspace: existing.workspace, membership: existing.membership };
   const now = new Date().toISOString();
-  const workspace = { id: createId('bws'), name: (user.displayName || user.username || 'My business').trim().slice(0, 60) || 'My business', ownerId: user.id, createdAt: now, updatedAt: now };
+  const workspace = { id: createId('bws'), name: (user.displayName || user.username || 'My business').trim().slice(0, 60) || 'My business', ownerId: user.id, createdAt: now, updatedAt: now, onboardingCompletedAt: null as string | null };
   const membership = { workspaceId: workspace.id, userId: user.id, role: 'owner' as const, joinedAt: now };
   store.db.businessWorkspaces.push(workspace);
   store.db.businessWorkspaceMembers.push(membership);
