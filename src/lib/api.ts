@@ -108,6 +108,12 @@ export const api = {
   updateBusinessMemberRole: (userId: string, role: 'admin' | 'member') => request<{ member: unknown }>(`/api/business/workspace/members/${encodeURIComponent(userId)}`, { method: 'PATCH', body: JSON.stringify({ role }) }),
   removeBusinessMember: (userId: string) => request<{ ok: boolean }>(`/api/business/workspace/members/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
 
+  getBusinessWebsiteDraft: () => request<{ draft: Record<string, unknown> | null; updatedAt: string | null }>('/api/business/website/draft'),
+  saveBusinessWebsiteDraft: (draft: Record<string, unknown>) => request<{ ok: boolean; updatedAt: string }>('/api/business/website/draft', {
+    method: 'PUT',
+    body: JSON.stringify({ draft }),
+  }),
+
   generateBusinessWebsiteCopy: (brief: { brand: string; category: string; audience: string; offer: string; currentHeadline?: string; currentDescription?: string }) =>
     request<{ copy: { headline: string; description: string; cta: string; aboutHeadline: string; aboutDescription: string; productSectionHeadline: string }; provider: 'gemini' }>('/api/business/website/generate', {
       method: 'POST',
