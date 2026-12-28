@@ -15,18 +15,18 @@ function buildHtml(d:Draft){
 export default function WebsiteStudio({workspaceId='local'}:{workspaceId?:string}){
  const key='ember-website-draft-'+workspaceId;
  const [draft,setDraft]=useState<Draft>(defaults);
- const [draftLoaded,setDraftLoaded]=useState(false);
+ const [draftLoadedFor,setDraftLoadedFor]=useState('');
  const [preview,setPreview]=useState<'desktop'|'mobile'>('desktop'),[notice,setNotice]=useState(''),[generating,setGenerating]=useState(false);
  useEffect(()=>{
   let cancelled=false;
-  setDraftLoaded(false);
+  setDraftLoadedFor('');
   let cached:Draft=defaults;
   try{const value=localStorage.getItem(key);if(value)cached={...defaults,...JSON.parse(value)};}catch{/* Ignore an invalid local cache and recover from the server. */}
-  if(workspaceId==='local'){setDraft(cached);setDraftLoaded(true);return()=>{cancelled=true;};}
+  if(workspaceId==='local'){setDraft(cached);setDraftLoadedFor(workspaceId);return()=>{cancelled=true;};}
   api.getBusinessWebsiteDraft().then(({draft:saved})=>{
    if(cancelled)return;
    setDraft(saved?{...defaults,...saved}:cached);
-   setDraftLoaded(true);
+   setDraftLoadedFor(workspaceId);
   }).catch(()=>{
    if(cancelled)return;
    setDraft(cached);
@@ -35,7 +35,7 @@ export default function WebsiteStudio({workspaceId='local'}:{workspaceId?:string
   return()=>{cancelled=true;};
  },[key,workspaceId]);
  useEffect(()=>{
-  if(!draftLoaded)return;
+  if(draftLoadedFor!==workspaceId)return;
   try{localStorage.setItem(key,JSON.stringify(draft));}catch{/* The server remains the source of truth for signed-in workspaces. */}
   if(workspaceId==='local')return;
   const timer=setTimeout(()=>{
@@ -44,7 +44,7 @@ export default function WebsiteStudio({workspaceId='local'}:{workspaceId?:string
    });
   },500);
   return()=>clearTimeout(timer);
- },[key,draft,draftLoaded,workspaceId]);
+ },[key,draft,draftLoadedFor,workspaceId]);
  const html=useMemo(()=>buildHtml(draft),[draft]);
  const update=(patch:Partial<Draft>)=>setDraft(old=>({...old,...patch}));
  function concept(){const s=(draft.category+' '+draft.headline+' '+draft.description).toLowerCase();if(/restaurante|café|cafe|comida|food/.test(s))update({headline:'Sabores que ficam na memória.',description:'Uma experiência cuidada, feita com ingredientes selecionados e atenção a cada detalhe.',cta:'Ver menu'});else if(/serviço|consult|studio|agência|agency/.test(s))update({headline:'Ideias claras. Resultados com intenção.',description:'Ajudamos a transformar objetivos em experiências e resultados que fazem a diferença.',cta:'Falar connosco'});else if(/roupa|moda|fashion|loja|shop|produto/.test(s))update({headline:'Essentials, made to last.',description:'Descobre uma seleção de peças e essenciais pensados para acompanhar o teu dia.',cta:'Explorar coleção'});else update({headline:'Uma melhor forma de fazer acontecer.',description:'Conhece um negócio pensado à tua medida, com qualidade, atenção e simplicidade.',cta:'Saber mais'});setNotice('Conceito inicial criado com modelos locais. Revê os textos antes de exportar.');}
