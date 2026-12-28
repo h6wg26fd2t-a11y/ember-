@@ -2,8 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ArrowRight, Flag, Layers3, Sparkles, Target } from 'lucide-react';
 import { api } from '../lib/api.ts';
 
-type Props = { user: any };
-export default function FirstRunExperience({ user }: Props) {
+export default function FirstRunExperience() {
   const [phase, setPhase] = useState<'intro' | 'setup' | 'closed'>('intro');
   const [projectName, setProjectName] = useState('');
   const [description, setDescription] = useState('');
