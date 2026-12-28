@@ -15,10 +15,10 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],
         manifest: {
           id: '/',
-          name: 'EMBER — Communities, Chat & Voice',
+          name: 'EMBER — Business Intelligence',
           short_name: 'EMBER',
           description:
-            'Minimalist real-time communication for private communities, channels, direct messages, and peer-to-peer voice rooms.',
+            'Business intelligence for online businesses: sales insights, decisions, and automation.',
           theme_color: '#070709',
           background_color: '#0D0D10',
           display: 'standalone',
