@@ -87,6 +87,21 @@ export interface StoredIntegration {
   updatedAt: string;
 }
 
+export interface StoredBusinessSale {
+  id: string;
+  userId: string;
+  source: 'csv' | 'woocommerce' | 'shopify' | 'stripe' | 'printify';
+  externalKey: string;
+  orderId: string;
+  amount: number;
+  productRevenue: number;
+  date: string;
+  product: string;
+  quantity: number;
+  status: string;
+  importedAt: string;
+}
+
 export interface DatabaseSchema {
   version: number;
   users: StoredUser[];
@@ -108,6 +123,7 @@ export interface DatabaseSchema {
   pulse: PulseItem[];
   reports: UserReport[];
   integrations: StoredIntegration[];
+  businessSales: StoredBusinessSale[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -170,6 +186,7 @@ function emptyDb(): DatabaseSchema {
     pulse: [],
     reports: [],
     integrations: [],
+    businessSales: [],
   };
 }
 
@@ -291,7 +308,7 @@ const REQUIRED_CORE_ARRAYS = [
   'notifications',
 ] as const;
 
-const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'integrations'] as const;
+const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'integrations', 'businessSales'] as const;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -336,6 +353,7 @@ function normalizeParsedDb(parsed: Record<string, unknown>): DatabaseSchema {
     pulse: Array.isArray(parsed.pulse) ? (parsed.pulse as PulseItem[]) : [],
     reports: Array.isArray(parsed.reports) ? (parsed.reports as UserReport[]) : [],
     integrations: Array.isArray(parsed.integrations) ? (parsed.integrations as StoredIntegration[]) : [],
+    businessSales: Array.isArray(parsed.businessSales) ? (parsed.businessSales as StoredBusinessSale[]) : [],
   };
 }
 
@@ -526,6 +544,7 @@ export class EmberStore {
     const defaults = defaultUserSettings();
     if (!Array.isArray(this.db.uploads)) this.db.uploads = [];
     if (!Array.isArray(this.db.integrations)) this.db.integrations = [];
+    if (!Array.isArray(this.db.businessSales)) this.db.businessSales = [];
     for (const u of this.db.users) {
       if (u.gameActivity === undefined) u.gameActivity = null;
       u.settings = {

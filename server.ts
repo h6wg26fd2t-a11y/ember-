@@ -795,7 +795,64 @@ app.post('/api/website/generate', requireAuth, async (req: AuthedRequest, res: R
 });
 
 
-app.post('/api/business/analyze', requireAuth, async (req: AuthedRequest, res: Response) => {
+// ========================
+ // BUSINESS SALES HISTORY
+ // ========================
+ app.get('/api/business/sales', requireAuth, (req: AuthedRequest, res: Response) => {
+   const userRows = store.db.businessSales.filter(item => item.userId === req.user!.id);
+   if (!userRows.length) { res.json({ rows: [], source: null, importedAt: null }); return; }
+   const latest = userRows.reduce((current, item) => item.importedAt > current ? item.importedAt : current, '');
+   const latestSource = userRows.find(item => item.importedAt === latest)?.source || null;
+   const sourceRows = userRows.filter(item => item.source === latestSource);
+   res.json({ rows: sourceRows, source: latestSource, importedAt: latest });
+ });
+
+ app.post('/api/business/sales', requireAuth, (req: AuthedRequest, res: Response) => {
+   const rate = integrationLimiter.check(`business_sales:${req.user!.id}`);
+   setRateLimitHeaders(res, rate);
+   if (!rate.allowed) { res.status(429).json({ error: 'Demasiadas importações. Tenta novamente dentro de um minuto.' }); return; }
+   const source = req.body?.source;
+   const rows = req.body?.rows;
+   if (!['csv', 'woocommerce', 'shopify', 'stripe', 'printify'].includes(source) || !Array.isArray(rows) || rows.length < 1 || rows.length > 5000) {
+     res.status(400).json({ error: 'Fonte ou conjunto de vendas inválido. O limite é 5000 linhas por importação.' }); return;
+   }
+   const importedAt = new Date().toISOString();
+   let rejected = 0;
+   for (let index = 0; index < rows.length; index += 1) {
+     const input = rows[index] && typeof rows[index] === 'object' ? rows[index] as Record<string, unknown> : {};
+     const orderId = typeof input.orderId === 'string' ? input.orderId.trim().slice(0, 160) : '';
+     const product = typeof input.product === 'string' ? input.product.trim().slice(0, 160) : 'Produto não identificado';
+     const date = typeof input.date === 'string' ? input.date.slice(0, 80) : '';
+     const amount = Number(input.amount);
+     const productRevenue = Number(input.productRevenue);
+     const quantity = Number(input.quantity);
+     const status = typeof input.status === 'string' ? input.status.slice(0, 40) : 'unknown';
+     if (!orderId || !Number.isFinite(amount) || amount < 0 || amount > 1_000_000_000 ||
+         !Number.isFinite(productRevenue) || productRevenue < 0 || productRevenue > 1_000_000_000 ||
+         !Number.isFinite(quantity) || quantity < 0 || quantity > 1_000_000) { rejected += 1; continue; }
+     const externalKey = sha256([source, orderId, product, date, String(quantity), String(index)].join(':'));
+     const existing = store.db.businessSales.find(item => item.userId === req.user!.id && item.source === source && item.externalKey === externalKey);
+     const record = {
+       id: existing?.id || createId('sale'),
+       userId: req.user!.id,
+       source,
+       externalKey,
+       orderId,
+       amount,
+       productRevenue,
+       date,
+       product,
+       quantity,
+       status,
+       importedAt,
+     };
+     if (existing) Object.assign(existing, record); else store.db.businessSales.push(record);
+   }
+   store.scheduleSave();
+   res.status(200).json({ saved: rows.length - rejected, rejected, importedAt });
+ });
+
+ app.post('/api/business/analyze', requireAuth, async (req: AuthedRequest, res: Response) => {
   const rate = businessAnalysisLimiter.check(`business_ai:${req.user!.id}`);
   setRateLimitHeaders(res, rate);
   if (!rate.allowed) {
