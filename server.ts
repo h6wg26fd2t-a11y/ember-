@@ -52,6 +52,7 @@ import { runDueBusinessAutomations } from './server/businessAutomations.ts';
 import { Pool } from 'pg';
 import { createSnapshotSync, loadUpload, restoreSnapshot, saveUpload, type Queryable } from './server/pgPersistence.ts';
 import { generateWebsiteCopy } from './server/websiteAi.ts';
+import { replyAsBusinessAI } from './server/businessAi.ts';
 import {
   canManageMember,
   canManageRole,
@@ -1120,6 +1121,75 @@ app.post('/api/business/sales/import', requireAuth, (req: AuthedRequest, res) =>
   res.status(201).json({ dataset, metrics });
 });
 
+
+// ========================
+// EMBER BUSINESS CONVERSATIONAL AI
+// ========================
+const businessChatLimiter = limiters.create({ max: 20, windowMs: 60_000 });
+app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  const limit = businessChatLimiter.check('business-chat:' + req.user!.id);
+  setRateLimitHeaders(res, limit);
+  if (!limit.allowed) return res.status(429).json({ error: 'Atingiste o limite de mensagens. Espera um minuto e tenta novamente.' });
+
+  const rawMessages = req.body?.messages;
+  if (!Array.isArray(rawMessages) || rawMessages.length < 1 || rawMessages.length > 16) {
+    return res.status(400).json({ error: 'A conversa deve incluir entre 1 e 16 mensagens recentes.' });
+  }
+  const messages = rawMessages.map((item: unknown) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+    const message = item as Record<string, unknown>;
+    if ((message.role !== 'user' && message.role !== 'model') || typeof message.content !== 'string') return null;
+    const content = message.content.trim();
+    if (!content || content.length > 3000) return null;
+    return { role: message.role, content };
+  });
+  if (messages.some((message) => message === null) || messages[messages.length - 1]?.role !== 'user') {
+    return res.status(400).json({ error: 'Uma ou mais mensagens são inválidas.' });
+  }
+
+  const workspace = access.workspace;
+  const projects = store.db.businessProjects.filter((item) => item.workspaceId === workspace.id);
+  const project = projects[projects.length - 1];
+  const goal = project
+    ? store.db.businessGoals.find((item) => item.workspaceId === workspace.id && item.projectId === project.id)
+    : undefined;
+  const dataset = store.db.businessSales.find((item) => item.workspaceId === workspace.id);
+  const rows = dataset?.rows ?? [];
+  const revenue = rows.reduce((sum, row) => sum + Number(row.total || 0), 0);
+  const orders = new Set(rows.map((row) => row.orderId)).size;
+  const currency = rows[0]?.currency || 'EUR';
+  const productTotals = new Map<string, number>();
+  for (const row of rows) {
+    const name = typeof row.product === 'string' && row.product.trim() ? row.product.trim().slice(0, 100) : 'Sem produto identificado';
+    productTotals.set(name, (productTotals.get(name) || 0) + Number(row.total || 0));
+  }
+  const topProducts = [...productTotals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, value]) => ({ name, revenue: Math.round(value * 100) / 100 }));
+
+  void replyAsBusinessAI({
+    messages: messages as Array<{ role: 'user' | 'model'; content: string }>,
+    business: {
+      name: workspace.name,
+      projectName: project?.name || '',
+      projectType: project?.type || '',
+      description: project?.description || '',
+      goal: goal ? goal.title + ' — ' + goal.target + ' ' + goal.currency : '',
+    },
+    sales: {
+      revenue: Math.round(revenue * 100) / 100,
+      orders,
+      averageOrderValue: orders ? Math.round((revenue / orders) * 100) / 100 : 0,
+      currency,
+      topProducts,
+    },
+  }).then((reply) => res.json({ reply, provider: 'gemini' })).catch((error: unknown) => {
+    const code = error instanceof Error ? error.message : '';
+    if (code === 'AI_NOT_CONFIGURED') return res.status(503).json({ error: 'A EMBER AI ainda não está configurada. Define GEMINI_API_KEY nas variáveis de ambiente do servidor.' });
+    if (code === 'AI_INVALID_RESPONSE') return res.status(502).json({ error: 'A EMBER AI devolveu uma resposta inválida. Tenta novamente.' });
+    return res.status(502).json({ error: 'Não foi possível contactar a EMBER AI agora. Tenta novamente dentro de momentos.' });
+  });
+});
 
 // ========================
 // EMBER BUSINESS WEBSITE AI
