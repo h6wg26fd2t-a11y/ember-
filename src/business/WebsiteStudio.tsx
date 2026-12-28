@@ -14,9 +14,37 @@ function buildHtml(d:Draft){
 }
 export default function WebsiteStudio({workspaceId='local'}:{workspaceId?:string}){
  const key='ember-website-draft-'+workspaceId;
- const [draft,setDraft]=useState<Draft>(()=>{try{const v=localStorage.getItem(key);return v?{...defaults,...JSON.parse(v)}:defaults}catch{return defaults}});
+ const [draft,setDraft]=useState<Draft>(defaults);
+ const [draftLoaded,setDraftLoaded]=useState(false);
  const [preview,setPreview]=useState<'desktop'|'mobile'>('desktop'),[notice,setNotice]=useState(''),[generating,setGenerating]=useState(false);
- useEffect(()=>{localStorage.setItem(key,JSON.stringify(draft));},[key,draft]);
+ useEffect(()=>{
+  let cancelled=false;
+  setDraftLoaded(false);
+  let cached:Draft=defaults;
+  try{const value=localStorage.getItem(key);if(value)cached={...defaults,...JSON.parse(value)};}catch{/* Ignore an invalid local cache and recover from the server. */}
+  if(workspaceId==='local'){setDraft(cached);setDraftLoaded(true);return()=>{cancelled=true;};}
+  api.getBusinessWebsiteDraft().then(({draft:saved})=>{
+   if(cancelled)return;
+   setDraft(saved?{...defaults,...saved}:cached);
+   setDraftLoaded(true);
+  }).catch(()=>{
+   if(cancelled)return;
+   setDraft(cached);
+   setNotice('Não foi possível carregar o rascunho da cloud. As alterações não serão sincronizadas até recuperar a ligação.');
+  });
+  return()=>{cancelled=true;};
+ },[key,workspaceId]);
+ useEffect(()=>{
+  if(!draftLoaded)return;
+  try{localStorage.setItem(key,JSON.stringify(draft));}catch{/* The server remains the source of truth for signed-in workspaces. */}
+  if(workspaceId==='local')return;
+  const timer=setTimeout(()=>{
+   api.saveBusinessWebsiteDraft(draft).catch(()=>{
+    setNotice('Não foi possível sincronizar o rascunho. Verifica a ligação antes de sair desta página.');
+   });
+  },500);
+  return()=>clearTimeout(timer);
+ },[key,draft,draftLoaded,workspaceId]);
  const html=useMemo(()=>buildHtml(draft),[draft]);
  const update=(patch:Partial<Draft>)=>setDraft(old=>({...old,...patch}));
  function concept(){const s=(draft.category+' '+draft.headline+' '+draft.description).toLowerCase();if(/restaurante|café|cafe|comida|food/.test(s))update({headline:'Sabores que ficam na memória.',description:'Uma experiência cuidada, feita com ingredientes selecionados e atenção a cada detalhe.',cta:'Ver menu'});else if(/serviço|consult|studio|agência|agency/.test(s))update({headline:'Ideias claras. Resultados com intenção.',description:'Ajudamos a transformar objetivos em experiências e resultados que fazem a diferença.',cta:'Falar connosco'});else if(/roupa|moda|fashion|loja|shop|produto/.test(s))update({headline:'Essentials, made to last.',description:'Descobre uma seleção de peças e essenciais pensados para acompanhar o teu dia.',cta:'Explorar coleção'});else update({headline:'Uma melhor forma de fazer acontecer.',description:'Conhece um negócio pensado à tua medida, com qualidade, atenção e simplicidade.',cta:'Saber mais'});setNotice('Conceito inicial criado com modelos locais. Revê os textos antes de exportar.');}
@@ -32,7 +60,7 @@ export default function WebsiteStudio({workspaceId='local'}:{workspaceId?:string
  }
  function exportSite(){const blob=new Blob([html],{type:'text/html;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=(draft.brand.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'website')+'.html';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);setNotice('Website exportado em HTML. Podes abrir o ficheiro no browser ou alojá-lo num serviço de hosting.');}
  return <div className="space-y-5">
- <div className="flex flex-wrap items-center justify-between gap-3"><div><div className="flex items-center gap-2 text-sm font-medium"><WandSparkles size={16} className="text-[#b99a61]"/> Website Studio</div><p className="mt-1 text-xs text-neutral-500">Constrói, edita e exporta um website responsivo. O rascunho fica guardado neste dispositivo.</p></div><button onClick={exportSite} className="flex items-center gap-2 rounded-lg bg-[#c2a46d] px-4 py-2.5 text-xs font-semibold text-black"><Download size={14}/> Exportar website</button></div>
+ <div className="flex flex-wrap items-center justify-between gap-3"><div><div className="flex items-center gap-2 text-sm font-medium"><WandSparkles size={16} className="text-[#b99a61]"/> Website Studio</div><p className="mt-1 text-xs text-neutral-500">Constrói, edita e exporta um website responsivo. O rascunho é sincronizado com o workspace da empresa.</p></div><button onClick={exportSite} className="flex items-center gap-2 rounded-lg bg-[#c2a46d] px-4 py-2.5 text-xs font-semibold text-black"><Download size={14}/> Exportar website</button></div>
  <div className="grid gap-5 xl:grid-cols-[350px_minmax(0,1fr)]"><div className="space-y-4 rounded-xl border border-white/[.07] bg-[#111112] p-5"><div className="text-xs font-medium text-neutral-300">Identidade e conteúdo</div>
  <label className="block text-[11px] text-neutral-500">Nome da marca<input maxLength={50} value={draft.brand} onChange={e=>update({brand:e.target.value})} className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 p-3 text-xs text-white"/></label>
  <label className="block text-[11px] text-neutral-500">Tipo de negócio<input maxLength={70} value={draft.category} onChange={e=>update({category:e.target.value})} className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 p-3 text-xs text-white"/></label>
