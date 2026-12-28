@@ -80,7 +80,7 @@ export interface StoredUpload {
 export interface StoredIntegration {
   id: string;
   userId: string;
-  provider: 'printify' | 'woocommerce';
+  provider: 'printify' | 'woocommerce' | 'stripe';
   encryptedSecret: string;
   metadata: Record<string, string>;
   createdAt: string;
