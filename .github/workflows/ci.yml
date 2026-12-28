@@ -2,9 +2,9 @@ name: EMBER quality checks
 
 on:
   push:
-    branches: [main, business-pivot]
+    branches: [main, business-pivot, 'feature/**']
   pull_request:
-    branches: [main]
+    branches: [main, business-pivot]
 
 permissions:
   contents: read

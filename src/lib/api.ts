@@ -128,6 +128,12 @@ export const api = {
       body: JSON.stringify({ brief }),
     }),
 
+  chatWithBusinessAI: (messages: Array<{ role: 'user' | 'model'; content: string }>) =>
+    request<{ reply: string; provider: 'gemini' }>('/api/business/ai/chat', {
+      method: 'POST',
+      body: JSON.stringify({ messages }),
+    }),
+
   getBusinessSales: () => request<{ dataset: { workspaceId: string; importedBy: string; filename: string; importedAt: string; rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string }> } | null }>('/api/business/sales'),
 
   getBusinessAutomation: () => request<{ automation: { workspaceId: string; weeklySummaryEnabled: boolean; updatedAt: string; lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number; actions?: Array<{ id: string; title: string; evidence: string; recommendation: string; confidence: 'low' | 'medium' | 'high' }> } } }>('/api/business/automations'),
