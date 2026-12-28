@@ -8,6 +8,6 @@ if (!process.env.EMBER_DATA_DIR) {
   process.env.EMBER_DATA_DIR = '/tmp/ember-data';
 }
 
-const { app } = createEmberServer();
+const { app } = createEmberServer({ enableWebSockets: false });
 
 export default app;
