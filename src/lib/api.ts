@@ -93,6 +93,14 @@ export const api = {
 
   bootstrap: () => request<BootstrapPayload>('/api/bootstrap'),
 
+  getBusinessWorkspace: () => request<{ workspace: { id: string; name: string; ownerId: string; createdAt: string; updatedAt: string }; membership: { workspaceId: string; userId: string; role: 'owner' | 'admin' | 'member'; joinedAt: string } }>('/api/business/workspace'),
+
+  updateBusinessWorkspace: (name: string) => request<{ workspace: { id: string; name: string; ownerId: string; createdAt: string; updatedAt: string }; membership: { workspaceId: string; userId: string; role: 'owner' | 'admin' | 'member'; joinedAt: string } }>('/api/business/workspace', {
+    method: 'PATCH',
+    body: JSON.stringify({ name }),
+  }),
+
+
   // Discovery & Pulse
   discover: (q?: string, category?: string) => {
     const params = new URLSearchParams();
