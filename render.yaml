@@ -10,8 +10,8 @@ services:
     runtime: node
     plan: free
     region: frankfurt
-    buildCommand: npm install --include=dev && npm run build
-    startCommand: npm start
+    buildCommand: bun install --frozen-lockfile && bun run build
+    startCommand: bun run start
     autoDeployTrigger: checksPass
     envVars:
       - key: NODE_ENV
