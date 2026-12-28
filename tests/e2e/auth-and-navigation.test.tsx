@@ -312,7 +312,7 @@ describe('EMBER Business authentication', () => {
     await user.type(screen.getByPlaceholderText('O teu nome'), 'North Studio');
     await user.type(screen.getByPlaceholderText('nome@empresa.pt'), 'owner@north.test');
     await user.type(screen.getByPlaceholderText('Mínimo 8 caracteres'), 'StrongPass123!');
-    await user.click(screen.getByRole('button', { name: 'Criar conta' }));
+    await user.click(screen.getAllByRole('button', { name: 'Criar conta' }).at(-1)!);
 
     expect(await screen.findByText('Bom dia.')).toBeInTheDocument();
     expect(localStorage.getItem('ember-token')).toBe('register-token');
