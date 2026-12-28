@@ -31,6 +31,7 @@ export function createTestEmberServer(
     allowedWsOrigins: options.allowedWsOrigins,
     wsHeartbeatIntervalMs: options.wsHeartbeatIntervalMs,
     wsRevokeTerminateGraceMs: options.wsRevokeTerminateGraceMs,
+    enableWebSockets: options.enableWebSockets,
   });
 
   const close = async () => {
