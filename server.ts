@@ -3236,7 +3236,8 @@ app.use('/api', (_req, res) => {
 const httpServer = http.createServer(app);
 const wss = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD_BYTES });
 
-httpServer.on('upgrade', (req, socket, head) => {
+if (options.enableWebSockets !== false) {
+  httpServer.on('upgrade', (req, socket, head) => {
   if (shuttingDown) {
     socket.write(
       'HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nServer shutting down'
