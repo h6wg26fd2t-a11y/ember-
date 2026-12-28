@@ -185,6 +185,7 @@ export function createEmberServer(options: CreateEmberServerOptions = {}) {
 
   // HTTP rate limiters
   const apiGlobalLimiter = limiters.create({ max: 300, windowMs: 60_000 });
+  const websiteGenerationLimiter = limiters.create({ max: 4, windowMs: 60_000 });
   const uploadReadLimiter = limiters.create({ max: 240, windowMs: 60_000 });
   const registerIpLimiter = limiters.create({ max: 15, windowMs: 15 * 60_000 });
   const loginIpLimiter = limiters.create({ max: 20, windowMs: 15 * 60_000 });
@@ -581,6 +582,90 @@ app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
     }
   }
   next(err);
+});
+
+// ========================
+// AI WEBSITE GENERATION
+// ========================
+app.post('/api/website/generate', async (req: Request, res: Response) => {
+  const rate = websiteGenerationLimiter.check(`website_ai:${clientIp(req)}`);
+  setRateLimitHeaders(res, rate);
+  if (!rate.allowed) {
+    res.status(429).json({ error: 'Atingiste o limite temporário de gerações. Tenta novamente dentro de um minuto.' });
+    return;
+  }
+
+  const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim().slice(0, 1800) : '';
+  if (prompt.length < 20) {
+    res.status(400).json({ error: 'Descreve o negócio com pelo menos 20 caracteres.' });
+    return;
+  }
+  if (!process.env.GEMINI_API_KEY) {
+    res.status(503).json({
+      error: 'A geração por IA ainda não está configurada. Adiciona GEMINI_API_KEY às variáveis de ambiente do servidor.',
+      code: 'AI_NOT_CONFIGURED',
+    });
+    return;
+  }
+
+  const instruction = [
+    'És o diretor criativo e engenheiro frontend da EMBER Website Studio.',
+    'Cria um website comercial completo, visualmente excecional e pronto para ser guardado como um único ficheiro HTML.',
+    'Responde APENAS com HTML completo, começando por <!doctype html>. Sem markdown, sem blocos de código e sem explicações.',
+    'Inclui CSS responsivo dentro de <style>, tipografia elegante, hierarquia editorial, navegação, hero, secções de produtos/serviços adequadas ao negócio, prova social, chamada à ação e footer.',
+    'Usa conteúdo em português de Portugal, textos concretos e naturais, sem lorem ipsum e sem frases genéricas de IA.',
+    'Cria uma direção visual própria e sofisticada adequada à marca descrita. Não uses o aspeto padrão de template.',
+    'Usa imagens remotas de imagens públicas relevantes via images.unsplash.com com parâmetros de dimensão; garante fallback de cor e alt text.',
+    'Não incluas JavaScript, scripts, iframes, formulários que submetam dados, trackers, pixels, cookies, bibliotecas externas ou dependências de build.',
+    'Não inventes moradas, testemunhos reais, certificações, prémios, preços ou alegações factuais. Se não forem fornecidos, usa placeholders claramente editáveis.',
+    'A página deve funcionar sem build, sem framework e sem dependências locais. Inclui meta viewport e title.',
+    '',
+    'Briefing do utilizador:',
+    prompt,
+  ].join('\n');
+
+  try {
+    const response = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: instruction }] }],
+          generationConfig: { temperature: 0.8, maxOutputTokens: 8192, responseMimeType: 'text/plain' },
+        }),
+        signal: AbortSignal.timeout(90_000),
+      }
+    );
+    const payload = await response.json() as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      error?: { message?: string };
+    };
+    if (!response.ok) {
+      console.error('[website-ai] Gemini request failed:', response.status, payload.error?.message || 'unknown error');
+      res.status(response.status === 429 ? 503 : 502).json({
+        error: response.status === 429
+          ? 'O serviço de IA está temporariamente ocupado. Tenta novamente mais tarde.'
+          : 'Não foi possível gerar o website neste momento. Verifica a configuração da IA.',
+      });
+      return;
+    }
+    let html = payload.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('').trim() || '';
+    html = html.replace(/^\uFEFF/, '').replace(/^```(?:html)?\s*/i, '').replace(/\s*```$/, '');
+    html = html
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '')
+      .replace(/<(iframe|object|embed)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
+      .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/javascript\s*:/gi, '');
+    if (!/^<!doctype html>/i.test(html) || html.length < 500) {
+      res.status(502).json({ error: 'A IA não devolveu um website válido. Tenta reformular a descrição.' });
+      return;
+    }
+    res.json({ html, model: 'gemini-2.5-flash' });
+  } catch (error) {
+    console.error('[website-ai] Generation error:', error);
+    res.status(502).json({ error: 'A geração demorou demasiado ou falhou. Tenta novamente.' });
+  }
 });
 
 app.get('/healthz', (_req, res) => {
