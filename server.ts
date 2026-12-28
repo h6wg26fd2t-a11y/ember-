@@ -259,8 +259,8 @@ export function createEmberServer(options: CreateEmberServerOptions = {}) {
   };
 
   const normalizeShopifyDomain = (raw: string): string | null => {
-    const value = raw.trim().toLowerCase().replace(/^https?:\\/\\//, '').replace(/\\/$/, '');
-    if (value.length > 255 || !/^[a-z0-9][a-z0-9-]*\\.myshopify\\.com$/.test(value)) return null;
+    const value = raw.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '');
+    if (value.length > 255 || !/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(value)) return null;
     return value;
   };
   const callShopify = async (domain: string, token: string, query: string, variables: Record<string, unknown> = {}) => {
