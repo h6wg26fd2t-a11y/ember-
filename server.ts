@@ -896,8 +896,27 @@ app.get('/api/integrations/printify/shops/:shopId/orders', requireAuth, async (r
     if (!Array.isArray(shops) || !shops.some(shop => String(shop.id) === shopId)) { res.status(404).json({ error: 'Esta loja não pertence à conta Printify ligada.' }); return; }
     const response = await callPrintify(token, `shops/${shopId}/orders.json?page=1&limit=50`);
     if (!response.ok) { res.status(502).json({ error: 'Não foi possível obter as encomendas Printify.' }); return; }
-    const payload = await response.json();
-    res.json({ orders: payload });
+    const payload = await response.json() as { data?: Array<Record<string, unknown>> } | Array<Record<string, unknown>>;
+    const rawOrders = Array.isArray(payload) ? payload : Array.isArray(payload.data) ? payload.data : [];
+    const orders = rawOrders.slice(0, 50).map(order => {
+      const lineItems = Array.isArray(order.line_items) ? order.line_items as Array<Record<string, unknown>> : [];
+      return {
+        id: String(order.id || ''),
+        amount: Math.max(0, Number(order.total_price) || 0) / 100,
+        createdAt: typeof order.created_at === 'string' ? order.created_at : '',
+        status: typeof order.status === 'string' ? order.status : 'unknown',
+        products: lineItems.slice(0, 30).map(line => {
+          const metadata = line.metadata && typeof line.metadata === 'object' ? line.metadata as Record<string, unknown> : {};
+          const quantity = Math.max(1, Math.min(1000, Number(line.quantity) || 1));
+          return {
+            name: typeof metadata.title === 'string' ? metadata.title.slice(0, 120) : 'Produto Printify',
+            quantity,
+            revenue: Math.max(0, Number(metadata.price) || 0) / 100 * quantity,
+          };
+        }),
+      };
+    });
+    res.json({ orders });
   } catch (error) {
     console.error('[integrations] Printify orders failed:', error);
     res.status(502).json({ error: 'Falha ao consultar encomendas Printify.' });
