@@ -100,6 +100,8 @@ export const api = {
     body: JSON.stringify({ name }),
   }),
 
+  listBusinessWorkspaces: () => request<{ workspaces: Array<{ workspace: { id: string; name: string; ownerId: string }; membership: { role: 'owner'|'admin'|'member'; userId: string; workspaceId: string }; active: boolean }> }>('/api/business/workspaces'),
+  selectBusinessWorkspace: (workspaceId: string) => request<{ workspace: { id: string; name: string }; membership: { role: 'owner'|'admin'|'member'; userId: string; workspaceId: string } }>('/api/business/workspaces/active', { method: 'POST', body: JSON.stringify({ workspaceId }) }),
   getBusinessWorkspaceMembers: () => request<{ members: Array<{ userId: string; username: string; displayName: string; email: string; role: 'owner' | 'admin' | 'member'; joinedAt: string }>; invites: Array<{ id: string; workspaceId: string; email: string; role: 'admin' | 'member'; invitedBy: string; createdAt: string; expiresAt: string; acceptedAt: string | null }> }>('/api/business/workspace/members'),
   inviteBusinessMember: (email: string, role: 'admin' | 'member') => request<{ invite: { id: string; email: string; role: 'admin' | 'member'; expiresAt: string }; token: string }>('/api/business/workspace/invites', { method: 'POST', body: JSON.stringify({ email, role }) }),
   acceptBusinessInvite: (token: string) => request<{ workspace: { id: string; name: string }; membership: { workspaceId: string; userId: string; role: 'admin'|'member'; joinedAt: string } }>('/api/business/workspace/invites/accept', { method: 'POST', body: JSON.stringify({ token }) }),
