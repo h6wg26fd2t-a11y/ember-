@@ -47,6 +47,7 @@ import type {
   UserReport,
 } from './src/types/ember.ts';
 import { DEFAULT_MEMBER_PERMISSIONS } from './src/types/ember.ts';
+import { previewSalesCsv, calculateCommerceMetrics } from './src/business/commerce.ts';
 import {
   canManageMember,
   canManageRole,
@@ -859,6 +860,83 @@ app.patch('/api/business/workspace', requireAuth, (req: AuthedRequest, res) => {
   workspace.updatedAt = new Date().toISOString();
   store.scheduleSave();
   res.json({ workspace, membership });
+});
+
+// ========================
+// EMBER BUSINESS SALES IMPORT
+// ========================
+function getBusinessWorkspaceForUser(userId: string) {
+  const membership = store.db.businessWorkspaceMembers.find((item) => item.userId === userId);
+  if (!membership) return null;
+  const workspace = store.db.businessWorkspaces.find((item) => item.id === membership.workspaceId);
+  return workspace ? { workspace, membership } : null;
+}
+
+app.get('/api/business/sales', requireAuth, (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!.id);
+  if (!access) {
+    res.status(404).json({ error: 'Business workspace not found.' });
+    return;
+  }
+  const dataset = store.db.businessSales.find((item) => item.workspaceId === access.workspace.id) ?? null;
+  res.json({ dataset });
+});
+
+app.post('/api/business/sales/import', requireAuth, (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!.id);
+  if (!access) {
+    res.status(404).json({ error: 'Business workspace not found.' });
+    return;
+  }
+  const csv = typeof req.body?.csv === 'string' ? req.body.csv : '';
+  const filenameRaw = typeof req.body?.filename === 'string' ? req.body.filename : 'sales.csv';
+  const filename = filenameRaw.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120) || 'sales.csv';
+  if (!filename.toLowerCase().endsWith('.csv')) {
+    res.status(400).json({ error: 'Only CSV files are supported.' });
+    return;
+  }
+  if (!csv || Buffer.byteLength(csv, 'utf8') > 5 * 1024 * 1024) {
+    res.status(400).json({ error: 'CSV is empty or exceeds the 5 MB limit.' });
+    return;
+  }
+  let preview;
+  try {
+    preview = previewSalesCsv(csv);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : 'Invalid CSV file.' });
+    return;
+  }
+  if (preview.issues.length || preview.duplicates.length) {
+    res.status(400).json({
+      error: 'The CSV contains invalid rows or duplicate order IDs. Correct the file and try again.',
+      issues: preview.issues.slice(0, 100),
+      duplicates: preview.duplicates.slice(0, 100),
+    });
+    return;
+  }
+  if (preview.rows.length > 50_000) {
+    res.status(400).json({ error: 'A maximum of 50,000 orders can be imported at once.' });
+    return;
+  }
+  let metrics;
+  try {
+    metrics = calculateCommerceMetrics(preview.rows);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : 'Invalid sales data.' });
+    return;
+  }
+  const dataset = {
+    workspaceId: access.workspace.id,
+    importedBy: req.user!.id,
+    filename,
+    importedAt: new Date().toISOString(),
+    rows: preview.rows,
+  };
+  const existingIndex = store.db.businessSales.findIndex((item) => item.workspaceId === access.workspace.id);
+  if (existingIndex >= 0) store.db.businessSales[existingIndex] = dataset;
+  else store.db.businessSales.push(dataset);
+  store.scheduleSave();
+  res.status(201).json({ dataset, metrics });
 });
 
 app.get('/api/bootstrap', requireAuth, (req: AuthedRequest, res) => {
