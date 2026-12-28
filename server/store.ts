@@ -494,7 +494,7 @@ export class EmberStore {
   private readonly backupIntervalMs: number;
   private readonly onFlush?: () => Promise<void>;
   private readonly saveUploadBlob?: (filename: string, content: Uint8Array) => Promise<void>;
-  private readonly loadUploadBlob?: (filename: string) => Promise<Uint8Array | null>;
+  private readonly loadUploadBlobFn?: (filename: string) => Promise<Uint8Array | null>;
   private externalPersistenceQueue: Promise<void> = Promise.resolve();
   private externalPersistenceError: Error | null = null;
   public db: DatabaseSchema;
@@ -517,7 +517,7 @@ export class EmberStore {
     this.backupIntervalMs = Math.max(0, options.backupIntervalMs ?? 60_000);
     this.onFlush = options.onFlush;
     this.saveUploadBlob = options.saveUploadBlob;
-    this.loadUploadBlob = options.loadUploadBlob;
+    this.loadUploadBlobFn = options.loadUploadBlob;
     ensureDirectories(this.dataDir);
     fs.mkdirSync(this.backupsDir, { recursive: true });
     this.db = this.load();
@@ -1673,7 +1673,7 @@ export class EmberStore {
   }
 
   public async loadUploadBlob(filename: string): Promise<Uint8Array | null> {
-    return this.loadUploadBlob ? this.loadUploadBlob(filename) : null;
+    return this.loadUploadBlobFn ? this.loadUploadBlobFn(filename) : null;
   }
 
   public canUserAccessScope(userId: string, scopeType: 'channel' | 'dm', scopeId: string): boolean {
