@@ -316,4 +316,32 @@ describe('Authentication & Session API', () => {
       .send({ email: 'profile@ember.test', password: 'NewPassword999!' })
       .expect(200);
   });
+  it('creates an isolated business workspace for each account and permits owner updates', async () => {
+    const first = await ctx.registerUser({ email: 'owner@business.test', username: 'ownerbiz' });
+    const firstWorkspace = await request(ctx.app).get('/api/business/workspace')
+      .set('Authorization', `Bearer ${first.token}`).expect(200);
+    expect(firstWorkspace.body.workspace.id).toMatch(/^bws_/);
+    expect(firstWorkspace.body.workspace.ownerId).toBe(first.user.id);
+    expect(firstWorkspace.body.membership).toMatchObject({ userId: first.user.id, role: 'owner' });
+    const renamed = await request(ctx.app).patch('/api/business/workspace')
+      .set('Authorization', `Bearer ${first.token}`).send({ name: 'Northstar Commerce' }).expect(200);
+    expect(renamed.body.workspace.name).toBe('Northstar Commerce');
+    const second = await ctx.registerUser({ email: 'other@business.test', username: 'otherbiz' });
+    const secondWorkspace = await request(ctx.app).get('/api/business/workspace')
+      .set('Authorization', `Bearer ${second.token}`).expect(200);
+    expect(secondWorkspace.body.workspace.id).not.toBe(firstWorkspace.body.workspace.id);
+    expect(secondWorkspace.body.workspace.ownerId).toBe(second.user.id);
+    expect(secondWorkspace.body.workspace.name).not.toBe('Northstar Commerce');
+  });
+
+  it('requires authentication and validates workspace names without accepting client ownership', async () => {
+    await request(ctx.app).get('/api/business/workspace').expect(401);
+    const account = await ctx.registerUser({ email: 'secure@business.test', username: 'securebiz' });
+    await request(ctx.app).patch('/api/business/workspace').set('Authorization', `Bearer ${account.token}`)
+      .send({ name: 'x', ownerId: 'attacker' }).expect(400);
+    const current = await request(ctx.app).get('/api/business/workspace')
+      .set('Authorization', `Bearer ${account.token}`).expect(200);
+    expect(current.body.workspace.ownerId).toBe(account.user.id);
+  });
+
 });
