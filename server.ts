@@ -52,7 +52,7 @@ import { runDueBusinessAutomations } from './server/businessAutomations.ts';
 import { Pool } from 'pg';
 import { createSnapshotSync, loadUpload, restoreSnapshot, saveUpload, type Queryable } from './server/pgPersistence.ts';
 import { generateWebsiteCopy } from './server/websiteAi.ts';
-import { replyAsBusinessAI } from './server/businessAi.ts';
+import { diagnoseGeminiConnection, replyAsBusinessAI } from './server/businessAi.ts';
 import {
   canManageMember,
   canManageRole,
@@ -1121,6 +1121,53 @@ app.post('/api/business/sales/import', requireAuth, (req: AuthedRequest, res) =>
   res.status(201).json({ dataset, metrics });
 });
 
+
+// ========================
+// EMBER GEMINI CONNECTION DIAGNOSTICS
+// ========================
+const geminiDiagnosticsLimiter = limiters.create({ max: 3, windowMs: 60_000 });
+app.post('/api/business/ai/diagnostics', requireAuth, async (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  const limit = geminiDiagnosticsLimiter.check('gemini-diagnostics:' + req.user!.id);
+  setRateLimitHeaders(res, limit);
+  if (!limit.allowed) return res.status(429).json({ ok: false, code: 'DIAGNOSTICS_RATE_LIMITED', error: 'Aguarda um minuto antes de repetir o diagnóstico.' });
+
+  if (!process.env.GEMINI_API_KEY?.trim()) {
+    return res.status(503).json({ ok: false, configured: false, code: 'AI_NOT_CONFIGURED', error: 'O servidor não recebeu GEMINI_API_KEY neste serviço/deploy.' });
+  }
+
+  try {
+    const result = await diagnoseGeminiConnection();
+    return res.json({ ok: true, configured: true, provider: 'Google Gemini', model: result.model, message: 'A autenticação e a chamada de teste ao Gemini funcionaram.' });
+  } catch (error: unknown) {
+    const record = error && typeof error === 'object'
+      ? error as { status?: unknown; code?: unknown; message?: unknown; error?: { code?: unknown; message?: unknown; status?: unknown } }
+      : {};
+    const nested = record.error && typeof record.error === 'object' ? record.error : {};
+    const status = Number(record.status ?? record.code ?? nested.code ?? nested.status ?? 0) || 0;
+    const raw = String(nested.message ?? record.message ?? 'Falha desconhecida no pedido ao Gemini')
+      .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_API_KEY]')
+      .replace(/AQ\.[0-9A-Za-z_-]{20,}/g, '[REDACTED_API_KEY]')
+      .slice(0, 300);
+    const code = status === 401 || status === 403 ? 'GEMINI_AUTH_REJECTED'
+      : status === 429 ? 'GEMINI_QUOTA_OR_RATE_LIMIT'
+      : status === 404 ? 'GEMINI_MODEL_UNAVAILABLE'
+      : 'GEMINI_REQUEST_FAILED';
+    console.error('[EMBER AI] Gemini diagnostics failed', { code, status, message: raw });
+    return res.status(502).json({
+      ok: false, configured: true, provider: 'Google Gemini', code, providerStatus: status || null,
+      error: status === 401 || status === 403
+        ? 'O servidor tem uma chave, mas o Google recusou a autenticação/permissão.'
+        : status === 429
+          ? 'A autenticação chegou ao Gemini, mas a quota ou limite de pedidos foi atingido.'
+          : status === 404
+            ? 'A chave foi aceite pelo serviço, mas o modelo/API pedido não está disponível.'
+            : 'O servidor tentou contactar o Gemini, mas o pedido falhou.',
+      detail: raw,
+    });
+  }
+});
 
 // ========================
 // EMBER BUSINESS CONVERSATIONAL AI
