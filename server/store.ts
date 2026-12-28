@@ -314,6 +314,8 @@ export interface StoreHealthStatus {
 export interface EmberStoreOptions {
   backupIntervalMs?: number;
   onFlush?: () => Promise<void>;
+  saveUploadBlob?: (filename: string, content: Uint8Array) => Promise<void>;
+  loadUploadBlob?: (filename: string) => Promise<Uint8Array | null>;
 }
 
 const REQUIRED_CORE_ARRAYS = [
@@ -491,6 +493,8 @@ export class EmberStore {
   private readonly dbFile: string;
   private readonly backupIntervalMs: number;
   private readonly onFlush?: () => Promise<void>;
+  private readonly saveUploadBlob?: (filename: string, content: Uint8Array) => Promise<void>;
+  private readonly loadUploadBlob?: (filename: string) => Promise<Uint8Array | null>;
   private externalPersistenceQueue: Promise<void> = Promise.resolve();
   private externalPersistenceError: Error | null = null;
   public db: DatabaseSchema;
@@ -512,6 +516,8 @@ export class EmberStore {
     this.backupFile = path.resolve(this.backupsDir, 'ember-store.bak.json');
     this.backupIntervalMs = Math.max(0, options.backupIntervalMs ?? 60_000);
     this.onFlush = options.onFlush;
+    this.saveUploadBlob = options.saveUploadBlob;
+    this.loadUploadBlob = options.loadUploadBlob;
     ensureDirectories(this.dataDir);
     fs.mkdirSync(this.backupsDir, { recursive: true });
     this.db = this.load();
@@ -1655,6 +1661,19 @@ export class EmberStore {
   public recordUpload(entry: StoredUpload): void {
     this.db.uploads.push(entry);
     this.scheduleSave();
+  }
+
+  public forgetUpload(filename: string): void {
+    this.db.uploads = this.db.uploads.filter((entry) => entry.filename !== filename);
+    this.scheduleSave();
+  }
+
+  public async persistUploadBlob(filename: string, content: Uint8Array): Promise<void> {
+    if (this.saveUploadBlob) await this.saveUploadBlob(filename, content);
+  }
+
+  public async loadUploadBlob(filename: string): Promise<Uint8Array | null> {
+    return this.loadUploadBlob ? this.loadUploadBlob(filename) : null;
   }
 
   public canUserAccessScope(userId: string, scopeType: 'channel' | 'dm', scopeId: string): boolean {
