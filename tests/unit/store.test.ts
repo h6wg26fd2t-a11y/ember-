@@ -102,6 +102,25 @@ describe('EmberStore persistence, sessions, and permissions', () => {
     expect(store.resolveSession(t2)).toBeNull();
   });
 
+  it('waits for the external PostgreSQL snapshot after a successful local flush', async () => {
+    let calls = 0;
+    store = new EmberStore(tmpDir, { onFlush: async () => { calls += 1; } });
+    makeUser(store, 'postgres_snapshot', 'postgres_snapshot@example.com');
+    expect(store.flushSync().ok).toBe(true);
+    await store.waitForExternalPersistence();
+    expect(calls).toBe(1);
+    expect(store.getHealthStatus().ready).toBe(true);
+  });
+
+  it('marks persistence health degraded when the PostgreSQL snapshot fails', async () => {
+    store = new EmberStore(tmpDir, { onFlush: async () => { throw new Error('database unavailable'); } });
+    makeUser(store, 'postgres_failure', 'postgres_failure@example.com');
+    expect(store.flushSync().ok).toBe(true);
+    await expect(store.waitForExternalPersistence()).rejects.toThrow('database unavailable');
+    expect(store.getHealthStatus().ready).toBe(false);
+    expect(store.getHealthStatus().lastError).toContain('database unavailable');
+  });
+
   it('persists state atomically to isolated dataDir and reloads it', () => {
     const user = makeUser(store, 'persisted', 'persisted@example.com');
     store.createServerWithDefaults(user.id, {
