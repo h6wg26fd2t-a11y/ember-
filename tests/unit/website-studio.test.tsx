@@ -26,7 +26,7 @@ describe('Website Studio',()=>{
   expect(screen.getByRole('button',{name:'Pré-visualização telemóvel'}).getAttribute('aria-pressed')).toBe('true');
   first.unmount();
   render(<WebsiteStudio workspaceId="test-user"/>);
-  expect(screen.getByLabelText('Nome da marca').value).toBe('Loja Açoriana');
+  expect((screen.getByLabelText('Nome da marca') as HTMLInputElement).value).toBe('Loja Açoriana');
   expect(screen.getByText('LOJA AÇORIANA')).toBeTruthy();
  });
  it('exports a standalone HTML file',()=>{
