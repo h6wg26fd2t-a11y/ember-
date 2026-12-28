@@ -209,7 +209,7 @@ export function createEmberServer(options: CreateEmberServerOptions = {}) {
     }
     if (family === 6) {
       const value = address.toLowerCase();
-      if (value === '::' || value === '::1' || value.startsWith('fc') || value.startsWith('fd') || value.startsWith('fe8') || value.startsWith('fe9') || value.startsWith('fea') || value.startsWith('feb') || value.startsWith('ff') || value.startsWith('2001:db8:')) return false;
+      if (value === '::' || value === '::1' || (!value.startsWith('2') && !value.startsWith('3')) || value.startsWith('2001:db8:') || value.startsWith('2001:0:')) return false;
       if (value.startsWith('::ffff:')) return isPublicIp(value.slice(7));
       return true;
     }
