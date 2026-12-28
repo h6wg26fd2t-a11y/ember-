@@ -77,6 +77,16 @@ export interface StoredUpload {
   createdAt: string;
 }
 
+export interface StoredIntegration {
+  id: string;
+  userId: string;
+  provider: 'printify' | 'woocommerce';
+  encryptedSecret: string;
+  metadata: Record<string, string>;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface DatabaseSchema {
   version: number;
   users: StoredUser[];
@@ -97,6 +107,7 @@ export interface DatabaseSchema {
   parties: GamingParty[];
   pulse: PulseItem[];
   reports: UserReport[];
+  integrations: StoredIntegration[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -158,6 +169,7 @@ function emptyDb(): DatabaseSchema {
     parties: [],
     pulse: [],
     reports: [],
+    integrations: [],
   };
 }
 
@@ -279,7 +291,7 @@ const REQUIRED_CORE_ARRAYS = [
   'notifications',
 ] as const;
 
-const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports'] as const;
+const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'integrations'] as const;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -323,6 +335,7 @@ function normalizeParsedDb(parsed: Record<string, unknown>): DatabaseSchema {
     parties: Array.isArray(parsed.parties) ? (parsed.parties as GamingParty[]) : [],
     pulse: Array.isArray(parsed.pulse) ? (parsed.pulse as PulseItem[]) : [],
     reports: Array.isArray(parsed.reports) ? (parsed.reports as UserReport[]) : [],
+    integrations: Array.isArray(parsed.integrations) ? (parsed.integrations as StoredIntegration[]) : [],
   };
 }
 
@@ -512,6 +525,7 @@ export class EmberStore {
   private migrate(): void {
     const defaults = defaultUserSettings();
     if (!Array.isArray(this.db.uploads)) this.db.uploads = [];
+    if (!Array.isArray(this.db.integrations)) this.db.integrations = [];
     for (const u of this.db.users) {
       if (u.gameActivity === undefined) u.gameActivity = null;
       u.settings = {
