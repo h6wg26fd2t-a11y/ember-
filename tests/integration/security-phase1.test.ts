@@ -419,4 +419,21 @@ describe('Phase 1 Security Hardening Regression Tests', () => {
       .send({ content: 'blocked' })
       .expect(429);
   });
+
+  it('applies baseline browser security headers to API and health responses', async () => {
+    const health = await request(ctx.app).get('/healthz').expect(200);
+    expect(health.headers['x-powered-by']).toBeUndefined();
+    expect(health.headers['x-content-type-options']).toBe('nosniff');
+    expect(health.headers['x-frame-options']).toBe('DENY');
+    expect(health.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+    expect(health.headers['permissions-policy']).toContain('microphone=(self)');
+    expect(health.headers['cross-origin-opener-policy']).toBe('same-origin');
+    expect(health.headers['cache-control']).toBe('no-store');
+
+    const api = await request(ctx.app).get('/api/bootstrap').expect(401);
+    expect(api.headers['x-content-type-options']).toBe('nosniff');
+    expect(api.headers['x-frame-options']).toBe('DENY');
+  });
+
+
 });

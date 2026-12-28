@@ -576,7 +576,21 @@ function canReferenceUrl(userId: string, url: string | null | undefined): boolea
 }
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
+app.use((req: Request, res: Response, next: NextFunction) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(), display-capture=(self)');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.secure || req.get('x-forwarded-proto')?.split(',')[0].trim() === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
 app.use(express.json({ limit: '16mb' }));
 app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
   if (err && typeof err === 'object') {
