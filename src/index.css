@@ -248,3 +248,55 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* EMBER Business — restrained champagne aura and premium motion */
+.ember-business-shell {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 82% 0%, rgba(185, 154, 97, .075), transparent 34rem),
+    radial-gradient(ellipse at 12% 38%, rgba(185, 154, 97, .035), transparent 30rem),
+    #090909;
+}
+.ember-business-shell::before {
+  content: "";
+  position: fixed;
+  inset: -20% -10% auto;
+  height: 34rem;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(196, 166, 110, .075), transparent 68%);
+  filter: blur(28px);
+  animation: emberAuraDrift 18s ease-in-out infinite alternate;
+}
+.ember-business-shell main .rounded-xl {
+  transition: border-color 220ms ease, background-color 220ms ease, transform 220ms ease, box-shadow 220ms ease;
+}
+.ember-business-shell main .rounded-xl:hover {
+  border-color: rgba(196, 166, 110, .2);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .16), 0 0 24px rgba(185, 154, 97, .035);
+}
+.ember-business-shell main h1 {
+  background: linear-gradient(110deg, #f5f1e8 5%, #d8c49b 48%, #f5f1e8 92%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.ember-business-shell aside {
+  box-shadow: 14px 0 50px rgba(0, 0, 0, .12);
+}
+.ember-business-shell button:not(:disabled) {
+  transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+}
+.ember-business-shell button:not(:disabled):active {
+  transform: translateY(1px) scale(.99);
+}
+@keyframes emberAuraDrift {
+  from { transform: translate3d(-2%, -1%, 0) scale(.94); opacity: .65; }
+  to { transform: translate3d(3%, 2%, 0) scale(1.08); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ember-business-shell::before { animation: none; }
+  .ember-business-shell main .rounded-xl,
+  .ember-business-shell button:not(:disabled) { transition: none; }
+}
