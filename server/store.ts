@@ -92,6 +92,14 @@ export interface BusinessWorkspaceMember {
   joinedAt: string;
 }
 
+export interface StoredBusinessSalesDataset {
+  workspaceId: string;
+  importedBy: string;
+  filename: string;
+  importedAt: string;
+  rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string }>;
+}
+
 export interface DatabaseSchema {
   version: number;
   users: StoredUser[];
@@ -114,6 +122,7 @@ export interface DatabaseSchema {
   reports: UserReport[];
   businessWorkspaces: BusinessWorkspace[];
   businessWorkspaceMembers: BusinessWorkspaceMember[];
+  businessSales: StoredBusinessSalesDataset[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -156,7 +165,7 @@ export function defaultUserSettings(): UserSettings {
 
 function emptyDb(): DatabaseSchema {
   return {
-    version: 3,
+    version: 4,
     users: [],
     sessions: [],
     resetTokens: [],
@@ -177,6 +186,7 @@ function emptyDb(): DatabaseSchema {
     reports: [],
     businessWorkspaces: [],
     businessWorkspaceMembers: [],
+    businessSales: [],
   };
 }
 
@@ -298,7 +308,7 @@ const REQUIRED_CORE_ARRAYS = [
   'notifications',
 ] as const;
 
-const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'businessWorkspaces', 'businessWorkspaceMembers'] as const;
+const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'businessWorkspaces', 'businessWorkspaceMembers', 'businessSales'] as const;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -344,6 +354,7 @@ function normalizeParsedDb(parsed: Record<string, unknown>): DatabaseSchema {
     reports: Array.isArray(parsed.reports) ? (parsed.reports as UserReport[]) : [],
     businessWorkspaces: Array.isArray(parsed.businessWorkspaces) ? (parsed.businessWorkspaces as BusinessWorkspace[]) : [],
     businessWorkspaceMembers: Array.isArray(parsed.businessWorkspaceMembers) ? (parsed.businessWorkspaceMembers as BusinessWorkspaceMember[]) : [],
+    businessSales: Array.isArray(parsed.businessSales) ? (parsed.businessSales as StoredBusinessSalesDataset[]) : [],
   };
 }
 
@@ -573,7 +584,7 @@ export class EmberStore {
     }
     if (!Array.isArray(this.db.businessWorkspaces)) this.db.businessWorkspaces = [];
     if (!Array.isArray(this.db.businessWorkspaceMembers)) this.db.businessWorkspaceMembers = [];
-    this.db.version = 3;
+    this.db.version = 4;
   }
 
   public createBackup(label?: string): string | null {
