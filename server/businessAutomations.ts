@@ -18,7 +18,7 @@ export function runDueBusinessAutomations(store: EmberStore, now = new Date()): 
     if (!Number.isFinite(dueAt) || now.getTime() < dueAt) continue;
 
     const dataset = store.db.businessSales.find((item) => item.workspaceId === automation.workspaceId);
-    const rows = (dataset?.rows ?? []).filter((row) => row.date >= periodStart && row.date <= periodEnd);
+    const rows = (dataset?.rows ?? []).filter((row) => { const day = row.date.slice(0, 10); return day >= periodStart && day <= periodEnd; });
     const orderIds = new Set(rows.map((row) => row.orderId));
     const revenue = rows.reduce((sum, row) => sum + row.total, 0);
     const byProduct = new Map<string, number>();
