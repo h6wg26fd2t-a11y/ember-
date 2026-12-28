@@ -1,5 +1,8 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
+import https from 'node:https';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -190,6 +193,70 @@ export function createEmberServer(options: CreateEmberServerOptions = {}) {
   };
   const getUserIntegration = (userId: string, provider: StoredIntegration['provider']) =>
     store.db.integrations.find(item => item.userId === userId && item.provider === provider);
+
+  const isPublicIp = (address: string): boolean => {
+    const family = isIP(address);
+    if (family === 4) {
+      const [a, b, c] = address.split('.').map(Number);
+      if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+      if (a === 100 && b >= 64 && b <= 127) return false;
+      if (a === 169 && b === 254) return false;
+      if (a === 172 && b >= 16 && b <= 31) return false;
+      if (a === 192 && (b === 168 || (b === 0 && c === 0) || (b === 0 && c === 2))) return false;
+      if (a === 198 && (b === 18 || b === 19 || b === 51)) return false;
+      if (a === 203 && b === 0 && c === 113) return false;
+      return true;
+    }
+    if (family === 6) {
+      const value = address.toLowerCase();
+      if (value === '::' || value === '::1' || value.startsWith('fc') || value.startsWith('fd') || value.startsWith('fe8') || value.startsWith('fe9') || value.startsWith('fea') || value.startsWith('feb') || value.startsWith('ff') || value.startsWith('2001:db8:')) return false;
+      if (value.startsWith('::ffff:')) return isPublicIp(value.slice(7));
+      return true;
+    }
+    return false;
+  };
+  const callWooCommerce = async (storeUrl: string, consumerKey: string, consumerSecret: string, endpoint: string): Promise<{ status: number; body: unknown }> => {
+    const base = new URL(storeUrl);
+    if (base.protocol !== 'https:' || base.username || base.password || (base.port && base.port !== '443') || base.hostname === 'localhost' || base.hostname.endsWith('.local') || isIP(base.hostname)) {
+      throw new Error('WooCommerce URL must be a public HTTPS hostname.');
+    }
+    const addresses = await lookup(base.hostname, { all: true, verbatim: true });
+    if (!addresses.length || addresses.some(item => !isPublicIp(item.address))) throw new Error('WooCommerce host resolves to a non-public IP address.');
+    const address = addresses[0];
+    let prefix = base.pathname;
+    while (prefix.endsWith('/')) prefix = prefix.slice(0, -1);
+    const cleanEndpoint = endpoint.startsWith('/') ? endpoint.slice(1) : endpoint;
+    const target = new URL(prefix + '/wp-json/wc/v3/' + cleanEndpoint, base.origin);
+    return await new Promise((resolve, reject) => {
+      const request = https.request({
+        hostname: base.hostname,
+        port: 443,
+        path: target.pathname + target.search,
+        method: 'GET',
+        auth: consumerKey + ':' + consumerSecret,
+        headers: { Accept: 'application/json', 'User-Agent': 'EMBER Business OS' },
+        timeout: 15_000,
+        lookup: (_hostname, _options, callback) => callback(null, address.address, address.family),
+      }, response => {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += Buffer.byteLength(chunk);
+          if (size > 2 * 1024 * 1024) { request.destroy(new Error('WooCommerce response too large.')); return; }
+          chunks.push(Buffer.from(chunk));
+        });
+        response.on('end', () => {
+          const raw = Buffer.concat(chunks).toString('utf8');
+          let body: unknown = null;
+          try { body = raw ? JSON.parse(raw) : null; } catch { body = null; }
+          resolve({ status: response.statusCode || 502, body });
+        });
+      });
+      request.on('timeout', () => request.destroy(new Error('WooCommerce request timed out.')));
+      request.on('error', reject);
+      request.end();
+    });
+  };
   const callPrintify = async (token: string, endpoint: string) => fetch('https://api.printify.com/v1/' + endpoint.replace(/^\\/+/, ''), {
     headers: { Authorization: 'Bearer ' + token, 'User-Agent': 'EMBER Business OS (support@ember.app)', Accept: 'application/json' },
     signal: AbortSignal.timeout(20_000),
@@ -817,6 +884,77 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
+
+
+app.post('/api/integrations/woocommerce/connect', requireAuth, async (req: AuthedRequest, res) => {
+  const rate = integrationLimiter.check(`integration:${req.user!.id}`);
+  setRateLimitHeaders(res, rate);
+  if (!rate.allowed) { res.status(429).json({ error: 'Demasiadas tentativas. Tenta novamente dentro de um minuto.' }); return; }
+  if (!integrationEncryptionKey()) { res.status(503).json({ error: 'Falta configurar EMBER_INTEGRATION_ENCRYPTION_KEY no servidor.', code: 'INTEGRATION_ENCRYPTION_NOT_CONFIGURED' }); return; }
+  const storeUrl = typeof req.body?.storeUrl === 'string' ? req.body.storeUrl.trim() : '';
+  const consumerKey = typeof req.body?.consumerKey === 'string' ? req.body.consumerKey.trim() : '';
+  const consumerSecret = typeof req.body?.consumerSecret === 'string' ? req.body.consumerSecret.trim() : '';
+  if (storeUrl.length > 500 || !consumerKey.startsWith('ck_') || !consumerSecret.startsWith('cs_') || consumerKey.length > 200 || consumerSecret.length > 200) {
+    res.status(400).json({ error: 'URL ou chaves WooCommerce inválidas. Usa uma chave REST ck_ e um segredo cs_.' }); return;
+  }
+  try {
+    const result = await callWooCommerce(storeUrl, consumerKey, consumerSecret, 'orders?per_page=1');
+    if (result.status === 401 || result.status === 403) { res.status(400).json({ error: 'A WooCommerce rejeitou as chaves. Confirma as permissões REST.' }); return; }
+    if (result.status < 200 || result.status >= 300 || !Array.isArray(result.body)) { res.status(502).json({ error: 'Não foi possível validar a loja WooCommerce. Confirma o URL e a API REST.' }); return; }
+    const now = new Date().toISOString();
+    const existing = getUserIntegration(req.user!.id, 'woocommerce');
+    const record: StoredIntegration = {
+      id: existing?.id || createId('int'),
+      userId: req.user!.id,
+      provider: 'woocommerce',
+      encryptedSecret: encryptIntegrationSecret(JSON.stringify({ storeUrl, consumerKey, consumerSecret })),
+      metadata: { storeUrl, verified: 'true' },
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
+    };
+    if (existing) Object.assign(existing, record); else store.db.integrations.push(record);
+    store.scheduleSave();
+    res.json({ connected: true, storeUrl });
+  } catch (error) {
+    console.error('[integrations] WooCommerce connect failed:', error);
+    res.status(400).json({ error: 'Não foi possível ligar esta loja. Verifica se o endereço é público e usa HTTPS.' });
+  }
+});
+
+app.get('/api/integrations/woocommerce/orders', requireAuth, async (req: AuthedRequest, res) => {
+  const record = getUserIntegration(req.user!.id, 'woocommerce');
+  if (!record) { res.status(404).json({ error: 'A loja WooCommerce ainda não está ligada.' }); return; }
+  try {
+    const credentials = JSON.parse(decryptIntegrationSecret(record.encryptedSecret)) as { storeUrl: string; consumerKey: string; consumerSecret: string };
+    const result = await callWooCommerce(credentials.storeUrl, credentials.consumerKey, credentials.consumerSecret, 'orders?per_page=50&orderby=date&order=desc');
+    if (result.status < 200 || result.status >= 300 || !Array.isArray(result.body)) { res.status(502).json({ error: 'Não foi possível sincronizar encomendas WooCommerce.' }); return; }
+    const orders = (result.body as Array<Record<string, unknown>>).map(order => {
+      const items = Array.isArray(order.line_items) ? order.line_items as Array<Record<string, unknown>> : [];
+      return {
+        id: String(order.id || ''),
+        amount: Math.max(0, Number(order.total) || 0),
+        createdAt: typeof order.date_created === 'string' ? order.date_created : '',
+        status: typeof order.status === 'string' ? order.status : 'unknown',
+        products: items.slice(0, 30).map(item => ({
+          name: typeof item.name === 'string' ? item.name.slice(0, 120) : 'Produto WooCommerce',
+          quantity: Math.max(1, Math.min(1000, Number(item.quantity) || 1)),
+          revenue: Math.max(0, Number(item.total) || 0),
+        })),
+      };
+    });
+    res.json({ orders });
+  } catch (error) {
+    console.error('[integrations] WooCommerce orders failed:', error);
+    res.status(502).json({ error: 'Falha ao consultar encomendas WooCommerce.' });
+  }
+});
+
+app.delete('/api/integrations/woocommerce', requireAuth, (req: AuthedRequest, res) => {
+  const before = store.db.integrations.length;
+  store.db.integrations = store.db.integrations.filter(item => !(item.userId === req.user!.id && item.provider === 'woocommerce'));
+  if (store.db.integrations.length !== before) store.scheduleSave();
+  res.json({ disconnected: true });
+});
 
 app.get('/api/integrations', requireAuth, (req: AuthedRequest, res) => {
   const integrations = store.db.integrations.filter(item => item.userId === req.user!.id).map(item => ({
