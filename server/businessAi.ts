@@ -35,8 +35,8 @@ export async function replyAsBusinessAI(input: {
   ].join('\n');
   const response = await ai.models.generateContent({
     model: 'gemini-2.5-flash',
-    contents: [{ role: 'user', parts: [{ text: prompt }] }, ...history],
-    config: { temperature: 0.7, maxOutputTokens: 900 },
+    contents: history,
+    config: { systemInstruction: prompt, temperature: 0.7, maxOutputTokens: 900 },
   });
   const answer = response.text?.trim() ?? '';
   if (!answer || answer.length > 7000) throw new Error('AI_INVALID_RESPONSE');
