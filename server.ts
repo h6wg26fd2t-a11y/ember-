@@ -3455,21 +3455,27 @@ async function start(): Promise<void> {
     forcedExit.unref?.();
 
     close({ flush: true })
-      .then(() => {
+      .then(async () => {
         clearTimeout(forcedExit);
         let exitCode = wasLastFlushOk() ? 0 : 1;
-        if (pool) await pool.end();
         if (store.hasPendingChanges()) {
           const finalFlush = store.flushSync();
           if (!finalFlush.ok) exitCode = 1;
         }
+        try {
+          await store.waitForExternalPersistence();
+        } catch {
+          exitCode = 1;
+        }
+        if (pool) await pool.end();
         console.log(`[EMBER server] Graceful shutdown complete (exit ${exitCode}).`);
         process.exit(exitCode);
       })
-      .catch((err) => {
+      .catch(async (err) => {
         clearTimeout(forcedExit);
         console.error('[EMBER server] Error during graceful shutdown:', err instanceof Error ? err.message : 'Unknown error');
         if (store.hasPendingChanges()) store.flushSync();
+        await store.waitForExternalPersistence().catch(() => undefined);
         if (pool) await pool.end().catch(() => undefined);
         process.exit(1);
       });
