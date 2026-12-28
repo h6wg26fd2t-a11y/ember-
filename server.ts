@@ -49,6 +49,7 @@ import type {
 import { DEFAULT_MEMBER_PERMISSIONS } from './src/types/ember.ts';
 import { previewSalesCsv, calculateCommerceMetrics, generateWeeklyActions } from './src/business/commerce.ts';
 import { runDueBusinessAutomations } from './server/businessAutomations.ts';
+import { generateWebsiteCopy } from './server/websiteAi.ts';
 import {
   canManageMember,
   canManageRole,
@@ -1042,6 +1043,41 @@ app.post('/api/business/sales/import', requireAuth, (req: AuthedRequest, res) =>
   res.status(201).json({ dataset, metrics });
 });
 
+
+// ========================
+// EMBER BUSINESS WEBSITE AI
+// ========================
+const websiteAiLimiter = limiters.create({ max: 8, windowMs: 60_000 });
+app.post('/api/business/website/generate', requireAuth, (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access) return res.status(404).json({ error: 'Business workspace not found.' });
+  const limit = websiteAiLimiter.check(`website-ai:${req.user!.id}`);
+  setRateLimitHeaders(res, limit);
+  if (!limit.allowed) return res.status(429).json({ error: 'Atingiste o limite de gerações. Tenta novamente dentro de um minuto.' });
+  const brief = req.body?.brief;
+  if (!brief || typeof brief !== 'object' || Array.isArray(brief)) {
+    return res.status(400).json({ error: 'Indica os dados do negócio para gerar o conteúdo.' });
+  }
+  const bounded = {
+    brand: typeof brief.brand === 'string' ? brief.brand.trim().slice(0, 50) : '',
+    category: typeof brief.category === 'string' ? brief.category.trim().slice(0, 70) : '',
+    audience: typeof brief.audience === 'string' ? brief.audience.trim().slice(0, 160) : '',
+    offer: typeof brief.offer === 'string' ? brief.offer.trim().slice(0, 180) : '',
+    currentHeadline: typeof brief.currentHeadline === 'string' ? brief.currentHeadline.trim().slice(0, 100) : '',
+    currentDescription: typeof brief.currentDescription === 'string' ? brief.currentDescription.trim().slice(0, 350) : '',
+  };
+  if (!bounded.brand || !bounded.category || !bounded.offer) {
+    return res.status(400).json({ error: 'Preenche a marca, o tipo de negócio e a oferta antes de gerar.' });
+  }
+  void generateWebsiteCopy(bounded).then((copy) => {
+    res.json({ copy, provider: 'gemini' });
+  }).catch((error: unknown) => {
+    const code = error instanceof Error ? error.message : '';
+    if (code === 'AI_NOT_CONFIGURED') return res.status(503).json({ error: 'A geração por IA ainda não está configurada neste servidor. Define GEMINI_API_KEY nas variáveis de ambiente.' });
+    if (code === 'AI_INVALID_RESPONSE') return res.status(502).json({ error: 'A IA devolveu uma resposta inválida. Tenta novamente.' });
+    return res.status(502).json({ error: 'Não foi possível gerar o conteúdo agora. Tenta novamente mais tarde.' });
+  });
+});
 
 // ========================
 // EMBER BUSINESS AUTOMATIONS
