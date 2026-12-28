@@ -813,9 +813,11 @@ app.post('/api/website/generate', requireAuth, async (req: AuthedRequest, res: R
    if (!rate.allowed) { res.status(429).json({ error: 'Demasiadas importações. Tenta novamente dentro de um minuto.' }); return; }
    const source = req.body?.source;
    const rows = req.body?.rows;
-   if (!['csv', 'woocommerce', 'shopify', 'stripe', 'printify'].includes(source) || !Array.isArray(rows) || rows.length < 1 || rows.length > 5000) {
+   if (typeof source !== 'string' || !['csv', 'woocommerce', 'shopify', 'stripe', 'printify'].includes(source) || !Array.isArray(rows) || rows.length < 1 || rows.length > 5000) {
      res.status(400).json({ error: 'Fonte ou conjunto de vendas inválido. O limite é 5000 linhas por importação.' }); return;
    }
+   const userSalesCount = store.db.businessSales.filter(item => item.userId === req.user!.id).length;
+   if (userSalesCount + rows.length > 50_000) { res.status(413).json({ error: 'O histórico desta conta atingiu o limite de 50000 linhas. Exporta os dados antes de continuar.' }); return; }
    const importedAt = new Date().toISOString();
    let rejected = 0;
    for (let index = 0; index < rows.length; index += 1) {
@@ -830,7 +832,7 @@ app.post('/api/website/generate', requireAuth, async (req: AuthedRequest, res: R
      if (!orderId || !Number.isFinite(amount) || amount < 0 || amount > 1_000_000_000 ||
          !Number.isFinite(productRevenue) || productRevenue < 0 || productRevenue > 1_000_000_000 ||
          !Number.isFinite(quantity) || quantity < 0 || quantity > 1_000_000) { rejected += 1; continue; }
-     const externalKey = sha256([source, orderId, product, date, String(quantity), String(index)].join(':'));
+     const externalKey = sha256([source, orderId, product, date, String(quantity)].join(':'));
      const existing = store.db.businessSales.find(item => item.userId === req.user!.id && item.source === source && item.externalKey === externalKey);
      const record = {
        id: existing?.id || createId('sale'),
