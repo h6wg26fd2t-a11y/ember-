@@ -16,6 +16,8 @@ export default function BusinessAIChat({ workspaceId, businessName }: { workspac
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [diagnosing, setDiagnosing] = useState(false);
+  const [diagnostic, setDiagnostic] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -48,6 +50,20 @@ export default function BusinessAIChat({ workspaceId, businessName }: { workspac
     } finally { setSending(false); }
   }
 
+  async function diagnoseConnection() {
+    if (diagnosing) return;
+    setDiagnosing(true);
+    setDiagnostic('');
+    try {
+      const result = await api.diagnoseBusinessAI();
+      setDiagnostic(result.message || 'Ligação Gemini confirmada.');
+    } catch (err) {
+      setDiagnostic(err instanceof Error ? err.message : 'O diagnóstico falhou. Tenta novamente.');
+    } finally {
+      setDiagnosing(false);
+    }
+  }
+
   function newConversation() {
     if (sending) return;
     setMessages([]);
@@ -61,7 +77,10 @@ export default function BusinessAIChat({ workspaceId, businessName }: { workspac
         <div className="ember-ai-orb grid h-10 w-10 place-items-center rounded-xl border border-[#c4a66e]/40 bg-[radial-gradient(circle_at_35%_25%,rgba(255,235,190,.3),rgba(196,166,110,.08)_55%,rgba(0,0,0,.2))] text-[#e2c58d] shadow-[0_0_28px_rgba(196,166,110,.12)]"><Sparkles size={19}/></div>
         <div><div className="text-sm font-medium">EMBER AI</div><div className="mt-1 flex items-center gap-2 text-[10px] text-neutral-500"><span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,.65)]"/> Contexto de {businessName || 'o teu projeto'}</div></div>
       </div>
-      <button type="button" onClick={newConversation} disabled={sending || !messages.length} className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-[11px] text-neutral-400 hover:text-white disabled:opacity-30"><Plus size={14}/> Nova conversa</button>
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={() => void diagnoseConnection()} disabled={diagnosing || sending} className="rounded-lg border border-[#c4a66e]/25 px-3 py-2 text-[10px] text-[#d9bd87] hover:bg-[#c4a66e]/[.08] disabled:opacity-40">{diagnosing ? 'A testar…' : 'Testar ligação'}</button>
+        <button type="button" onClick={newConversation} disabled={sending || !messages.length} className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-[11px] text-neutral-400 hover:text-white disabled:opacity-30"><Plus size={14}/> Nova conversa</button>
+      </div>
     </div>
 
     <div className="flex-1 space-y-5 overflow-y-auto px-4 py-6 sm:px-6">
@@ -79,6 +98,7 @@ export default function BusinessAIChat({ workspaceId, businessName }: { workspac
         {message.role === 'user' && <div className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white/[.07] text-neutral-400"><User size={15}/></div>}
       </div>)}
       {sending && <div className="flex items-center gap-3 text-xs text-neutral-500"><div className="grid h-8 w-8 place-items-center rounded-lg border border-[#c4a66e]/25 text-[#d9bd87]"><Sparkles size={15}/></div>A EMBER AI está a pensar…</div>}
+      {diagnostic && <div role="status" className="ml-11 rounded-lg border border-[#c4a66e]/20 bg-[#c4a66e]/[.06] p-3 text-xs leading-5 text-[#e2c58d]">{diagnostic}</div>}
       {error && <div role="alert" className="ml-11 rounded-lg border border-red-500/20 bg-red-500/[.06] p-3 text-xs leading-5 text-red-200">{error} <button type="button" onClick={() => send(messages[messages.length - 1]?.content || '')} className="ml-2 underline">Tentar novamente</button></div>}
       <div ref={bottomRef}/>
     </div>
