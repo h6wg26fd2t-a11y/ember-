@@ -106,7 +106,7 @@ export interface CreateEmberServerOptions {
   wsHeartbeatIntervalMs?: number;
   wsRevokeTerminateGraceMs?: number;
   wsShutdownGraceMs?: number;
-  /** Disable WebSocket heartbeat/upgrade handling in stateless HTTP serverless runtimes. */
+  /** Disable WebSocket upgrade handling and heartbeat in stateless HTTP runtimes. */
   enableWebSockets?: boolean;
 }
 
@@ -3273,6 +3273,7 @@ httpServer.on('upgrade', (req, socket, head) => {
     wss.emit('connection', ws, req);
   });
 });
+  }
 
 let socketIdSeq = 0;
 
