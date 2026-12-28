@@ -1,5 +1,10 @@
-import {createRoot} from 'react-dom/client';
+import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import WebsiteBuilder from './components/WebsiteBuilder.tsx';
 import './index.css';
 
-createRoot(document.getElementById('root')!).render(<App />);
+const isStudio = window.location.pathname.replace(/\/+$/, '') === '/studio';
+
+createRoot(document.getElementById('root')!).render(
+  isStudio ? <WebsiteBuilder /> : <App />,
+);
