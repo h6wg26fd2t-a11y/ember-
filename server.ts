@@ -49,6 +49,8 @@ import type {
 import { DEFAULT_MEMBER_PERMISSIONS } from './src/types/ember.ts';
 import { previewSalesCsv, calculateCommerceMetrics, generateWeeklyActions } from './src/business/commerce.ts';
 import { runDueBusinessAutomations } from './server/businessAutomations.ts';
+import { Pool } from 'pg';
+import { createSnapshotSync, restoreSnapshot, type Queryable } from './server/pgPersistence.ts';
 import { generateWebsiteCopy } from './server/websiteAi.ts';
 import {
   canManageMember,
@@ -3343,6 +3345,12 @@ wss.on('connection', (ws, req) => {
       } else {
         store.cancelScheduledSave();
       }
+      try {
+        await store.waitForExternalPersistence();
+      } catch (error) {
+        lastFlushOk = false;
+        console.error('[EMBER server] PostgreSQL flush failed during shutdown:', error instanceof Error ? error.message : 'Unknown error');
+      }
     })();
 
     return closePromise;
@@ -3360,7 +3368,30 @@ wss.on('connection', (ws, req) => {
 }
 
 async function start(): Promise<void> {
-  const { app, httpServer, store, close, wasLastFlushOk } = createEmberServer();
+  const databaseUrl = process.env.DATABASE_URL?.trim();
+  let pool: Pool | null = null;
+  let store: EmberStore;
+  if (databaseUrl) {
+    pool = new Pool({ connectionString: databaseUrl, max: 10, connectionTimeoutMillis: 5_000, idleTimeoutMillis: 30_000 });
+    await pool.query('SELECT 1');
+    const dataDir = path.resolve(process.env.EMBER_DATA_DIR || path.resolve(process.cwd(), 'data'));
+    const snapshotFile = path.resolve(dataDir, 'ember-store.json');
+    const revision = await restoreSnapshot(pool as unknown as Queryable, snapshotFile);
+    const syncSnapshot = createSnapshotSync(pool as unknown as Queryable, snapshotFile, revision);
+    store = new EmberStore(undefined, { onFlush: syncSnapshot });
+    const initialFlush = store.flushSync();
+    if (!initialFlush.ok) throw initialFlush.error ?? new Error('Could not initialize the local persistence snapshot.');
+    await store.waitForExternalPersistence();
+    console.log('[EMBER persistence] PostgreSQL connected; snapshot revision', revision);
+  } else {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('DATABASE_URL is required in production. Refusing to start with ephemeral JSON-only persistence.');
+    }
+    console.warn('[EMBER persistence] DATABASE_URL is not set; using local JSON storage for development.');
+    store = new EmberStore();
+  }
+  const { app, httpServer, store: activeStore, close, wasLastFlushOk } = createEmberServer({ store });
+  store = activeStore;
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir));
@@ -3427,6 +3458,7 @@ async function start(): Promise<void> {
       .then(() => {
         clearTimeout(forcedExit);
         let exitCode = wasLastFlushOk() ? 0 : 1;
+        if (pool) await pool.end();
         if (store.hasPendingChanges()) {
           const finalFlush = store.flushSync();
           if (!finalFlush.ok) exitCode = 1;
@@ -3438,6 +3470,7 @@ async function start(): Promise<void> {
         clearTimeout(forcedExit);
         console.error('[EMBER server] Error during graceful shutdown:', err instanceof Error ? err.message : 'Unknown error');
         if (store.hasPendingChanges()) store.flushSync();
+        if (pool) await pool.end().catch(() => undefined);
         process.exit(1);
       });
   };
