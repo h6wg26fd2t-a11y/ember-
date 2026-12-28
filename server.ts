@@ -1441,6 +1441,12 @@ app.get('/api/uploads/:filename', requireAuth, uploadReadLimit, async (req: Auth
     res.status(400).json({ error: 'Invalid filename.' });
     return;
   }
+  const existsLocally = fs.existsSync(resolved);
+  const hasMetadata = store.db.uploads.some((upload) => upload.filename === filename);
+  if (!existsLocally && !hasMetadata) {
+    res.status(404).json({ error: 'File not found.' });
+    return;
+  }
   if (!store.canUserAccessUpload(req.user!.id, filename)) {
     res.status(403).json({ error: 'You do not have permission to access this file.' });
     return;
