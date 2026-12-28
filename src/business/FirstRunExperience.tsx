@@ -1,13 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Check, CircleDot, Flag, Layers3, Sparkles, Target, X } from 'lucide-react';
+import { ArrowRight, Flag, Layers3, Sparkles, Target } from 'lucide-react';
+import { api } from '../lib/api.ts';
 
 type Props = { user: any };
-type Project = { id: string; name: string; description: string; type: string; createdAt: string };
-type Goal = { id: string; title: string; target: number; dueDate: string; createdAt: string };
-
 export default function FirstRunExperience({ user }: Props) {
-  const account = String(user?.id || user?.email || user?.username || 'default');
-  const key = `ember-first-run-v1:${account}`;
   const [phase, setPhase] = useState<'intro' | 'setup' | 'closed'>('intro');
   const [projectName, setProjectName] = useState('');
   const [description, setDescription] = useState('');
@@ -16,31 +12,45 @@ export default function FirstRunExperience({ user }: Props) {
   const [goalTarget, setGoalTarget] = useState('1000');
   const [dueDate, setDueDate] = useState('');
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
+    let active = true;
+    const timer = window.setTimeout(async () => {
       try {
-        setPhase(localStorage.getItem(key) ? 'closed' : 'setup');
+        const result = await api.getBusinessOnboarding();
+        if (active) setPhase(result.completed ? 'closed' : 'setup');
       } catch {
-        setPhase('setup');
+        if (active) {
+          setPhase('setup');
+          setError('Não foi possível verificar o teu workspace. Tenta guardar novamente.');
+        }
       }
     }, 1550);
-    return () => window.clearTimeout(timer);
-  }, [key]);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, []);
 
-  function finish(event: React.FormEvent) {
+  async function finish(event: React.FormEvent) {
     event.preventDefault();
     const target = Number(goalTarget);
     if (!projectName.trim()) { setError('Dá um nome ao teu primeiro projeto.'); return; }
     if (!Number.isFinite(target) || target <= 0) { setError('Define uma meta superior a zero.'); return; }
-    const now = new Date().toISOString();
-    const project: Project = { id: crypto.randomUUID(), name: projectName.trim(), description: description.trim(), type: projectType, createdAt: now };
-    const goal: Goal = { id: crypto.randomUUID(), title: goalTitle.trim() || 'Meta inicial', target, dueDate, createdAt: now };
+    setSaving(true);
+    setError('');
     try {
-      localStorage.setItem(key, JSON.stringify({ completed: true, projects: [project], goals: [goal], completedAt: now }));
+      await api.completeBusinessOnboarding({
+        projectName: projectName.trim(),
+        description: description.trim(),
+        projectType,
+        goalTitle: goalTitle.trim() || 'Meta inicial',
+        goalTarget: target,
+        dueDate,
+      });
       setPhase('closed');
-    } catch {
-      setError('Não foi possível guardar. Verifica o espaço disponível no dispositivo e tenta novamente.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível guardar o projeto. Tenta novamente.');
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -110,8 +120,8 @@ export default function FirstRunExperience({ user }: Props) {
               </div>
             </div>
             {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
-            <button type="submit" className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#c4a66e] px-5 py-4 text-sm font-semibold text-black transition hover:bg-[#d6b77c]">
-              Criar projeto e definir meta <ArrowRight size={16}/>
+            <button type="submit" disabled={saving} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#c4a66e] px-5 py-4 text-sm font-semibold text-black transition hover:bg-[#d6b77c] disabled:cursor-wait disabled:opacity-60">
+              {saving ? 'A guardar no teu workspace…' : 'Criar projeto e definir meta'} {!saving && <ArrowRight size={16}/>}
             </button>
             <p className="flex items-center justify-center gap-2 text-center text-[10px] leading-5 text-neutral-600"><Flag size={12}/> Podes alterar estes dados mais tarde no teu workspace.</p>
           </form>
