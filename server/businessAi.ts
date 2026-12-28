@@ -42,3 +42,17 @@ export async function replyAsBusinessAI(input: {
   if (!answer || answer.length > 7000) throw new Error('AI_INVALID_RESPONSE');
   return answer;
 }
+
+
+/** Minimal authenticated Gemini connectivity check; never returns the API key. */
+export async function diagnoseGeminiConnection(): Promise<{ ok: true; model: string }> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) throw new Error('AI_NOT_CONFIGURED');
+  const ai = new GoogleGenAI({ apiKey });
+  await ai.models.generateContent({
+    model: 'gemini-2.5-flash',
+    contents: 'Responde apenas: OK',
+    config: { maxOutputTokens: 8, temperature: 0 },
+  });
+  return { ok: true, model: 'gemini-2.5-flash' };
+}
