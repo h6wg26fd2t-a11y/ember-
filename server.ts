@@ -823,6 +823,44 @@ app.get('/api/auth/me', requireAuth, (req: AuthedRequest, res) => {
   res.json({ user: store.toAuthUser(req.user!) });
 });
 
+// ========================
+// EMBER BUSINESS WORKSPACES
+// ========================
+function getOrCreateBusinessWorkspace(user: StoredUser) {
+  const memberships = store.db.businessWorkspaceMembers.filter((m) => m.userId === user.id);
+  const existing = memberships.map((membership) => ({ membership, workspace: store.db.businessWorkspaces.find((w) => w.id === membership.workspaceId) })).find((entry) => Boolean(entry.workspace));
+  if (existing?.workspace) return { workspace: existing.workspace, membership: existing.membership };
+  const now = new Date().toISOString();
+  const workspace = { id: createId('bws'), name: (user.displayName || user.username || 'My business').trim().slice(0, 60) || 'My business', ownerId: user.id, createdAt: now, updatedAt: now };
+  const membership = { workspaceId: workspace.id, userId: user.id, role: 'owner' as const, joinedAt: now };
+  store.db.businessWorkspaces.push(workspace);
+  store.db.businessWorkspaceMembers.push(membership);
+  store.scheduleSave();
+  return { workspace, membership };
+}
+
+app.get('/api/business/workspace', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getOrCreateBusinessWorkspace(req.user!);
+  res.json({ workspace, membership });
+});
+
+app.patch('/api/business/workspace', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getOrCreateBusinessWorkspace(req.user!);
+  if (membership.role !== 'owner' && membership.role !== 'admin') {
+    res.status(403).json({ error: 'You do not have permission to edit this workspace.' });
+    return;
+  }
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  if (name.length < 2 || name.length > 60) {
+    res.status(400).json({ error: 'Workspace name must contain 2–60 characters.' });
+    return;
+  }
+  workspace.name = name;
+  workspace.updatedAt = new Date().toISOString();
+  store.scheduleSave();
+  res.json({ workspace, membership });
+});
+
 app.get('/api/bootstrap', requireAuth, (req: AuthedRequest, res) => {
   res.json(store.getBootstrapPayload(req.user!));
 });
