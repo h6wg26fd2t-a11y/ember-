@@ -156,7 +156,7 @@ export function defaultUserSettings(): UserSettings {
 
 function emptyDb(): DatabaseSchema {
   return {
-    version: 2,
+    version: 3,
     users: [],
     sessions: [],
     resetTokens: [],
@@ -175,6 +175,8 @@ function emptyDb(): DatabaseSchema {
     parties: [],
     pulse: [],
     reports: [],
+    businessWorkspaces: [],
+    businessWorkspaceMembers: [],
   };
 }
 
