@@ -1163,7 +1163,7 @@ app.post('/api/integrations/printify/connect', requireAuth, async (req: AuthedRe
     return;
   }
   const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
-  if (token.length < 20 || token.length > 3000 || token.split('').some(char => char.charCodeAt(0) <= 32)) {
+  if (token.length < 20 || token.length > 3000 || token.split('').some((char: string) => char.charCodeAt(0) <= 32)) {
     res.status(400).json({ error: 'O token Printify não parece válido. Confirma que copiaste o token completo.' });
     return;
   }
