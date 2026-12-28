@@ -100,6 +100,13 @@ export interface StoredBusinessSalesDataset {
   rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string }>;
 }
 
+export interface StoredBusinessAutomation {
+  workspaceId: string;
+  weeklySummaryEnabled: boolean;
+  updatedAt: string;
+  lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number };
+}
+
 export interface DatabaseSchema {
   version: number;
   users: StoredUser[];
@@ -123,6 +130,7 @@ export interface DatabaseSchema {
   businessWorkspaces: BusinessWorkspace[];
   businessWorkspaceMembers: BusinessWorkspaceMember[];
   businessSales: StoredBusinessSalesDataset[];
+  businessAutomations: StoredBusinessAutomation[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -165,7 +173,7 @@ export function defaultUserSettings(): UserSettings {
 
 function emptyDb(): DatabaseSchema {
   return {
-    version: 4,
+    version: 5,
     users: [],
     sessions: [],
     resetTokens: [],
@@ -187,6 +195,7 @@ function emptyDb(): DatabaseSchema {
     businessWorkspaces: [],
     businessWorkspaceMembers: [],
     businessSales: [],
+    businessAutomations: [],
   };
 }
 
@@ -308,7 +317,7 @@ const REQUIRED_CORE_ARRAYS = [
   'notifications',
 ] as const;
 
-const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'businessWorkspaces', 'businessWorkspaceMembers', 'businessSales'] as const;
+const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'businessWorkspaces', 'businessWorkspaceMembers', 'businessSales', 'businessAutomations'] as const;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -355,6 +364,7 @@ function normalizeParsedDb(parsed: Record<string, unknown>): DatabaseSchema {
     businessWorkspaces: Array.isArray(parsed.businessWorkspaces) ? (parsed.businessWorkspaces as BusinessWorkspace[]) : [],
     businessWorkspaceMembers: Array.isArray(parsed.businessWorkspaceMembers) ? (parsed.businessWorkspaceMembers as BusinessWorkspaceMember[]) : [],
     businessSales: Array.isArray(parsed.businessSales) ? (parsed.businessSales as StoredBusinessSalesDataset[]) : [],
+    businessAutomations: Array.isArray(parsed.businessAutomations) ? (parsed.businessAutomations as StoredBusinessAutomation[]) : [],
   };
 }
 
