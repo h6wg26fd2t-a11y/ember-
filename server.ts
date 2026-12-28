@@ -865,15 +865,12 @@ app.patch('/api/business/workspace', requireAuth, (req: AuthedRequest, res) => {
 // ========================
 // EMBER BUSINESS SALES IMPORT
 // ========================
-function getBusinessWorkspaceForUser(userId: string) {
-  const membership = store.db.businessWorkspaceMembers.find((item) => item.userId === userId);
-  if (!membership) return null;
-  const workspace = store.db.businessWorkspaces.find((item) => item.id === membership.workspaceId);
-  return workspace ? { workspace, membership } : null;
+function getBusinessWorkspaceForUser(user: StoredUser) {
+  return getOrCreateBusinessWorkspace(user);
 }
 
 app.get('/api/business/sales', requireAuth, (req: AuthedRequest, res) => {
-  const access = getBusinessWorkspaceForUser(req.user!.id);
+  const access = getBusinessWorkspaceForUser(req.user!);
   if (!access) {
     res.status(404).json({ error: 'Business workspace not found.' });
     return;
