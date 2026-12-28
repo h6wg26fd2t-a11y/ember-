@@ -346,7 +346,7 @@ describe('Authentication & Session API', () => {
 
   it('imports valid sales into the authenticated workspace and keeps datasets isolated', async () => {
     const first = await ctx.registerUser({ email: 'sales-owner@business.test', username: 'salesowner' });
-    const csv = 'order_id,date,total,currency,product\\nA-1,2026-12-01,29.90,EUR,Shirt\\nA-2,2026-12-02,40,EUR,Shoes';
+    const csv = 'order_id,date,total,currency,product\nA-1,2026-12-01,29.90,EUR,Shirt\nA-2,2026-12-02,40,EUR,Shoes';
     await request(ctx.app).post('/api/business/sales/import').send({ csv, filename: 'orders.csv' }).expect(401);
     const imported = await request(ctx.app).post('/api/business/sales/import')
       .set('Authorization', `Bearer ${first.token}`).send({ csv, filename: 'orders.csv' }).expect(201);
@@ -367,14 +367,14 @@ describe('Authentication & Session API', () => {
   it('rejects invalid, duplicate, mixed-currency, and oversized sales imports without replacing saved data', async () => {
     const account = await ctx.registerUser({ email: 'sales-validation@business.test', username: 'salesvalid' });
     const auth = { Authorization: `Bearer ${account.token}` };
-    const valid = 'order_id,date,total,currency\\nA-1,2026-12-01,10,EUR';
+    const valid = 'order_id,date,total,currency\nA-1,2026-12-01,10,EUR';
     await request(ctx.app).post('/api/business/sales/import').set(auth).send({ csv: valid, filename: 'orders.csv' }).expect(201);
     await request(ctx.app).post('/api/business/sales/import').set(auth)
-      .send({ csv: 'order_id,date,total\\nA-1,not-a-date,-4', filename: 'bad.csv' }).expect(400);
+      .send({ csv: 'order_id,date,total\nA-1,not-a-date,-4', filename: 'bad.csv' }).expect(400);
     await request(ctx.app).post('/api/business/sales/import').set(auth)
-      .send({ csv: 'order_id,date,total\\nA-1,2026-12-01,10\\nA-1,2026-12-02,12', filename: 'dupes.csv' }).expect(400);
+      .send({ csv: 'order_id,date,total\nA-1,2026-12-01,10\nA-1,2026-12-02,12', filename: 'dupes.csv' }).expect(400);
     await request(ctx.app).post('/api/business/sales/import').set(auth)
-      .send({ csv: 'order_id,date,total,currency\\nA-1,2026-12-01,10,EUR\\nA-2,2026-12-02,10,USD', filename: 'mixed.csv' }).expect(400);
+      .send({ csv: 'order_id,date,total,currency\nA-1,2026-12-01,10,EUR\nA-2,2026-12-02,10,USD', filename: 'mixed.csv' }).expect(400);
     await request(ctx.app).post('/api/business/sales/import').set(auth)
       .send({ csv: 'x'.repeat(5 * 1024 * 1024 + 1), filename: 'large.csv' }).expect(400);
     const fetched = await request(ctx.app).get('/api/business/sales').set(auth).expect(200);
