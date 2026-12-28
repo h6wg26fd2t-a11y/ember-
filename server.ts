@@ -972,6 +972,81 @@ app.delete('/api/business/workspace/members/:userId', requireAuth, (req: AuthedR
 });
 
 // ========================
+ // EMBER BUSINESS PROJECTS & FIRST-RUN ONBOARDING
+ // ========================
+app.get('/api/business/onboarding', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace } = getBusinessWorkspaceForUser(req.user!);
+  const projects = store.db.businessProjects
+    .filter((project) => project.workspaceId === workspace.id)
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  const projectIds = new Set(projects.map((project) => project.id));
+  const goals = store.db.businessGoals
+    .filter((goal) => goal.workspaceId === workspace.id && projectIds.has(goal.projectId))
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  res.json({ completed: Boolean(workspace.onboardingCompletedAt), completedAt: workspace.onboardingCompletedAt ?? null, projects, goals });
+});
+
+app.post('/api/business/onboarding', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (!membership || !['owner', 'admin', 'member'].includes(membership.role)) {
+    return res.status(403).json({ error: 'You do not have access to this workspace.' });
+  }
+  if (workspace.onboardingCompletedAt || store.db.businessProjects.some((project) => project.workspaceId === workspace.id)) {
+    const projects = store.db.businessProjects.filter((project) => project.workspaceId === workspace.id);
+    const projectIds = new Set(projects.map((project) => project.id));
+    const goals = store.db.businessGoals.filter((goal) => goal.workspaceId === workspace.id && projectIds.has(goal.projectId));
+    return res.status(200).json({ completed: true, projects, goals });
+  }
+
+  const name = typeof req.body?.projectName === 'string' ? req.body.projectName.trim() : '';
+  const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
+  const type = typeof req.body?.projectType === 'string' ? req.body.projectType.trim() : '';
+  const title = typeof req.body?.goalTitle === 'string' ? req.body.goalTitle.trim() : '';
+  const target = Number(req.body?.goalTarget);
+  const rawDueDate = typeof req.body?.dueDate === 'string' ? req.body.dueDate.trim() : '';
+  const allowedTypes = new Set(['Loja online', 'Marca', 'Serviço', 'Website', 'Outro']);
+  if (name.length < 2 || name.length > 60) return res.status(400).json({ error: 'O nome do projeto deve ter entre 2 e 60 caracteres.' });
+  if (description.length > 180) return res.status(400).json({ error: 'A descrição não pode exceder 180 caracteres.' });
+  if (!allowedTypes.has(type)) return res.status(400).json({ error: 'Tipo de projeto inválido.' });
+  if (title.length < 2 || title.length > 80) return res.status(400).json({ error: 'A meta deve ter entre 2 e 80 caracteres.' });
+  if (!Number.isFinite(target) || target <= 0 || target > 1_000_000_000) return res.status(400).json({ error: 'Define uma meta válida superior a zero.' });
+  if (rawDueDate && (!/^\d{4}-\d{2}-\d{2}$/.test(rawDueDate) || Number.isNaN(Date.parse(rawDueDate + 'T00:00:00.000Z')))) {
+    return res.status(400).json({ error: 'A data limite é inválida.' });
+  }
+
+  const now = new Date().toISOString();
+  const project = {
+    id: createId('bpr'),
+    workspaceId: workspace.id,
+    createdBy: req.user!.id,
+    name,
+    description,
+    type,
+    status: 'active' as const,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const goal = {
+    id: createId('bgo'),
+    workspaceId: workspace.id,
+    projectId: project.id,
+    createdBy: req.user!.id,
+    title,
+    target,
+    currency: 'EUR',
+    dueDate: rawDueDate || null,
+    createdAt: now,
+    updatedAt: now,
+  };
+  store.db.businessProjects.push(project);
+  store.db.businessGoals.push(goal);
+  workspace.onboardingCompletedAt = now;
+  workspace.updatedAt = now;
+  store.scheduleSave();
+  res.status(201).json({ completed: true, completedAt: now, projects: [project], goals: [goal] });
+});
+
+// ========================
 // EMBER BUSINESS SALES IMPORT
 // ========================
 function getBusinessWorkspaceForUser(user: StoredUser) {
