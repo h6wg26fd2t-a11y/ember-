@@ -100,6 +100,11 @@ export const api = {
     body: JSON.stringify({ name }),
   }),
 
+  getBusinessWorkspaceMembers: () => request<{ members: Array<{ userId: string; username: string; displayName: string; email: string; role: 'owner' | 'admin' | 'member'; joinedAt: string }>; invites: Array<{ id: string; workspaceId: string; email: string; role: 'admin' | 'member'; invitedBy: string; createdAt: string; expiresAt: string; acceptedAt: string | null }> }>('/api/business/workspace/members'),
+  inviteBusinessMember: (email: string, role: 'admin' | 'member') => request<{ invite: { id: string; email: string; role: 'admin' | 'member'; expiresAt: string }; token: string }>('/api/business/workspace/invites', { method: 'POST', body: JSON.stringify({ email, role }) }),
+  updateBusinessMemberRole: (userId: string, role: 'admin' | 'member') => request<{ member: unknown }>(`/api/business/workspace/members/${encodeURIComponent(userId)}`, { method: 'PATCH', body: JSON.stringify({ role }) }),
+  removeBusinessMember: (userId: string) => request<{ ok: boolean }>(`/api/business/workspace/members/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
+
   getBusinessSales: () => request<{ dataset: { workspaceId: string; importedBy: string; filename: string; importedAt: string; rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string }> } | null }>('/api/business/sales'),
 
   getBusinessAutomation: () => request<{ automation: { workspaceId: string; weeklySummaryEnabled: boolean; updatedAt: string; lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number } } }>('/api/business/automations'),
