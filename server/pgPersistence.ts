@@ -87,7 +87,7 @@ export function createSnapshotSync(db: Queryable, file: string, initialRevision:
 
 export async function saveUpload(db: Queryable, filename: string, content: Uint8Array): Promise<void> {
   await db.query(
-    'INSERT INTO ember_uploads (filename, content) VALUES ($1, $2) ON CONFLICT (filename) DO NOTHING',
+    'INSERT INTO ember_uploads (filename, content) VALUES ($1, $2) ON CONFLICT (filename) DO UPDATE SET content = EXCLUDED.content',
     [filename, content]
   );
 }
