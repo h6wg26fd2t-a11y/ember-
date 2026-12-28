@@ -1185,9 +1185,22 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
     },
   }).then((reply) => res.json({ reply, provider: 'gemini' })).catch((error: unknown) => {
     const code = error instanceof Error ? error.message : '';
+    const errorRecord = error && typeof error === 'object' ? error as { status?: unknown; code?: unknown; message?: unknown; name?: unknown } : {};
+    const providerStatus = Number(errorRecord.status ?? errorRecord.code ?? 0) || 0;
+    const safeMessage = String(errorRecord.message ?? code ?? 'Unknown Gemini error')
+      .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_API_KEY]')
+      .slice(0, 400);
+    console.error('[EMBER AI] Gemini request failed', {
+      name: String(errorRecord.name ?? 'Error').slice(0, 80),
+      status: providerStatus,
+      message: safeMessage,
+    });
     if (code === 'AI_NOT_CONFIGURED') return res.status(503).json({ error: 'A EMBER AI ainda não está configurada. Define GEMINI_API_KEY nas variáveis de ambiente do servidor.' });
     if (code === 'AI_INVALID_RESPONSE') return res.status(502).json({ error: 'A EMBER AI devolveu uma resposta inválida. Tenta novamente.' });
-    return res.status(502).json({ error: 'Não foi possível contactar a EMBER AI agora. Tenta novamente dentro de momentos.' });
+    if (providerStatus === 401 || providerStatus === 403) return res.status(502).json({ error: 'O Google Gemini recusou a chave da API. Confirma a chave e as permissões no Google AI Studio.' });
+    if (providerStatus === 429) return res.status(503).json({ error: 'A EMBER AI atingiu o limite de utilização do Gemini. Verifica a quota e tenta novamente mais tarde.' });
+    if (providerStatus === 404) return res.status(502).json({ error: 'O modelo Gemini configurado não está disponível para esta chave ou API.' });
+    return res.status(502).json({ error: 'Não foi possível contactar a EMBER AI agora. Consulta os registos do servidor para identificar a causa.' });
   });
 });
 
