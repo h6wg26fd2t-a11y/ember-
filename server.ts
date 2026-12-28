@@ -275,6 +275,7 @@ export function createEmberServer(options: CreateEmberServerOptions = {}) {
       },
       body: JSON.stringify({ query, variables }),
       signal: AbortSignal.timeout(20_000),
+      redirect: 'error',
     });
     const payload = await response.json() as { data?: Record<string, any>; errors?: Array<{ message?: string }> };
     return { status: response.status, payload };
@@ -712,8 +713,8 @@ app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
 // ========================
 // AI WEBSITE GENERATION
 // ========================
-app.post('/api/website/generate', async (req: Request, res: Response) => {
-  const rate = websiteGenerationLimiter.check(`website_ai:${clientIp(req)}`);
+app.post('/api/website/generate', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const rate = websiteGenerationLimiter.check(`website_ai:${req.user!.id}`);
   setRateLimitHeaders(res, rate);
   if (!rate.allowed) {
     res.status(429).json({ error: 'Atingiste o limite temporário de gerações. Tenta novamente dentro de um minuto.' });
@@ -794,8 +795,8 @@ app.post('/api/website/generate', async (req: Request, res: Response) => {
 });
 
 
-app.post('/api/business/analyze', async (req: Request, res: Response) => {
-  const rate = businessAnalysisLimiter.check(`business_ai:${clientIp(req)}`);
+app.post('/api/business/analyze', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const rate = businessAnalysisLimiter.check(`business_ai:${req.user!.id}`);
   setRateLimitHeaders(res, rate);
   if (!rate.allowed) {
     res.status(429).json({ error: 'Atingiste o limite temporário de análises. Tenta novamente dentro de um minuto.' });
