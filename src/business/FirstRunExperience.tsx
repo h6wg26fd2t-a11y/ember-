@@ -83,7 +83,7 @@ export default function FirstRunExperience({ onStartWebsite }: { onStartWebsite:
           <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Agora vamos dar vida ao teu negócio.</h2>
           <p className="mx-auto mt-4 max-w-md text-sm leading-6 text-neutral-400">A tua assistente de IA vai conhecer a tua ideia, conversar contigo sobre o negócio e ajudar-te a definir os próximos passos. Depois pode ajudar-te a criar o website.</p>
           <div className="mt-7 rounded-2xl border border-white/[.08] bg-black/25 p-4 text-left">
-            <div className="flex items-center gap-2 text-xs font-medium text-neutral-200"><WandSparkles size={15} className="text-[#d9bd87]"/> O teu briefing está pronto</div>
+            <div className="flex items-center gap-2 text-xs font-medium text-neutral-200"><Sparkles size={15} className="text-[#d9bd87]"/> O teu briefing está pronto</div>
             <p className="mt-2 text-xs text-neutral-500">{projectName.trim()} · {projectType}</p>
             {description.trim() && <p className="mt-1 text-xs leading-5 text-neutral-500">{description.trim()}</p>}
           </div>
