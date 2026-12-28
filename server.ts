@@ -1061,7 +1061,7 @@ app.post('/api/integrations/shopify/connect', requireAuth, async (req: AuthedReq
   }
   try {
     const result = await callShopify(shopDomain, token, 'query { shop { name myshopifyDomain } }');
-    if (result.status === 401 || result.status === 403) { res.status(400).json({ error: 'A Shopify rejeitou o token. Confirma o token e as permissões read_orders e read_products.' }); return; }
+    if (result.status === 401 || result.status === 403) { res.status(400).json({ error: 'A Shopify rejeitou o token. Confirma o token e a permissão read_orders.' }); return; }
     const shop = result.payload.data?.shop as { name?: string; myshopifyDomain?: string } | undefined;
     if (result.status < 200 || result.status >= 300 || !shop?.myshopifyDomain || result.payload.errors?.length) {
       res.status(502).json({ error: 'Não foi possível validar a loja Shopify. Confirma o domínio e as permissões da app.' }); return;
