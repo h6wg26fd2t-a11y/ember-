@@ -103,6 +103,13 @@ export interface StoredBusinessSalesDataset {
   rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string }>;
 }
 
+export interface StoredBusinessWebsiteDraft {
+  workspaceId: string;
+  updatedBy: string;
+  updatedAt: string;
+  draft: Record<string, unknown>;
+}
+
 export interface StoredBusinessAutomation {
   workspaceId: string;
   weeklySummaryEnabled: boolean;
@@ -135,6 +142,7 @@ export interface DatabaseSchema {
   businessWorkspaceInvites: BusinessWorkspaceInvite[];
   businessSales: StoredBusinessSalesDataset[];
   businessAutomations: StoredBusinessAutomation[];
+  businessWebsiteDrafts: StoredBusinessWebsiteDraft[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -201,6 +209,7 @@ function emptyDb(): DatabaseSchema {
     businessWorkspaceInvites: [],
     businessSales: [],
     businessAutomations: [],
+    businessWebsiteDrafts: [],
   };
 }
 
@@ -322,7 +331,7 @@ const REQUIRED_CORE_ARRAYS = [
   'notifications',
 ] as const;
 
-const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'businessWorkspaces', 'businessWorkspaceMembers', 'businessWorkspaceInvites', 'businessSales', 'businessAutomations'] as const;
+const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'businessWorkspaces', 'businessWorkspaceMembers', 'businessWorkspaceInvites', 'businessSales', 'businessAutomations', 'businessWebsiteDrafts'] as const;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -371,6 +380,7 @@ function normalizeParsedDb(parsed: Record<string, unknown>): DatabaseSchema {
     businessWorkspaceInvites: Array.isArray(parsed.businessWorkspaceInvites) ? (parsed.businessWorkspaceInvites as BusinessWorkspaceInvite[]) : [],
     businessSales: Array.isArray(parsed.businessSales) ? (parsed.businessSales as StoredBusinessSalesDataset[]) : [],
     businessAutomations: Array.isArray(parsed.businessAutomations) ? (parsed.businessAutomations as StoredBusinessAutomation[]) : [],
+    businessWebsiteDrafts: Array.isArray(parsed.businessWebsiteDrafts) ? (parsed.businessWebsiteDrafts as StoredBusinessWebsiteDraft[]) : [],
   };
 }
 
@@ -603,6 +613,7 @@ export class EmberStore {
     if (!Array.isArray(this.db.businessWorkspaceInvites)) this.db.businessWorkspaceInvites = [];
     if (!Array.isArray(this.db.businessSales)) this.db.businessSales = [];
     if (!Array.isArray(this.db.businessAutomations)) this.db.businessAutomations = [];
+    if (!Array.isArray(this.db.businessWebsiteDrafts)) this.db.businessWebsiteDrafts = [];
     this.db.version = 6;
   }
 
