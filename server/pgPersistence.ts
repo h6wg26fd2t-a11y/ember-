@@ -62,8 +62,20 @@ export async function restoreSnapshot(db: Queryable, file: string): Promise<numb
   await migrate(db);
   const state = await loadState(db);
   if (!state) return 0;
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(state.data), { mode: 0o600 });
+  const directory = path.dirname(file);
+  fs.mkdirSync(directory, { recursive: true });
+  const temporaryFile = `${file}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    fs.writeFileSync(temporaryFile, JSON.stringify(state.data), { encoding: 'utf-8', mode: 0o600, flag: 'wx' });
+    fs.renameSync(temporaryFile, file);
+  } catch (error) {
+    try {
+      fs.rmSync(temporaryFile, { force: true });
+    } catch {
+      // Preserve the original restore error if temporary-file cleanup also fails.
+    }
+    throw error;
+  }
   return state.revision;
 }
 
