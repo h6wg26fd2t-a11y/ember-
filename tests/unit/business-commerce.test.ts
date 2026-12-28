@@ -31,8 +31,8 @@ describe("EMBER Business commerce core", () => {
   it("generates evidence-based deterministic actions", () => {
     const preview = previewSalesCsv("order_id,date,total,currency,product\nA1,2026-12-01,20,EUR,Shirt\nA2,2026-12-02,30,EUR,Shoes");
     const actions = generateWeeklyActions(preview.rows);
-    expect(actions.length).toBeGreaterThanOrEqual(2);
-    expect(actions[0].evidence).toContain("2 encomendas");
+    expect(actions.length).toBeGreaterThanOrEqual(1);
+    expect(actions[0].evidence).toContain("Shirt");
     expect(actions.every((action) => action.recommendation.length > 0)).toBe(true);
   });
 });

@@ -1,4 +1,5 @@
 import type { EmberStore } from './store.ts';
+import { generateWeeklyActions } from '../src/business/commerce.ts';
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -38,6 +39,13 @@ export function runDueBusinessAutomations(store: EmberStore, now = new Date()): 
       averageOrderValue: orderIds.size ? revenue / orderIds.size : 0,
       topProduct: top?.[0] ?? null,
       topProductRevenue: top?.[1] ?? 0,
+      actions: generateWeeklyActions(rows).map((action) => ({
+        id: action.id,
+        title: action.title,
+        evidence: action.evidence,
+        recommendation: action.recommendation,
+        confidence: action.confidence,
+      })),
     };
     automation.updatedAt = ranAt;
     completed += 1;

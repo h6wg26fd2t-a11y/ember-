@@ -318,7 +318,7 @@ describe('EMBER Business authentication', () => {
     expect(localStorage.getItem('ember-token')).toBe('register-token');
     expect(fetchMock).toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Intelligence' }));
-    expect(await screen.findByText('Análise automática dos dados de vendas importados. As recomendações são geradas por regras transparentes, não por um modelo de IA.')).toBeInTheDocument();
+    expect(await screen.findByText('Analisa tendências, produtos e valor das encomendas. Cada recomendação inclui os números que a justificam. Motor determinístico nesta versão — não é apresentado como IA generativa.')).toBeInTheDocument();
   });
 
   it('logs in, restores an existing session, and logs out cleanly', async () => {

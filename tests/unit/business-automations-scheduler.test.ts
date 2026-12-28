@@ -36,6 +36,9 @@ describe("scheduled business automations", () => {
     expect(report?.revenue).toBe(50);
     expect(report?.orders).toBe(2);
     expect(report?.topProduct).toBe("Sapatos");
+    expect(report?.actions).toBeDefined();
+    expect(report?.actions?.length).toBeGreaterThan(0);
+    expect(report?.actions?.every((action) => action.recommendation.length > 0)).toBe(true);
     expect(store.scheduleSave).toHaveBeenCalledTimes(1);
   });
 

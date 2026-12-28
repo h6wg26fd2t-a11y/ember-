@@ -47,7 +47,7 @@ import type {
   UserReport,
 } from './src/types/ember.ts';
 import { DEFAULT_MEMBER_PERMISSIONS } from './src/types/ember.ts';
-import { previewSalesCsv, calculateCommerceMetrics } from './src/business/commerce.ts';
+import { previewSalesCsv, calculateCommerceMetrics, generateWeeklyActions } from './src/business/commerce.ts';
 import { runDueBusinessAutomations } from './server/businessAutomations.ts';
 import {
   canManageMember,
@@ -1109,6 +1109,10 @@ app.post('/api/business/automations/run', requireAuth, (req: AuthedRequest, res)
     ranAt, periodStart, periodEnd, currency, revenue, orders: orderIds.size,
     averageOrderValue: orderIds.size ? revenue / orderIds.size : 0,
     topProduct: top?.[0] || null, topProductRevenue: top?.[1] || 0,
+    actions: generateWeeklyActions(rows).map((action) => ({
+      id: action.id, title: action.title, evidence: action.evidence,
+      recommendation: action.recommendation, confidence: action.confidence,
+    })),
   };
   if (!automation) {
     res.status(409).json({ error: 'Automation settings not found.' });

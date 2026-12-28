@@ -107,7 +107,7 @@ export interface StoredBusinessAutomation {
   workspaceId: string;
   weeklySummaryEnabled: boolean;
   updatedAt: string;
-  lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number };
+  lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number; actions?: Array<{ id: string; title: string; evidence: string; recommendation: string; confidence: 'low' | 'medium' | 'high' }> };
 }
 
 export interface DatabaseSchema {
