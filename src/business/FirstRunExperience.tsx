@@ -77,15 +77,27 @@ export default function FirstRunExperience({ onStartWebsite }: { onStartWebsite:
           <p className="mt-3 text-xs tracking-wide text-neutral-500">O teu negócio começa aqui.</p>
         </div>
       ) : phase === 'ai' ? (
-        <div className="ember-setup-panel my-auto w-full max-w-xl rounded-[28px] border border-[#c4a66e]/25 bg-[#101011] p-7 text-center shadow-[0_28px_100px_rgba(0,0,0,.6)] sm:p-10">
+        <div className="ember-setup-panel my-auto w-full max-w-3xl rounded-[28px] border border-[#c4a66e]/25 bg-[#101011] p-7 text-center shadow-[0_28px_100px_rgba(0,0,0,.6)] sm:p-10">
           <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl border border-[#c4a66e]/35 bg-[#c4a66e]/[.08] text-[#d9bd87] shadow-[0_0_55px_rgba(196,166,110,.12)]"><Sparkles size={27}/></div>
           <p className="mt-7 text-[10px] tracking-[.38em] text-[#c4a66e]">EMBER AI · WEBSITE STUDIO</p>
           <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Agora vamos dar vida ao teu negócio.</h2>
-          <p className="mx-auto mt-4 max-w-md text-sm leading-6 text-neutral-400">Conhece a tua assistente de criação. Vai transformar o briefing que acabaste de preencher na primeira versão do teu website — estrutura, identidade e conteúdo — e poderás ajustar tudo antes de publicar.</p>
+          <p className="mx-auto mt-4 max-w-md text-sm leading-6 text-neutral-400">A tua assistente ajuda-te a preparar o website: gera textos com base no teu briefing e coloca-os num modelo editável. Depois podes rever tudo e exportar o ficheiro do site.</p>
           <div className="mt-7 rounded-2xl border border-white/[.08] bg-black/25 p-4 text-left">
             <div className="flex items-center gap-2 text-xs font-medium text-neutral-200"><WandSparkles size={15} className="text-[#d9bd87]"/> O teu briefing está pronto</div>
             <p className="mt-2 text-xs text-neutral-500">{projectName.trim()} · {projectType}</p>
             {description.trim() && <p className="mt-1 text-xs leading-5 text-neutral-500">{description.trim()}</p>}
+          </div>
+          <div className="mt-7 text-left">
+            <p className="mb-3 text-[10px] tracking-[.28em] text-[#c4a66e]">UM GUIA RÁPIDO PELAS ABAS</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="rounded-xl border border-white/[.08] bg-black/20 p-3"><div className="text-xs font-medium text-[#d9bd87]">Overview</div><p className="mt-1 text-[11px] leading-5 text-neutral-500">Visão geral: receita, encomendas, valor médio e importação das vendas.</p></div>
+              <div className="rounded-xl border border-white/[.08] bg-black/20 p-3"><div className="text-xs font-medium text-[#d9bd87]">Intelligence</div><p className="mt-1 text-[11px] leading-5 text-neutral-500">Analisa as vendas e sugere até três ações, com os dados que justificam cada recomendação.</p></div>
+              <div className="rounded-xl border border-white/[.08] bg-black/20 p-3"><div className="text-xs font-medium text-[#d9bd87]">Commerce</div><p className="mt-1 text-[11px] leading-5 text-neutral-500">Área comercial: consulta os indicadores e importa os dados das encomendas.</p></div>
+              <div className="rounded-xl border border-white/[.08] bg-black/20 p-3"><div className="text-xs font-medium text-[#d9bd87]">Analytics</div><p className="mt-1 text-[11px] leading-5 text-neutral-500">Acompanha a evolução da receita e das encomendas e compara períodos.</p></div>
+              <div className="rounded-xl border border-white/[.08] bg-black/20 p-3"><div className="text-xs font-medium text-[#d9bd87]">Website Studio</div><p className="mt-1 text-[11px] leading-5 text-neutral-500">Cria e edita o website, ajusta textos e produtos, vê a pré-visualização e exporta o HTML.</p></div>
+              <div className="rounded-xl border border-white/[.08] bg-black/20 p-3"><div className="text-xs font-medium text-[#d9bd87]">Automations</div><p className="mt-1 text-[11px] leading-5 text-neutral-500">Ativa e executa o resumo semanal das vendas e consulta as ações sugeridas.</p></div>
+              <div className="rounded-xl border border-white/[.08] bg-black/20 p-3 sm:col-span-2"><div className="text-xs font-medium text-[#d9bd87]">Settings</div><p className="mt-1 text-[11px] leading-5 text-neutral-500">Gere o perfil da empresa, convites, equipa e permissões do workspace.</p></div>
+            </div>
           </div>
           <button type="button" onClick={() => onStartWebsite({ projectName: projectName.trim(), description: description.trim(), projectType })} className="mt-7 flex w-full items-center justify-center gap-2 rounded-xl bg-[#c4a66e] px-5 py-4 text-sm font-semibold text-black transition hover:bg-[#d6b77c]">Conhecer a minha IA e criar website <ArrowRight size={16}/></button>
           <p className="mt-4 text-[10px] leading-5 text-neutral-600">A IA propõe a primeira versão. Tu manténs o controlo e aprovas cada alteração.</p>
