@@ -92,6 +92,8 @@ export interface BusinessWorkspaceMember {
   joinedAt: string;
 }
 
+export interface BusinessWorkspaceInvite { id: string; workspaceId: string; email: string; role: 'admin' | 'member'; tokenHash: string; invitedBy: string; createdAt: string; expiresAt: string; acceptedAt: string | null; }
+
 export interface StoredBusinessSalesDataset {
   workspaceId: string;
   importedBy: string;
@@ -129,6 +131,7 @@ export interface DatabaseSchema {
   reports: UserReport[];
   businessWorkspaces: BusinessWorkspace[];
   businessWorkspaceMembers: BusinessWorkspaceMember[];
+  businessWorkspaceInvites: BusinessWorkspaceInvite[];
   businessSales: StoredBusinessSalesDataset[];
   businessAutomations: StoredBusinessAutomation[];
 }
@@ -173,7 +176,7 @@ export function defaultUserSettings(): UserSettings {
 
 function emptyDb(): DatabaseSchema {
   return {
-    version: 5,
+    version: 6,
     users: [],
     sessions: [],
     resetTokens: [],
@@ -194,6 +197,7 @@ function emptyDb(): DatabaseSchema {
     reports: [],
     businessWorkspaces: [],
     businessWorkspaceMembers: [],
+    businessWorkspaceInvites: [],
     businessSales: [],
     businessAutomations: [],
   };
@@ -317,7 +321,7 @@ const REQUIRED_CORE_ARRAYS = [
   'notifications',
 ] as const;
 
-const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'businessWorkspaces', 'businessWorkspaceMembers', 'businessSales', 'businessAutomations'] as const;
+const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'businessWorkspaces', 'businessWorkspaceMembers', 'businessWorkspaceInvites', 'businessSales', 'businessAutomations'] as const;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -363,6 +367,7 @@ function normalizeParsedDb(parsed: Record<string, unknown>): DatabaseSchema {
     reports: Array.isArray(parsed.reports) ? (parsed.reports as UserReport[]) : [],
     businessWorkspaces: Array.isArray(parsed.businessWorkspaces) ? (parsed.businessWorkspaces as BusinessWorkspace[]) : [],
     businessWorkspaceMembers: Array.isArray(parsed.businessWorkspaceMembers) ? (parsed.businessWorkspaceMembers as BusinessWorkspaceMember[]) : [],
+    businessWorkspaceInvites: Array.isArray(parsed.businessWorkspaceInvites) ? (parsed.businessWorkspaceInvites as BusinessWorkspaceInvite[]) : [],
     businessSales: Array.isArray(parsed.businessSales) ? (parsed.businessSales as StoredBusinessSalesDataset[]) : [],
     businessAutomations: Array.isArray(parsed.businessAutomations) ? (parsed.businessAutomations as StoredBusinessAutomation[]) : [],
   };
@@ -594,9 +599,10 @@ export class EmberStore {
     }
     if (!Array.isArray(this.db.businessWorkspaces)) this.db.businessWorkspaces = [];
     if (!Array.isArray(this.db.businessWorkspaceMembers)) this.db.businessWorkspaceMembers = [];
+    if (!Array.isArray(this.db.businessWorkspaceInvites)) this.db.businessWorkspaceInvites = [];
     if (!Array.isArray(this.db.businessSales)) this.db.businessSales = [];
     if (!Array.isArray(this.db.businessAutomations)) this.db.businessAutomations = [];
-    this.db.version = 5;
+    this.db.version = 6;
   }
 
   public createBackup(label?: string): string | null {

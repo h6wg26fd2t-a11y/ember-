@@ -886,6 +886,68 @@ app.patch('/api/business/workspace', requireAuth, (req: AuthedRequest, res) => {
 });
 
 // ========================
+// EMBER BUSINESS TEAM
+// ========================
+function getWorkspaceMembers(workspaceId: string) {
+  return store.db.businessWorkspaceMembers.filter((member) => member.workspaceId === workspaceId).map((member) => {
+    const user = store.getUserById(member.userId);
+    return user ? { userId: user.id, username: user.username, displayName: user.displayName, email: user.email, role: member.role, joinedAt: member.joinedAt } : null;
+  }).filter(Boolean);
+}
+app.get('/api/business/workspace/members', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (membership.role !== 'owner' && membership.role !== 'admin') return res.status(403).json({ error: 'Only workspace owners and admins can view the team.' });
+  const invites = store.db.businessWorkspaceInvites.filter((invite) => invite.workspaceId === workspace.id && !invite.acceptedAt && Date.parse(invite.expiresAt) > Date.now()).map(({ tokenHash: _tokenHash, ...invite }) => invite);
+  res.json({ members: getWorkspaceMembers(workspace.id), invites });
+});
+app.post('/api/business/workspace/invites', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (membership.role !== 'owner' && membership.role !== 'admin') return res.status(403).json({ error: 'Only workspace owners and admins can invite members.' });
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const role = req.body?.role === 'admin' ? 'admin' : req.body?.role === 'member' ? 'member' : null;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !role) return res.status(400).json({ error: 'Provide a valid email address and role.' });
+  if (membership.role !== 'owner' && role === 'admin') return res.status(403).json({ error: 'Only the workspace owner can invite administrators.' });
+  const existingUser = store.getUserByEmail(email);
+  if (existingUser && store.db.businessWorkspaceMembers.some((item) => item.workspaceId === workspace.id && item.userId === existingUser.id)) return res.status(409).json({ error: 'This account is already a workspace member.' });
+  const now = new Date();
+  for (const old of store.db.businessWorkspaceInvites) if (old.workspaceId === workspace.id && old.email === email && !old.acceptedAt) old.expiresAt = now.toISOString();
+  const token = crypto.randomBytes(32).toString('base64url');
+  const invite = { id: createId('bwi'), workspaceId: workspace.id, email, role, tokenHash: sha256(token), invitedBy: req.user!.id, createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + 7 * 86400000).toISOString(), acceptedAt: null };
+  store.db.businessWorkspaceInvites.push(invite); store.scheduleSave();
+  res.status(201).json({ invite: { id: invite.id, email, role, expiresAt: invite.expiresAt }, token });
+});
+app.post('/api/business/workspace/invites/accept', requireAuth, (req: AuthedRequest, res) => {
+  const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+  if (token.length < 32 || token.length > 128) return res.status(400).json({ error: 'Invalid invitation token.' });
+  const invite = store.db.businessWorkspaceInvites.find((item) => item.tokenHash === sha256(token));
+  if (!invite || invite.acceptedAt || Date.parse(invite.expiresAt) <= Date.now()) return res.status(404).json({ error: 'Invitation is invalid, expired or already used.' });
+  if (req.user!.email.toLowerCase() !== invite.email) return res.status(403).json({ error: 'Sign in with the email address that received this invitation.' });
+  if (!store.db.businessWorkspaces.some((item) => item.id === invite.workspaceId)) return res.status(404).json({ error: 'Business workspace no longer exists.' });
+  if (store.db.businessWorkspaceMembers.some((item) => item.workspaceId === invite.workspaceId && item.userId === req.user!.id)) return res.status(409).json({ error: 'This account is already a workspace member.' });
+  const member = { workspaceId: invite.workspaceId, userId: req.user!.id, role: invite.role, joinedAt: new Date().toISOString() };
+  store.db.businessWorkspaceMembers.push(member); invite.acceptedAt = new Date().toISOString(); store.scheduleSave();
+  const workspace = store.db.businessWorkspaces.find((item) => item.id === invite.workspaceId)!;
+  res.status(201).json({ workspace, membership: member });
+});
+app.patch('/api/business/workspace/members/:userId', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (membership.role !== 'owner') return res.status(403).json({ error: 'Only the workspace owner can change member roles.' });
+  const target = store.db.businessWorkspaceMembers.find((item) => item.workspaceId === workspace.id && item.userId === req.params.userId);
+  if (!target || target.role === 'owner') return res.status(404).json({ error: 'Workspace member not found.' });
+  if (req.body?.role !== 'admin' && req.body?.role !== 'member') return res.status(400).json({ error: 'Role must be admin or member.' });
+  target.role = req.body.role; store.scheduleSave();
+  res.json({ member: getWorkspaceMembers(workspace.id).find((item) => item?.userId === target.userId) });
+});
+app.delete('/api/business/workspace/members/:userId', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  const target = store.db.businessWorkspaceMembers.find((item) => item.workspaceId === workspace.id && item.userId === req.params.userId);
+  if (!target || target.role === 'owner') return res.status(404).json({ error: 'Workspace member not found.' });
+  if (membership.role !== 'owner' && (membership.role !== 'admin' || target.role !== 'member')) return res.status(403).json({ error: 'You do not have permission to remove this member.' });
+  store.db.businessWorkspaceMembers = store.db.businessWorkspaceMembers.filter((item) => !(item.workspaceId === workspace.id && item.userId === target.userId));
+  store.scheduleSave(); res.json({ ok: true });
+});
+
+// ========================
 // EMBER BUSINESS SALES IMPORT
 // ========================
 function getBusinessWorkspaceForUser(user: StoredUser) {

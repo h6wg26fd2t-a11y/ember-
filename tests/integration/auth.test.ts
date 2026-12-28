@@ -344,6 +344,35 @@ describe('Authentication & Session API', () => {
     expect(current.body.workspace.ownerId).toBe(account.user.id);
   });
 
+  it('creates secure team invitations, enforces email matching, and accepts each invitation once', async () => {
+    const owner = await ctx.registerUser({ email: 'team-owner@business.test', username: 'teamowner' });
+    const invite = await request(ctx.app).post('/api/business/workspace/invites').set('Authorization', `Bearer ${owner.token}`).send({ email: 'new-member@business.test', role: 'member' }).expect(201);
+    const outsider = await ctx.registerUser({ email: 'outsider@business.test', username: 'outsider' });
+    await request(ctx.app).post('/api/business/workspace/invites/accept').set('Authorization', `Bearer ${outsider.token}`).send({ token: invite.body.token }).expect(403);
+    const member = await ctx.registerUser({ email: 'new-member@business.test', username: 'newmember' });
+    const accepted = await request(ctx.app).post('/api/business/workspace/invites/accept').set('Authorization', `Bearer ${member.token}`).send({ token: invite.body.token }).expect(201);
+    expect(accepted.body.membership.role).toBe('member');
+    await request(ctx.app).post('/api/business/workspace/invites/accept').set('Authorization', `Bearer ${member.token}`).send({ token: invite.body.token }).expect(404);
+    const members = await request(ctx.app).get('/api/business/workspace/members').set('Authorization', `Bearer ${owner.token}`).expect(200);
+    expect(members.body.members.map((item: any) => item.email)).toContain('new-member@business.test');
+    expect(JSON.stringify(members.body)).not.toContain(invite.body.token);
+  });
+
+  it('enforces owner/admin permissions for invitations, role changes and member removal', async () => {
+    const owner = await ctx.registerUser({ email: 'roles-owner@business.test', username: 'rolesowner' });
+    const adminInvite = await request(ctx.app).post('/api/business/workspace/invites').set('Authorization', `Bearer ${owner.token}`).send({ email: 'roles-admin@business.test', role: 'admin' }).expect(201);
+    const admin = await ctx.registerUser({ email: 'roles-admin@business.test', username: 'rolesadmin' });
+    await request(ctx.app).post('/api/business/workspace/invites/accept').set('Authorization', `Bearer ${admin.token}`).send({ token: adminInvite.body.token }).expect(201);
+    const memberInvite = await request(ctx.app).post('/api/business/workspace/invites').set('Authorization', `Bearer ${admin.token}`).send({ email: 'roles-member@business.test', role: 'member' }).expect(201);
+    await request(ctx.app).post('/api/business/workspace/invites').set('Authorization', `Bearer ${admin.token}`).send({ email: 'roles-admin2@business.test', role: 'admin' }).expect(403);
+    const member = await ctx.registerUser({ email: 'roles-member@business.test', username: 'rolesmember' });
+    await request(ctx.app).post('/api/business/workspace/invites/accept').set('Authorization', `Bearer ${member.token}`).send({ token: memberInvite.body.token }).expect(201);
+    await request(ctx.app).patch(`/api/business/workspace/members/${member.user.id}`).set('Authorization', `Bearer ${admin.token}`).send({ role: 'admin' }).expect(403);
+    await request(ctx.app).patch(`/api/business/workspace/members/${member.user.id}`).set('Authorization', `Bearer ${owner.token}`).send({ role: 'admin' }).expect(200);
+    await request(ctx.app).delete(`/api/business/workspace/members/${member.user.id}`).set('Authorization', `Bearer ${admin.token}`).expect(403);
+    await request(ctx.app).delete(`/api/business/workspace/members/${member.user.id}`).set('Authorization', `Bearer ${owner.token}`).expect(200);
+  });
+
   it('imports valid sales into the authenticated workspace and keeps datasets isolated', async () => {
     const first = await ctx.registerUser({ email: 'sales-owner@business.test', username: 'salesowner' });
     const csv = 'order_id,date,total,currency,product\nA-1,2026-12-01,29.90,EUR,Shirt\nA-2,2026-12-02,40,EUR,Shoes';
