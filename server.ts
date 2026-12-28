@@ -257,6 +257,10 @@ export function createEmberServer(options: CreateEmberServerOptions = {}) {
       request.end();
     });
   };
+  const callStripe = async (key: string, endpoint: string) => fetch('https://api.stripe.com/v1/' + endpoint, {
+    headers: { Authorization: 'Bearer ' + key, Accept: 'application/json' },
+    signal: AbortSignal.timeout(20_000),
+  });
   const callPrintify = async (token: string, endpoint: string) => fetch('https://api.printify.com/v1/' + endpoint, {
     headers: { Authorization: 'Bearer ' + token, 'User-Agent': 'EMBER Business OS (support@ember.app)', Accept: 'application/json' },
     signal: AbortSignal.timeout(20_000),
@@ -885,6 +889,70 @@ app.use('/api', (req, res, next) => {
 });
 
 
+
+
+app.post('/api/integrations/stripe/connect', requireAuth, async (req: AuthedRequest, res) => {
+  const rate = integrationLimiter.check(`integration:${req.user!.id}`);
+  setRateLimitHeaders(res, rate);
+  if (!rate.allowed) { res.status(429).json({ error: 'Demasiadas tentativas. Tenta novamente dentro de um minuto.' }); return; }
+  if (!integrationEncryptionKey()) { res.status(503).json({ error: 'Falta configurar EMBER_INTEGRATION_ENCRYPTION_KEY no servidor.', code: 'INTEGRATION_ENCRYPTION_NOT_CONFIGURED' }); return; }
+  const key = typeof req.body?.key === 'string' ? req.body.key.trim() : '';
+  if (!key.startsWith('rk_') || key.length < 20 || key.length > 300) {
+    res.status(400).json({ error: 'Usa uma Restricted API key da Stripe (rk_live_ ou rk_test_) com permissões apenas de leitura.' }); return;
+  }
+  try {
+    const response = await callStripe(key, 'balance');
+    if (response.status === 401 || response.status === 403) { res.status(400).json({ error: 'A Stripe rejeitou esta chave. Confirma que está ativa e tem permissão de leitura de saldo.' }); return; }
+    if (!response.ok) { res.status(502).json({ error: 'Não foi possível validar a conta Stripe.' }); return; }
+    const balance = await response.json() as { livemode?: boolean; available?: Array<{ currency?: string }> };
+    const now = new Date().toISOString();
+    const existing = getUserIntegration(req.user!.id, 'stripe');
+    const record: StoredIntegration = {
+      id: existing?.id || createId('int'),
+      userId: req.user!.id,
+      provider: 'stripe',
+      encryptedSecret: encryptIntegrationSecret(key),
+      metadata: { mode: balance.livemode ? 'live' : 'test', currency: balance.available?.[0]?.currency || 'unknown' },
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
+    };
+    if (existing) Object.assign(existing, record); else store.db.integrations.push(record);
+    store.scheduleSave();
+    res.json({ connected: true, mode: balance.livemode ? 'live' : 'test', currency: record.metadata.currency });
+  } catch (error) {
+    console.error('[integrations] Stripe connect failed:', error);
+    res.status(502).json({ error: 'Não foi possível contactar a Stripe.' });
+  }
+});
+
+app.get('/api/integrations/stripe/charges', requireAuth, async (req: AuthedRequest, res) => {
+  const record = getUserIntegration(req.user!.id, 'stripe');
+  if (!record) { res.status(404).json({ error: 'A conta Stripe ainda não está ligada.' }); return; }
+  try {
+    const response = await callStripe(decryptIntegrationSecret(record.encryptedSecret), 'charges?limit=100');
+    if (!response.ok) { res.status(502).json({ error: 'Não foi possível obter pagamentos Stripe.' }); return; }
+    const payload = await response.json() as { data?: Array<Record<string, unknown>> };
+    const charges = (Array.isArray(payload.data) ? payload.data : []).map(charge => ({
+      id: String(charge.id || ''),
+      amount: Math.max(0, Number(charge.amount) - Number(charge.amount_refunded || 0)) / 100,
+      currency: typeof charge.currency === 'string' ? charge.currency.toLowerCase() : 'unknown',
+      createdAt: typeof charge.created === 'number' ? new Date(charge.created * 1000).toISOString() : '',
+      status: charge.paid === true && charge.refunded !== true ? 'succeeded' : 'refunded_or_failed',
+      description: typeof charge.description === 'string' ? charge.description.slice(0, 120) : 'Pagamento Stripe',
+    }));
+    res.json({ charges });
+  } catch (error) {
+    console.error('[integrations] Stripe charges failed:', error);
+    res.status(502).json({ error: 'Falha ao consultar pagamentos Stripe.' });
+  }
+});
+
+app.delete('/api/integrations/stripe', requireAuth, (req: AuthedRequest, res) => {
+  const before = store.db.integrations.length;
+  store.db.integrations = store.db.integrations.filter(item => !(item.userId === req.user!.id && item.provider === 'stripe'));
+  if (store.db.integrations.length !== before) store.scheduleSave();
+  res.json({ disconnected: true });
+});
 
 app.post('/api/integrations/woocommerce/connect', requireAuth, async (req: AuthedRequest, res) => {
   const rate = integrationLimiter.check(`integration:${req.user!.id}`);
