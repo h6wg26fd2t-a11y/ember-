@@ -100,6 +100,14 @@ export const api = {
     body: JSON.stringify({ name }),
   }),
 
+  getBusinessSales: () => request<{ dataset: { workspaceId: string; importedBy: string; filename: string; importedAt: string; rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string }> } | null }>('/api/business/sales'),
+
+  importBusinessSales: (csv: string, filename: string) => request<{ dataset: { workspaceId: string; importedBy: string; filename: string; importedAt: string; rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string }> }; metrics: { currency: string; revenue: number; orders: number; averageOrderValue: number } }>('/api/business/sales/import', {
+    method: 'POST',
+    body: JSON.stringify({ csv, filename }),
+  }),
+
+
 
   // Discovery & Pulse
   discover: (q?: string, category?: string) => {
