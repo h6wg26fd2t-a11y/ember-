@@ -50,7 +50,7 @@ import { DEFAULT_MEMBER_PERMISSIONS } from './src/types/ember.ts';
 import { previewSalesCsv, calculateCommerceMetrics, generateWeeklyActions } from './src/business/commerce.ts';
 import { runDueBusinessAutomations } from './server/businessAutomations.ts';
 import { Pool } from 'pg';
-import { createSnapshotSync, restoreSnapshot, type Queryable } from './server/pgPersistence.ts';
+import { createSnapshotSync, loadUpload, restoreSnapshot, saveUpload, type Queryable } from './server/pgPersistence.ts';
 import { generateWebsiteCopy } from './server/websiteAi.ts';
 import {
   canManageMember,
@@ -1367,7 +1367,7 @@ app.post('/api/parties/:partyId/leave', requireAuth, (req: AuthedRequest, res) =
 // ========================
 // FILE & VOICE UPLOADS
 // ========================
-app.post('/api/upload', requireAuth, uploadWriteIpLimit, uploadWriteUserLimit, (req: AuthedRequest, res) => {
+app.post('/api/upload', requireAuth, uploadWriteIpLimit, uploadWriteUserLimit, async (req: AuthedRequest, res) => {
   const nameRaw = typeof req.body?.name === 'string' ? req.body.name : 'file';
   const rawMime = typeof req.body?.mimeType === 'string' ? req.body.mimeType.toLowerCase().split(';')[0].trim() : '';
   const dataBase64 = typeof req.body?.dataBase64 === 'string' ? req.body.dataBase64 : '';
@@ -1407,6 +1407,15 @@ app.post('/api/upload', requireAuth, uploadWriteIpLimit, uploadWriteUserLimit, (
     size: buffer.length,
     createdAt: new Date().toISOString(),
   });
+  try {
+    await store.persistUploadBlob(filename, buffer);
+  } catch (error) {
+    store.forgetUpload(filename);
+    fs.rmSync(resolved, { force: true });
+    console.error('[EMBER uploads] PostgreSQL blob persistence failed:', error instanceof Error ? error.message : 'Unknown error');
+    res.status(503).json({ error: 'File storage is temporarily unavailable. Please retry.' });
+    return;
+  }
 
   const attachment: MessageAttachment = {
     id: createId('att'),
@@ -1421,15 +1430,15 @@ app.post('/api/upload', requireAuth, uploadWriteIpLimit, uploadWriteUserLimit, (
   res.status(201).json({ attachment });
 });
 
-app.get('/api/uploads/:filename', requireAuth, uploadReadLimit, (req: AuthedRequest, res) => {
+app.get('/api/uploads/:filename', requireAuth, uploadReadLimit, async (req: AuthedRequest, res) => {
   const filename = String(req.params.filename || '');
   if (!/^[a-f0-9-]{36}\.[a-z0-9]+$/i.test(filename)) {
     res.status(400).json({ error: 'Invalid filename.' });
     return;
   }
   const resolved = path.resolve(store.uploadsDir, filename);
-  if (!resolved.startsWith(store.uploadsDir + path.sep) || !fs.existsSync(resolved)) {
-    res.status(404).json({ error: 'File not found.' });
+  if (!resolved.startsWith(store.uploadsDir + path.sep)) {
+    res.status(400).json({ error: 'Invalid filename.' });
     return;
   }
   if (!store.canUserAccessUpload(req.user!.id, filename)) {
@@ -1445,7 +1454,22 @@ app.get('/api/uploads/:filename', requireAuth, uploadReadLimit, (req: AuthedRequ
   if (!mime.startsWith('image/') && !mime.startsWith('audio/')) {
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
   }
-  fs.createReadStream(resolved).pipe(res);
+  if (fs.existsSync(resolved)) {
+    fs.createReadStream(resolved).pipe(res);
+    return;
+  }
+  try {
+    const stored = await store.loadUploadBlob(filename);
+    if (!stored) {
+      res.status(404).json({ error: 'File not found.' });
+      return;
+    }
+    res.setHeader('Content-Length', String(stored.byteLength));
+    res.send(Buffer.from(stored));
+  } catch (error) {
+    console.error('[EMBER uploads] PostgreSQL blob read failed:', error instanceof Error ? error.message : 'Unknown error');
+    res.status(503).json({ error: 'File storage is temporarily unavailable.' });
+  }
 });
 
 // ========================
@@ -3378,7 +3402,11 @@ async function start(): Promise<void> {
     const snapshotFile = path.resolve(dataDir, 'ember-store.json');
     const revision = await restoreSnapshot(pool as unknown as Queryable, snapshotFile);
     const syncSnapshot = createSnapshotSync(pool as unknown as Queryable, snapshotFile, revision);
-    store = new EmberStore(undefined, { onFlush: syncSnapshot });
+    store = new EmberStore(undefined, {
+      onFlush: syncSnapshot,
+      saveUploadBlob: (filename, content) => saveUpload(pool as unknown as Queryable, filename, content),
+      loadUploadBlob: (filename) => loadUpload(pool as unknown as Queryable, filename),
+    });
     const initialFlush = store.flushSync();
     if (!initialFlush.ok) throw initialFlush.error ?? new Error('Could not initialize the local persistence snapshot.');
     await store.waitForExternalPersistence();
