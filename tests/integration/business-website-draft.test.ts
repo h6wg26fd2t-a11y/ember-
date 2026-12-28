@@ -49,6 +49,8 @@ describe('Business website draft API', () => {
     const { token } = await ctx.registerUser({ email: 'website-validation@ember.test', username: 'website_validation' });
     const auth = { Authorization: `Bearer ${token}` };
     await request(ctx.app).put('/api/business/website/draft').set(auth).send({ draft: [] }).expect(400);
+    await request(ctx.app).put('/api/business/website/draft').set(auth).send({ draft: { brand: 42 } }).expect(400);
+    await request(ctx.app).put('/api/business/website/draft').set(auth).send({ draft: { products: [{ name: 'x', description: 'y' }] } }).expect(400);
     await request(ctx.app).put('/api/business/website/draft')
       .set(auth)
       .send({ draft: { content: 'x'.repeat(65 * 1024) } })
