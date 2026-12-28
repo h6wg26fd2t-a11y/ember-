@@ -21,9 +21,9 @@ const parseSalesCsv=(raw:string):SalesRow[]=>{
 };
 
 const initialActions = [
- {id:1,tag:'OPORTUNIDADE',title:'Recuperar carrinhos abandonados',detail:'Há 18 carrinhos por finalizar. Uma campanha simples pode recuperar parte destas vendas.',impact:'+ 420 €',kind:'revenue'},
- {id:2,tag:'CRESCIMENTO',title:'Dar destaque ao produto mais vendido',detail:'O produto “Essentials Hoodie” representa 31% das vendas. Cria uma campanha dedicada.',impact:'+ 12% estimado',kind:'growth'},
- {id:3,tag:'ATENÇÃO',title:'Rever o stock de tamanhos M e L',detail:'Os tamanhos mais procurados estão perto do limite. Evita perder vendas por falta de stock.',impact:'Evitar ruturas',kind:'warning'}
+ {id:1,tag:'PRIMEIRO PASSO',title:'Importar as vendas da tua loja',detail:'Carrega um CSV de encomendas para a EMBER calcular receita, encomendas e valor médio.',impact:'A aguardar dados',kind:'revenue'},
+ {id:2,tag:'ANÁLISE',title:'Identificar os produtos líderes',detail:'Depois de importares as linhas de produto, a EMBER mostra quais geram mais unidades e receita.',impact:'A aguardar dados',kind:'growth'},
+ {id:3,tag:'MEDIÇÃO',title:'Ligar dados de tráfego',detail:'Para calcular conversão e perceber de onde vêm os clientes, será necessária uma fonte de visitas.',impact:'Integração futura',kind:'warning'}
 ];
 const nav:{id:Section;label:string;icon:any;group:string}[]=[
  {id:'overview',label:'Visão geral',icon:LayoutDashboard,group:'WORKSPACE'},
