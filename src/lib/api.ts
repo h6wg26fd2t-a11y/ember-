@@ -95,6 +95,14 @@ export const api = {
 
   getBusinessWorkspace: () => request<{ workspace: { id: string; name: string; ownerId: string; createdAt: string; updatedAt: string }; membership: { workspaceId: string; userId: string; role: 'owner' | 'admin' | 'member'; joinedAt: string } }>('/api/business/workspace'),
 
+  getBusinessOnboarding: () => request<{ completed: boolean; completedAt: string | null; projects: Array<{ id: string; workspaceId: string; name: string; description: string; type: string; status: 'active' | 'paused' | 'completed'; createdAt: string; updatedAt: string }>; goals: Array<{ id: string; workspaceId: string; projectId: string; title: string; target: number; currency: string; dueDate: string | null; createdAt: string; updatedAt: string }> }>('/api/business/onboarding'),
+
+  completeBusinessOnboarding: (payload: { projectName: string; description: string; projectType: string; goalTitle: string; goalTarget: number; dueDate: string }) =>
+    request<{ completed: boolean; completedAt: string | null; projects: Array<{ id: string; workspaceId: string; name: string; description: string; type: string; status: 'active' | 'paused' | 'completed'; createdAt: string; updatedAt: string }>; goals: Array<{ id: string; workspaceId: string; projectId: string; title: string; target: number; currency: string; dueDate: string | null; createdAt: string; updatedAt: string }> }>('/api/business/onboarding', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   updateBusinessWorkspace: (name: string) => request<{ workspace: { id: string; name: string; ownerId: string; createdAt: string; updatedAt: string }; membership: { workspaceId: string; userId: string; role: 'owner' | 'admin' | 'member'; joinedAt: string } }>('/api/business/workspace', {
     method: 'PATCH',
     body: JSON.stringify({ name }),
