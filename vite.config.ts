@@ -18,7 +18,7 @@ export default defineConfig(() => {
           name: 'EMBER Business — Inteligência para negócios online',
           short_name: 'EMBER',
           description:
-            'Minimalist real-time communication for private communities, channels, direct messages, and peer-to-peer voice rooms.',
+            'Inteligência comercial para negócios online: analisa vendas, recomenda ações e automatiza tarefas.',
           theme_color: '#0b0b0c',
           background_color: '#0D0D10',
           display: 'standalone',
@@ -99,6 +99,12 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      target: 'es2022',
+      cssCodeSplit: true,
+      sourcemap: false,
+      chunkSizeWarningLimit: 700,
+    },
     optimizeDeps: {
       include: ['react', 'react-dom', 'react-dom/client', 'lucide-react'],
     },
