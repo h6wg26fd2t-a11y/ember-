@@ -1095,6 +1095,22 @@ app.put('/api/business/website/draft', requireAuth, (req: AuthedRequest, res) =>
   if (!draft || typeof draft !== 'object' || Array.isArray(draft)) {
     return res.status(400).json({ error: 'O rascunho do website é inválido.' });
   }
+  const textLimits: Record<string, number> = { brand: 50, category: 70, audience: 160, offer: 180, headline: 100, description: 350, cta: 35, email: 100, accent: 16 };
+  for (const [field, maxLength] of Object.entries(textLimits)) {
+    if (field in draft && (typeof draft[field] !== 'string' || (draft[field] as string).length > maxLength)) return res.status(400).json({ error: 'Campo inválido: ' + field });
+  }
+  for (const field of ['showAbout', 'showContact']) {
+    if (field in draft && typeof draft[field] !== 'boolean') return res.status(400).json({ error: 'Campo inválido: ' + field });
+  }
+  if ('products' in draft) {
+    const products = draft.products;
+    const invalid = !Array.isArray(products) || products.length > 8 || products.some((product: unknown) => {
+      if (!product || typeof product !== 'object' || Array.isArray(product)) return true;
+      const item = product as Record<string, unknown>;
+      return typeof item.name !== 'string' || item.name.length > 100 || typeof item.description !== 'string' || item.description.length > 240 || typeof item.price !== 'string' || item.price.length > 30;
+    });
+    if (invalid) return res.status(400).json({ error: 'A lista de produtos do rascunho é inválida.' });
+  }
   let serialized: string;
   try {
     serialized = JSON.stringify(draft);
