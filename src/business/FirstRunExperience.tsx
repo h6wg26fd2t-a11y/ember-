@@ -1,0 +1,122 @@
+import React, { useEffect, useState } from 'react';
+import { ArrowRight, Check, CircleDot, Flag, Layers3, Sparkles, Target, X } from 'lucide-react';
+
+type Props = { user: any };
+type Project = { id: string; name: string; description: string; type: string; createdAt: string };
+type Goal = { id: string; title: string; target: number; dueDate: string; createdAt: string };
+
+export default function FirstRunExperience({ user }: Props) {
+  const account = String(user?.id || user?.email || user?.username || 'default');
+  const key = `ember-first-run-v1:${account}`;
+  const [phase, setPhase] = useState<'intro' | 'setup' | 'closed'>('intro');
+  const [projectName, setProjectName] = useState('');
+  const [description, setDescription] = useState('');
+  const [projectType, setProjectType] = useState('Loja online');
+  const [goalTitle, setGoalTitle] = useState('Atingir a primeira meta de receita');
+  const [goalTarget, setGoalTarget] = useState('1000');
+  const [dueDate, setDueDate] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        setPhase(localStorage.getItem(key) ? 'closed' : 'setup');
+      } catch {
+        setPhase('setup');
+      }
+    }, 1550);
+    return () => window.clearTimeout(timer);
+  }, [key]);
+
+  function finish(event: React.FormEvent) {
+    event.preventDefault();
+    const target = Number(goalTarget);
+    if (!projectName.trim()) { setError('Dá um nome ao teu primeiro projeto.'); return; }
+    if (!Number.isFinite(target) || target <= 0) { setError('Define uma meta superior a zero.'); return; }
+    const now = new Date().toISOString();
+    const project: Project = { id: crypto.randomUUID(), name: projectName.trim(), description: description.trim(), type: projectType, createdAt: now };
+    const goal: Goal = { id: crypto.randomUUID(), title: goalTitle.trim() || 'Meta inicial', target, dueDate, createdAt: now };
+    try {
+      localStorage.setItem(key, JSON.stringify({ completed: true, projects: [project], goals: [goal], completedAt: now }));
+      setPhase('closed');
+    } catch {
+      setError('Não foi possível guardar. Verifica o espaço disponível no dispositivo e tenta novamente.');
+    }
+  }
+
+  if (phase === 'closed') return null;
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[#050505]/95 px-4 py-8 text-[#f4f1eb] backdrop-blur-xl">
+      <style>{`
+        @keyframes emberMarkIn { 0% { opacity:0; transform:translateY(12px) scale(.92); filter:blur(8px); } 65% { opacity:1; filter:blur(0); } 100% { opacity:1; transform:translateY(0) scale(1); } }
+        @keyframes emberGoldLine { 0% { transform:scaleX(0); opacity:.2; } 100% { transform:scaleX(1); opacity:1; } }
+        @keyframes emberPanelIn { from { opacity:0; transform:translateY(18px); } to { opacity:1; transform:translateY(0); } }
+        .ember-intro-mark { animation:emberMarkIn 1.15s cubic-bezier(.2,.8,.2,1) both; }
+        .ember-intro-line { transform-origin:center; animation:emberGoldLine .8s .45s ease-out both; }
+        .ember-setup-panel { animation:emberPanelIn .55s cubic-bezier(.2,.8,.2,1) both; }
+        @media (prefers-reduced-motion: reduce) { .ember-intro-mark,.ember-intro-line,.ember-setup-panel { animation:none !important; } }
+      `}</style>
+      {phase === 'intro' ? (
+        <div className="w-full max-w-sm text-center">
+          <div className="ember-intro-mark mx-auto grid h-20 w-20 place-items-center rounded-[26px] border border-[#c4a66e]/40 bg-[#c4a66e]/[.07] shadow-[0_0_90px_rgba(196,166,110,.13)]">
+            <span className="pl-1 text-4xl font-semibold tracking-[.16em] text-[#d9bd87]">E</span>
+          </div>
+          <div className="ember-intro-line mx-auto mt-8 h-px w-32 bg-gradient-to-r from-transparent via-[#c4a66e] to-transparent" />
+          <p className="mt-7 text-[11px] tracking-[.48em] text-[#c4a66e]">EMBER BUSINESS</p>
+          <h1 className="mt-4 text-2xl font-medium tracking-tight">Clareza. Decisão. Crescimento.</h1>
+          <p className="mt-3 text-xs tracking-wide text-neutral-500">O teu negócio começa aqui.</p>
+        </div>
+      ) : (
+        <div className="ember-setup-panel my-auto w-full max-w-2xl rounded-[28px] border border-white/10 bg-[#101011] p-5 shadow-[0_28px_100px_rgba(0,0,0,.6)] sm:p-9">
+          <div className="mb-8 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="grid h-10 w-10 place-items-center rounded-xl border border-[#c4a66e]/30 bg-[#c4a66e]/[.07] text-[#d9bd87]"><Sparkles size={18}/></div>
+              <div><p className="text-[10px] tracking-[.3em] text-[#c4a66e]">PRIMEIRO ACESSO</p><p className="mt-1 text-xs text-neutral-500">Vamos preparar o teu workspace</p></div>
+            </div>
+            <span className="rounded-full border border-white/10 px-3 py-1 text-[10px] text-neutral-500">01 / 01</span>
+          </div>
+          <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Vamos começar a construir.</h2>
+          <p className="mt-3 max-w-xl text-sm leading-6 text-neutral-400">Cria o teu primeiro projeto e define uma meta. A EMBER organiza o teu trabalho a partir daqui — sem um dashboard vazio à tua espera.</p>
+          <form onSubmit={finish} className="mt-8 space-y-6">
+            <div className="rounded-2xl border border-white/[.08] bg-black/20 p-5">
+              <div className="mb-4 flex items-center gap-2 text-sm font-medium"><Layers3 size={16} className="text-[#c4a66e]"/> Primeiro projeto</div>
+              <label className="mb-4 block text-xs text-neutral-400">Nome do projeto
+                <input autoFocus required maxLength={60} value={projectName} onChange={e=>setProjectName(e.target.value)} placeholder="Ex.: A minha loja online" className="mt-2 w-full rounded-xl border border-white/10 bg-[#090909] px-4 py-3 text-sm text-white placeholder:text-neutral-700 focus:border-[#c4a66e]/50"/>
+              </label>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block text-xs text-neutral-400">Tipo de projeto
+                  <select value={projectType} onChange={e=>setProjectType(e.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#090909] px-4 py-3 text-sm text-white">
+                    <option>Loja online</option><option>Marca</option><option>Serviço</option><option>Website</option><option>Outro</option>
+                  </select>
+                </label>
+                <label className="block text-xs text-neutral-400">Descrição (opcional)
+                  <input maxLength={180} value={description} onChange={e=>setDescription(e.target.value)} placeholder="O que queres lançar?" className="mt-2 w-full rounded-xl border border-white/10 bg-[#090909] px-4 py-3 text-sm text-white placeholder:text-neutral-700"/>
+                </label>
+              </div>
+            </div>
+            <div className="rounded-2xl border border-[#c4a66e]/20 bg-[#c4a66e]/[.035] p-5">
+              <div className="mb-4 flex items-center gap-2 text-sm font-medium"><Target size={16} className="text-[#d9bd87]"/> Primeira meta</div>
+              <label className="mb-4 block text-xs text-neutral-400">O que queres alcançar?
+                <input required maxLength={80} value={goalTitle} onChange={e=>setGoalTitle(e.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#090909] px-4 py-3 text-sm text-white"/>
+              </label>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block text-xs text-neutral-400">Objetivo de receita (€)
+                  <input required type="number" min="1" step="0.01" value={goalTarget} onChange={e=>setGoalTarget(e.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#090909] px-4 py-3 text-sm text-white"/>
+                </label>
+                <label className="block text-xs text-neutral-400">Prazo (opcional)
+                  <input type="date" value={dueDate} onChange={e=>setDueDate(e.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#090909] px-4 py-3 text-sm text-white [color-scheme:dark]"/>
+                </label>
+              </div>
+            </div>
+            {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+            <button type="submit" className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#c4a66e] px-5 py-4 text-sm font-semibold text-black transition hover:bg-[#d6b77c]">
+              Criar projeto e definir meta <ArrowRight size={16}/>
+            </button>
+            <p className="flex items-center justify-center gap-2 text-center text-[10px] leading-5 text-neutral-600"><Flag size={12}/> Podes alterar estes dados mais tarde no teu workspace.</p>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
