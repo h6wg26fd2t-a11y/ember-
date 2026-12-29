@@ -124,7 +124,7 @@ export const api = {
   }),
 
   generateBusinessWebsiteCopy: (brief: { brand: string; category: string; audience: string; offer: string; currentHeadline?: string; currentDescription?: string }) =>
-    request<{ copy: { headline: string; description: string; cta: string; aboutHeadline: string; aboutDescription: string; productSectionHeadline: string }; provider: 'gemini' }>('/api/business/website/generate', {
+    request<{ copy: { headline: string; description: string; cta: string; aboutHeadline: string; aboutDescription: string; productSectionHeadline: string; accent: string; animation: 'fade' | 'float' | 'stagger' }; provider: 'gemini' }>('/api/business/website/generate', {
       method: 'POST',
       body: JSON.stringify({ brief }),
     }),
