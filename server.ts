@@ -1297,36 +1297,6 @@ app.post('/api/business/website/generate', requireAuth, (req: AuthedRequest, res
 // ========================
 const businessVideoAdLimiter = limiters.create({ max: 2, windowMs: 10 * 60_000 });
 
-async function getGoogleCloudAccessToken(): Promise<string> {
-  const rawCredentials = process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim();
-  if (!rawCredentials) throw new Error('GOOGLE_SERVICE_ACCOUNT_JSON is not configured');
-  const credentials = JSON.parse(rawCredentials) as { client_email?: string; private_key?: string; token_uri?: string };
-  if (!credentials.client_email || !credentials.private_key) throw new Error('Google service account credentials are incomplete');
-  const now = Math.floor(Date.now() / 1000);
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
-  const tokenUri = credentials.token_uri || 'https://oauth2.googleapis.com/token';
-  const unsigned = encode({ alg: 'RS256', typ: 'JWT' }) + '.' + encode({
-    iss: credentials.client_email,
-    scope: 'https://www.googleapis.com/auth/cloud-platform',
-    aud: tokenUri,
-    iat: now,
-    exp: now + 3600,
-  });
-  const signer = crypto.createSign('RSA-SHA256');
-  signer.update(unsigned);
-  signer.end();
-  const assertion = unsigned + '.' + signer.sign(credentials.private_key.replace(/\\n/g, '\n')).toString('base64url');
-  const tokenResponse = await fetch(tokenUri, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }),
-    signal: AbortSignal.timeout(10_000),
-  });
-  const tokenPayload = await tokenResponse.json().catch(() => ({})) as { access_token?: string; error?: string };
-  if (!tokenResponse.ok || !tokenPayload.access_token) throw new Error('Google Cloud OAuth token exchange failed: ' + String(tokenPayload.error || tokenResponse.status).slice(0, 120));
-  return tokenPayload.access_token;
-}
-
 app.post('/api/business/ads/video/generate', requireAuth, async (req: AuthedRequest, res) => {
   const access = getBusinessWorkspaceForUser(req.user!);
   if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
@@ -1350,30 +1320,25 @@ app.post('/api/business/ads/video/generate', requireAuth, async (req: AuthedRequ
     imageInput = { type: 'image', data: match[2], mime_type: match[1] };
   }
 
-  const projectId = process.env.GOOGLE_CLOUD_PROJECT_ID?.trim();
-  if (!projectId || !process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim()) {
-    return res.status(503).json({ error: 'A geração real de vídeo ainda não está configurada. É necessário ligar um projeto Google Cloud com a Gemini Platform API ativa e uma conta de serviço autorizada.' });
-  }
+  // Reuse the same Gemini API key already used by EMBER Business AI chat.
+  const apiKey = process.env.GEMINI_API_KEY?.trim() || process.env.Gemini_API_Key_2?.trim();
+  if (!apiKey) return res.status(503).json({ error: 'A ligação Gemini da EMBER não está configurada no servidor.' });
 
   try {
-    const accessToken = await getGoogleCloudAccessToken();
-    const endpoint = 'https://aiplatform.googleapis.com/v1beta1/projects/' + encodeURIComponent(projectId) + '/locations/global/interactions';
-    const upstream = await fetch(endpoint, {
+    const upstream = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + accessToken },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       signal: AbortSignal.timeout(165_000),
       body: JSON.stringify({
         model: 'gemini-omni-1.2-flash',
-        input: imageInput ? [{ type: 'text', text: prompt }, imageInput] : [{ type: 'text', text: prompt }],
+        input: imageInput ? [imageInput, { type: 'text', text: prompt }] : prompt,
         store: false,
-        generation_config: { video_config: { task: imageInput ? 'image_to_video' : 'text_to_video' } },
-        response_format: [{
+        response_format: {
           type: 'video',
-          delivery: 'inline',
           duration: duration + 's',
           resolution: '720p',
           aspect_ratio: aspectRatio,
-        }],
+        },
       }),
     });
     const payload = await upstream.json().catch(() => ({})) as {
@@ -1384,9 +1349,9 @@ app.post('/api/business/ads/video/generate', requireAuth, async (req: AuthedRequ
     if (!upstream.ok) {
       const providerMessage = String(payload.error?.message || payload.error?.status || 'Unknown provider error').slice(0, 300);
       console.error('[EMBER video ads] Gemini request failed', { status: upstream.status, message: providerMessage });
-      if (upstream.status === 401 || upstream.status === 403) return res.status(502).json({ error: 'A Google rejeitou as credenciais ou permissões do projeto. Confirma a conta de serviço e o acesso à Gemini Platform API.' });
-      if (upstream.status === 402 || upstream.status === 429) return res.status(503).json({ error: 'A geração não foi aceite pela Google: verifica faturação, créditos e quota do projeto.' });
-      if (upstream.status === 404) return res.status(502).json({ error: 'O modelo de vídeo não está disponível neste projeto Google Cloud.' });
+      if (upstream.status === 401 || upstream.status === 403) return res.status(502).json({ error: 'A Google rejeitou a chave Gemini configurada na EMBER. Confirma se é uma chave de um projeto com acesso ao Gemini Omni.' });
+      if (upstream.status === 402 || upstream.status === 429) return res.status(503).json({ error: 'A geração não foi aceite pela Google: verifica o plano, saldo e quota do projeto Gemini.' });
+      if (upstream.status === 404) return res.status(502).json({ error: 'O modelo Gemini Omni não está disponível para esta chave ou projeto.' });
       return res.status(502).json({ error: 'A Google não conseguiu gerar o vídeo. Tenta novamente mais tarde.' });
     }
     const videoPart = (payload.steps || []).flatMap((step) => step.type === 'model_output' ? (step.content || []) : []).find((part) => part.type === 'video' && typeof part.data === 'string');
@@ -1399,7 +1364,7 @@ app.post('/api/business/ads/video/generate', requireAuth, async (req: AuthedRequ
     const message = error instanceof Error ? error.message : 'Unknown error';
     console.error('[EMBER video ads] Generation request failed', { message: message.slice(0, 240) });
     if (/timeout|aborted/i.test(message)) return res.status(504).json({ error: 'A geração demorou demasiado tempo. Não repitas imediatamente; confirma primeiro se a Google concluiu o pedido.' });
-    return res.status(503).json({ error: 'Não foi possível autenticar ou contactar o serviço de vídeo da Google. Confirma a configuração do projeto.' });
+    return res.status(502).json({ error: 'Não foi possível contactar o serviço de vídeo da Google.' });
   }
 });
 
