@@ -97,6 +97,25 @@ describe('Business website draft API', () => {
     expect(ctx.store.db.businessOrders).toHaveLength(0);
   });
 
+  it('rejects invalid order status updates without changing the order', async () => {
+    const owner = await ctx.registerUser({ email: 'order-status-owner@ember.test', username: 'order_status_owner' });
+    const auth = { Authorization: `Bearer ${owner.token}` };
+    await request(ctx.app).get('/api/business/website/draft').set(auth).expect(200);
+    await request(ctx.app).post('/api/business/website/publish').set(auth).send({
+      draft: { brand: 'Status Store', products: [{ name: 'Item', price: '10 €' }] },
+    }).expect(200);
+    const slug = ctx.store.db.businessWebsiteDrafts[0].publishedSlug;
+    await request(ctx.app).post(`/api/public/sites/${slug}/orders`).send({
+      customer: { name: 'Cliente Teste', email: 'cliente@example.com', address: 'Rua Central 12' },
+      items: [{ productIndex: 0, quantity: 1 }],
+    }).expect(201);
+    const orderId = ctx.store.db.businessOrders[0].id;
+
+    await request(ctx.app).patch(`/api/business/orders/${orderId}/status`)
+      .set(auth).send({ status: 'paid' }).expect(400);
+    expect(ctx.store.db.businessOrders[0].status).toBe('pending');
+  });
+
   it('keeps public orders private to their business workspace', async () => {
     const owner = await ctx.registerUser({ email: 'order-private-owner@ember.test', username: 'order_private_owner' });
     const other = await ctx.registerUser({ email: 'order-private-other@ember.test', username: 'order_private_other' });
