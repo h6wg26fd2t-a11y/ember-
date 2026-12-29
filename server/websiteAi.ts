@@ -22,6 +22,7 @@ export type WebsiteCopy = {
   valueDescription: string;
   closingHeadline: string;
   closingDescription: string;
+  sections: WebsiteGeneratedSection[];
 };
 
 function clean(value: unknown, max: number): string {
@@ -97,7 +98,8 @@ export async function generateWebsiteCopy(brief: WebsiteBrief): Promise<WebsiteC
     valueDescription: clean(parsed.valueDescription, 220),
     closingHeadline: clean(parsed.closingHeadline, 70),
     closingDescription: clean(parsed.closingDescription, 180),
+    sections: Array.isArray(parsed.sections) ? parsed.sections.slice(0, 2).map((item) => { const section = item && typeof item === 'object' ? item as Record<string, unknown> : {}; return { eyebrow: clean(section.eyebrow, 24), title: clean(section.title, 70), body: clean(section.body, 260) }; }).filter((section) => section.eyebrow && section.title && section.body) : [],
   };
-  if (Object.values(result).some((value) => !value)) throw new Error('AI_INVALID_RESPONSE');
+  if (Object.values(result).some((value) => !value) || result.sections.length !== 2) throw new Error('AI_INVALID_RESPONSE');
   return result;
 }
