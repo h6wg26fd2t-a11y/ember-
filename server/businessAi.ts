@@ -50,7 +50,7 @@ export async function replyAsBusinessAI(input: {
   for (const apiKey of apiKeys) {
     try {
       response = await new GoogleGenAI({ apiKey }).models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.5-flash-lite',
         contents: history,
         config: { systemInstruction: prompt, temperature: 0.7, maxOutputTokens: 900 },
       });
@@ -75,11 +75,11 @@ export async function diagnoseGeminiConnection(): Promise<{ ok: true; model: str
   for (const apiKey of apiKeys) {
     try {
       await new GoogleGenAI({ apiKey }).models.generateContent({
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.5-flash-lite',
         contents: 'Responde apenas: OK',
         config: { maxOutputTokens: 8, temperature: 0 },
       });
-      return { ok: true, model: 'gemini-2.5-flash' };
+      return { ok: true, model: 'gemini-3.5-flash-lite' };
     } catch (error) {
       if (!isRejectedGeminiKey(error)) throw error;
       lastKeyError = error;
