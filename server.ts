@@ -3981,8 +3981,22 @@ async function start(): Promise<void> {
   store = activeStore;
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
+    app.use(express.static(distDir, {
+      setHeaders(res, filePath) {
+        const fileName = path.basename(filePath);
+        // HTML and service-worker scripts must always be revalidated so browsers
+        // and installed PWAs cannot keep an older application shell after deploy.
+        if (fileName === 'index.html' || fileName === 'sw.js' || fileName.startsWith('workbox-')) {
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+          res.setHeader('Pragma', 'no-cache');
+          res.setHeader('Expires', '0');
+        }
+      },
+    }));
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   } else {
