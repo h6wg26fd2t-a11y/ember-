@@ -24,13 +24,13 @@ export default function GrowthTree({ salesCount, projectCount, goalCount }: Prop
           : 'M132 202 C126 169 138 130 132 57 M130 160 C108 145 91 122 88 91 M134 147 C158 132 176 106 180 77 M132 119 C113 102 106 81 110 57 M134 103 C151 91 158 72 156 53 M130 174 C118 164 108 155 101 141';
   const stageLabel = ['A semente', 'Primeiras raízes', 'Primeiros ramos', 'A ganhar forma', 'Mais folhas', 'Árvore estabelecida'][stage];
 
-  return <section className="relative flex min-h-[250px] flex-col overflow-hidden rounded-2xl border border-[#789b80]/15 bg-[#111713] p-5 sm:p-6" aria-labelledby="growth-tree-title">
+  return <section className="relative flex min-h-[310px] flex-col overflow-hidden rounded-2xl border border-[#789b80]/15 bg-[#111713] p-5 sm:p-6" aria-labelledby="growth-tree-title">
     <div className="flex items-start justify-between gap-3">
       <div><div className="text-[9px] font-medium uppercase tracking-[.2em] text-[#91ad95]">O teu percurso</div><h2 id="growth-tree-title" className="mt-2 text-base font-medium tracking-tight text-[#edf2ed]">Cresce ao teu ritmo.</h2><p className="mt-1 text-[11px] text-[#89968c]">{stageLabel}</p></div>
       <span className="rounded-full border border-white/[.08] px-2.5 py-1 text-[9px] text-[#9eaaa0]">{salesCount} vendas</span>
     </div>
-    <div className="flex flex-1 items-center justify-center py-1" aria-hidden="true">
-      <svg viewBox="0 0 264 232" className="h-[122px] w-full max-w-[180px]" fill="none">
+    <div className="flex flex-1 items-center justify-center py-2" aria-hidden="true">
+      <svg viewBox="0 0 264 232" className="h-[172px] w-full max-w-[220px]" fill="none">
         <path d="M37 207 C75 201 95 211 132 207 C169 203 194 210 228 204" stroke="#71836f" strokeOpacity=".2" strokeWidth="1.5" strokeLinecap="round"/>
         <path d="M132 204 C111 210 94 215 78 219 M132 204 C151 211 170 215 190 218 M132 204 C126 214 124 220 124 225 M132 204 C139 213 143 218 145 225" stroke="#71836f" strokeOpacity=".28" strokeWidth="2" strokeLinecap="round"/>
         <path d={trunk} stroke="#8b765d" strokeWidth={stage === 0 ? 3 : 5} strokeLinecap="round" strokeLinejoin="round"/>
