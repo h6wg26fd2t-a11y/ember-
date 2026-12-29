@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Megaphone, Sparkles, Eye, Copy, CheckCircle2, ImagePlus, Target, Globe2 } from 'lucide-react';
+import { Megaphone, Sparkles, Eye, Copy, CheckCircle2, ImagePlus, Target, Globe2, Film, Clapperboard, Download, WandSparkles } from 'lucide-react';
 
 type Goal = 'sales' | 'traffic' | 'awareness';
 export default function AdsStudio({ businessName, websiteUrl }: { businessName: string; websiteUrl?: string }) {
@@ -14,6 +14,30 @@ export default function AdsStudio({ businessName, websiteUrl }: { businessName: 
   const [imageError,setImageError]=useState('');
   const [saved,setSaved]=useState(false);
   const [copied,setCopied]=useState(false);
+  const [mode,setMode]=useState<'image'|'video'>('image');
+  const [videoStyle,setVideoStyle]=useState('Cinematográfico premium');
+  const [videoFormat,setVideoFormat]=useState('9:16 · Reels / TikTok / Stories');
+  const [videoDuration,setVideoDuration]=useState('15 segundos');
+  const [videoHook,setVideoHook]=useState('Mostrar o produto logo nos primeiros 2 segundos');
+  const [videoBrief,setVideoBrief]=useState<{title:string;scenes:{time:string;visual:string;voice:string}[];prompt:string}|null>(null);
+  const [videoCopied,setVideoCopied]=useState(false);
+  const generateVideoBrief=()=>{
+    const brand=businessName.trim()||'a marca';
+    const subject=product.trim()||brand;
+    const audienceText=audience.trim()||'pessoas que valorizam qualidade e design';
+    const offerText=offer.trim();
+    const scenes=[
+      {time:'0–2 s · Gancho',visual:videoHook+'. Plano visual forte de '+subject+', composição cuidada e movimento de câmara suave.',voice:'Há escolhas que dizem tudo sobre ti.'},
+      {time:'2–6 s · Produto',visual:'Close-ups cinematográficos dos detalhes, textura e utilização real de '+subject+'. Iluminação de estúdio e profundidade de campo.',voice:'Descobre '+subject+' da '+brand+'.'},
+      {time:'6–11 s · Valor',visual:'Mostrar o benefício principal em contexto, com cortes elegantes e identidade visual consistente.',voice:offerText||'Criado para fazer parte do teu dia a dia.'},
+      {time:'11–15 s · Ação',visual:'Plano final limpo com produto, espaço para logótipo e chamada à ação. Terminar sem elementos visuais excessivos.',voice:goal==='sales'?'Encomenda agora.':goal==='traffic'?'Visita o nosso website.':'Conhece a marca.'}
+    ];
+    const prompt='Criar um anúncio de vídeo '+videoDuration+' para '+brand+', a promover '+subject+'. Público: '+audienceText+'. Estilo: '+videoStyle+'. Formato: '+videoFormat+'. Objetivo: '+goal+'. Identidade visual: respeitar o logótipo, cores e estética da marca; manter o produto fiel à imagem de referência, sem alterar embalagem, proporções ou detalhes. Direção: '+scenes.map(s=>s.time+': '+s.visual+' Locução: '+s.voice).join(' ')+' Música e som adequados à marca, edição profissional, texto legível e chamada à ação no final. Evitar texto inventado, marcas de água e deformações do produto.';
+    setVideoBrief({title:'Vídeo de '+subject,scenes,prompt});
+    setVideoCopied(false);
+  };
+  const copyVideoPrompt=async()=>{if(!videoBrief)return;try{await navigator.clipboard.writeText(videoBrief.prompt);setVideoCopied(true);window.setTimeout(()=>setVideoCopied(false),1800)}catch{}};
+  const downloadVideoBrief=()=>{if(!videoBrief)return;const textContent=videoBrief.title+'\\n\\n'+videoBrief.prompt+'\\n\\n'+videoBrief.scenes.map(s=>s.time+'\\n'+s.visual+'\\nLocução: '+s.voice).join('\\n\\n');const blob=new Blob([textContent],{type:'text/plain;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='ember-video-brief.txt';a.click();URL.revokeObjectURL(url);};
   const generate=()=>{
     const subject=product.trim()||'a tua marca';
     const audienceLine=audience.trim()?'Pensado para '+audience.trim()+'. ':'';
@@ -28,6 +52,39 @@ export default function AdsStudio({ businessName, websiteUrl }: { businessName: 
   const save=()=>{try{localStorage.setItem('ember-ad-draft',JSON.stringify(draft));setSaved(true)}catch{setSaved(false)}};
   const copy=async()=>{if(!campaign)return;try{await navigator.clipboard.writeText(campaign.headline+'\n\n'+campaign.body+'\n\n'+campaign.cta);setCopied(true);window.setTimeout(()=>setCopied(false),1800)}catch{}};
   return <div className="space-y-6">
+    <div className="flex flex-wrap gap-2 rounded-xl border border-white/[.08] bg-[#111312] p-2">
+      <button onClick={()=>setMode('image')} className={'flex items-center gap-2 rounded-lg px-4 py-3 text-xs font-semibold transition '+(mode==='image'?'bg-[#315c40] text-white':'text-neutral-400 hover:bg-white/5')}><ImagePlus size={15}/> Anúncios de imagem</button>
+      <button onClick={()=>setMode('video')} className={'flex items-center gap-2 rounded-lg px-4 py-3 text-xs font-semibold transition '+(mode==='video'?'bg-[#315c40] text-white':'text-neutral-400 hover:bg-white/5')}><Film size={15}/> AI Video Ads <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9px]">NOVO</span></button>
+    </div>
+    {mode==='video'?<>
+      <div className="relative overflow-hidden rounded-[24px] border border-[#69c99a]/20 bg-gradient-to-br from-[#101713] via-[#101211] to-[#090909] p-6 sm:p-8">
+        <div className="absolute -right-12 -top-20 h-64 w-64 rounded-full bg-[#69c99a]/[.08] blur-3xl"/>
+        <div className="relative max-w-2xl"><div className="mb-3 flex items-center gap-2 text-[10px] uppercase tracking-[.22em] text-[#A7C2AA]"><Clapperboard size={14}/> EMBER AI Video Studio</div><h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Transforma produtos em anúncios de vídeo.</h2><p className="mt-3 max-w-xl text-sm leading-6 text-neutral-400">Cria o conceito, guião e storyboard com a identidade da marca. Prepara um briefing pronto para um motor de vídeo IA.</p></div>
+      </div>
+      <div className="grid gap-5 lg:grid-cols-[1fr_.9fr]">
+        <section className="rounded-2xl border border-white/[.08] bg-[#111312] p-5 sm:p-6">
+          <div className="mb-5 flex items-center gap-2"><WandSparkles size={16} className="text-[#8fbd9a]"/><h3 className="text-sm font-semibold">Direção criativa</h3></div>
+          <div className="space-y-4">
+            <label className="block text-xs text-neutral-400">Marca / produto<input value={product} onChange={e=>setProduct(e.target.value)} placeholder="Ex.: Ténis, perfume, coleção de verão…" className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-3 text-sm text-white outline-none focus:border-[#69c99a]/50"/></label>
+            <label className="block text-xs text-neutral-400">Público-alvo<input value={audience} onChange={e=>setAudience(e.target.value)} placeholder="Quem queremos alcançar?" className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-3 text-sm text-white outline-none focus:border-[#69c99a]/50"/></label>
+            <label className="block text-xs text-neutral-400">Oferta / mensagem principal<input value={offer} onChange={e=>setOffer(e.target.value)} placeholder="Ex.: Nova coleção, envio grátis…" className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-3 text-sm text-white outline-none focus:border-[#69c99a]/50"/></label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-xs text-neutral-400">Duração<select value={videoDuration} onChange={e=>setVideoDuration(e.target.value)} className="mt-2 w-full rounded-lg border border-white/10 bg-[#171918] px-3 py-3 text-xs text-white"><option>10 segundos</option><option>15 segundos</option><option>30 segundos</option></select></label>
+              <label className="block text-xs text-neutral-400">Formato<select value={videoFormat} onChange={e=>setVideoFormat(e.target.value)} className="mt-2 w-full rounded-lg border border-white/10 bg-[#171918] px-3 py-3 text-xs text-white"><option>9:16 · Reels / TikTok / Stories</option><option>1:1 · Feed</option><option>16:9 · YouTube / Website</option></select></label>
+            </div>
+            <label className="block text-xs text-neutral-400">Estética<select value={videoStyle} onChange={e=>setVideoStyle(e.target.value)} className="mt-2 w-full rounded-lg border border-white/10 bg-[#171918] px-3 py-3 text-xs text-white"><option>Cinematográfico premium</option><option>UGC · Natural e autêntico</option><option>Minimalista · Produto em destaque</option><option>Dinâmico · Cortes rápidos</option><option>Editorial · Moda e lifestyle</option></select></label>
+            <label className="block text-xs text-neutral-400">Gancho inicial<input value={videoHook} onChange={e=>setVideoHook(e.target.value)} className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-3 text-sm text-white outline-none focus:border-[#69c99a]/50"/></label>
+            <button onClick={generateVideoBrief} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#356c4a] px-4 py-3 text-xs font-semibold text-white transition hover:bg-[#427d58]"><Sparkles size={15}/> Criar conceito e storyboard</button>
+          </div>
+        </section>
+        <section className="rounded-2xl border border-white/[.08] bg-[#111312] p-5 sm:p-6">
+          <div className="mb-5 flex items-center justify-between"><div className="flex items-center gap-2"><Eye size={16} className="text-[#8fbd9a]"/><h3 className="text-sm font-semibold">Storyboard do anúncio</h3></div><span className="text-[9px] uppercase tracking-wider text-neutral-600">{videoDuration} · {videoFormat.split(' · ')[0]}</span></div>
+          {videoBrief?<><div className="space-y-3">{videoBrief.scenes.map((scene,i)=><div key={scene.time} className="rounded-xl border border-white/[.07] bg-black/20 p-4"><div className="mb-2 flex items-center gap-2"><span className="grid h-6 w-6 place-items-center rounded-md bg-[#315c40] text-[10px] font-semibold">{i+1}</span><span className="text-[10px] font-semibold text-[#A7C2AA]">{scene.time}</span></div><p className="text-xs leading-5 text-neutral-300">{scene.visual}</p><p className="mt-2 text-[10px] text-neutral-500">Locução: {scene.voice}</p></div>)}</div><div className="mt-4 flex flex-wrap gap-2"><button onClick={copyVideoPrompt} className="flex items-center gap-2 rounded-lg bg-[#356c4a] px-4 py-2.5 text-xs font-semibold text-white">{videoCopied?<CheckCircle2 size={13}/>:<Copy size={13}/>} {videoCopied?'Prompt copiado':'Copiar prompt IA'}</button><button onClick={downloadVideoBrief} className="flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2.5 text-xs text-neutral-300"><Download size={13}/> Exportar briefing</button></div><div className="mt-4 rounded-lg border border-amber-400/15 bg-amber-400/[.04] p-3"><p className="text-[10px] leading-5 text-amber-100/70">O motor de renderização de vídeo ainda não está ligado. A EMBER prepara o guião e o prompt; não finge que o ficheiro de vídeo já foi gerado.</p></div><details className="mt-4 rounded-lg border border-white/[.07] p-3"><summary className="cursor-pointer text-[10px] font-semibold text-neutral-300">Ver prompt completo para o motor de vídeo</summary><p className="mt-3 whitespace-pre-wrap text-[10px] leading-5 text-neutral-500">{videoBrief.prompt}</p></details></>:<div className="flex min-h-[360px] flex-col items-center justify-center rounded-xl border border-dashed border-white/10 bg-black/20 px-6 text-center"><Film size={24} className="text-neutral-600"/><p className="mt-4 text-sm text-neutral-300">O teu vídeo começa aqui.</p><p className="mt-2 max-w-xs text-xs leading-5 text-neutral-600">Define a marca, o produto e o estilo para criar um storyboard com quatro cenas.</p></div>}
+        </section>
+      </div>
+    </>:null}
+    {mode==='image'?<>
+
     <div className="relative overflow-hidden rounded-[24px] border border-[#69c99a]/20 bg-gradient-to-br from-[#101713] via-[#101211] to-[#090909] p-6 sm:p-8">
       <div className="absolute -right-12 -top-20 h-64 w-64 rounded-full bg-[#69c99a]/[.08] blur-3xl"/>
       <div className="relative max-w-2xl"><div className="mb-3 flex items-center gap-2 text-[10px] uppercase tracking-[.22em] text-[#A7C2AA]"><Megaphone size={14}/> EMBER Ads Studio</div><h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">Cria anúncios que levam clientes ao teu website.</h2><p className="mt-3 max-w-xl text-sm leading-6 text-neutral-400">Prepara a mensagem e a criatividade da campanha num só lugar. Revê tudo antes de publicar.</p></div>
@@ -51,6 +108,7 @@ export default function AdsStudio({ businessName, websiteUrl }: { businessName: 
         <div className="mt-5 flex items-start gap-2 rounded-lg border border-white/[.06] bg-white/[.025] p-3"><Globe2 size={14} className="mt-0.5 shrink-0 text-[#8fbd9a]"/><p className="text-[10px] leading-5 text-neutral-500">Destino previsto: {websiteUrl||'o website publicado da tua empresa'}. A publicação em plataformas externas ainda requer ligação da conta de anúncios.</p></div>
       </section>
     </div>
+    </>:null}
     <div className="rounded-xl border border-white/[.07] bg-[#111312] p-5"><h3 className="text-xs font-semibold text-white">Próxima ligação: contas de anúncios</h3><p className="mt-2 text-xs leading-5 text-neutral-500">A publicação real no Instagram, Facebook, Google ou TikTok será ativada quando as respetivas contas forem ligadas com autorização. Nenhum anúncio será cobrado ou publicado sem confirmação explícita.</p><div className="mt-3 flex flex-wrap gap-2">{['Meta Ads','Google Ads','TikTok Ads'].map(name=><span key={name} className="rounded-full border border-white/10 px-3 py-1.5 text-[10px] text-neutral-500">{name} · Em preparação</span>)}</div></div>
   </div>;
 }
