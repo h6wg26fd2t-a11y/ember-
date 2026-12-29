@@ -33,7 +33,7 @@ export default function LanguageAutoTranslate(){
   if(!script){script=document.createElement('script');script.src='https://translate.google.com/translate_a/element.js?cb=emberGoogleTranslateInit';script.async=true;script.dataset.emberGoogleTranslate='true';document.head.appendChild(script);}
   return()=>{if(window.emberGoogleTranslateInit===init)delete window.emberGoogleTranslateInit;};
  },[language]);
- const change=(value:string)=>{setLanguage(value);try{localStorage.setItem('ember-language',value)}catch{}};
+ const change=(value:string)=>{const target=value==='auto'?browserLanguage():value;try{localStorage.setItem('ember-language',value)}catch{}setGoogleCookie(target);window.location.reload();};
  return <div className="fixed right-3 top-3 z-[120] flex items-center gap-2 rounded-xl border border-white/10 bg-[#111318]/90 px-2.5 py-2 shadow-xl backdrop-blur-xl sm:right-5 sm:top-5">
   <Globe2 size={14} className="shrink-0 text-[#9bb6a0]"/>
   <label htmlFor="ember-language-select" className="sr-only">Idioma da EMBER</label>
