@@ -1357,6 +1357,21 @@ app.get('/site/:slug', (req, res) => {
   return res.type('html').send(published.publishedHtml);
 });
 
+app.get('/robots.txt', (_req, res) => {
+  res.type('text/plain').setHeader('Cache-Control', 'public, max-age=3600');
+  return res.send('User-agent: *\\nAllow: /\\nDisallow: /api/\\nSitemap: https://ember-business-app.onrender.com/sitemap.xml\\n');
+});
+
+app.get('/sitemap.xml', (_req, res) => {
+  const origin = 'https://ember-business-app.onrender.com';
+  const urls = store.db.businessWebsiteDrafts
+    .filter((item) => item.publishedSlug && item.publishedHtml)
+    .map((item) => origin + '/site/' + encodeURIComponent(item.publishedSlug!));
+  const entries = [origin + '/', ...urls].map((url) => '<url><loc>' + url.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</loc></url>').join('');
+  res.type('application/xml').setHeader('Cache-Control', 'public, max-age=300');
+  return res.send('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries + '</urlset>');
+});
+
 // ========================
 // EMBER BUSINESS WEBSITE DRAFTS
 // ========================
