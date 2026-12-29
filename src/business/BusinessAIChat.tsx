@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Mic, MicOff, Plus, Sparkles, User, Volume2, X } from 'lucide-react';
+import { ArrowUp, Mic, MicOff, Plus, Sparkles, User, Volume2 } from 'lucide-react';
 import { api } from '../lib/api.ts';
 
 type ChatMessage = { role: 'user' | 'model'; content: string };
@@ -19,7 +19,6 @@ export default function BusinessAIChat({ workspaceId, businessName }: { workspac
   const [diagnosing, setDiagnosing] = useState(false);
   const [diagnostic, setDiagnostic] = useState('');
   const [listening, setListening] = useState(false);
-  const [voiceSupported, setVoiceSupported] = useState(true);
   const recognitionRef = useRef<any>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -64,7 +63,6 @@ export default function BusinessAIChat({ workspaceId, businessName }: { workspac
     }
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      setVoiceSupported(false);
       setDiagnostic('O ditado por voz não está disponível neste navegador. Podes continuar a escrever normalmente.');
       return;
     }
@@ -121,7 +119,7 @@ export default function BusinessAIChat({ workspaceId, businessName }: { workspac
   return <section className="ember-ai-panel relative mx-auto flex min-h-[min(820px,calc(100dvh-180px))] max-w-5xl flex-col overflow-hidden rounded-[26px] border border-[#c4a66e]/20 bg-[radial-gradient(ellipse_at_50%_-20%,rgba(196,166,110,.12),transparent_58%),#0d0d0e] shadow-[0_28px_100px_rgba(0,0,0,.34)]">
     <div className="flex items-center justify-between border-b border-white/[.07] px-4 py-4 sm:px-6">
       <div className="flex items-center gap-3">
-        <div className="grid h-9 w-9 place-items-center rounded-xl border border-[#c4a66e]/35 bg-[#c4a66e]/[.07] text-[#e2c58d]"><span className="text-sm font-semibold">E</span></div>
+        <div className="grid h-9 w-9 place-items-center rounded-xl border border-[#c4a66e]/35 bg-[#c4a66e]/[.07] text-[#e2c58d]"><svg viewBox="0 0 32 32" className="h-5 w-5" aria-hidden="true"><path d="M24 5H9.5A3.5 3.5 0 0 0 6 8.5v15A3.5 3.5 0 0 0 9.5 27H24M7 16h13M7 9h17M7 23h17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
         <div><div className="text-sm font-medium tracking-wide">EMBER AI</div><div className="mt-1 text-[10px] text-neutral-500">Assistente de {businessName || 'negócio'}</div></div>
       </div>
       <div className="flex items-center gap-2">
