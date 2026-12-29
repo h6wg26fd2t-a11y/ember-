@@ -353,10 +353,10 @@ describe('EMBER Business authentication', () => {
     await user.type(await screen.findByPlaceholderText('nome@empresa.pt'), 'kai@ember.test');
     await user.type(screen.getByPlaceholderText('Mínimo 8 caracteres'), 'CorrectPass123!');
     await user.click(screen.getByRole('button', { name: 'Entrar na EMBER' }));
-    expect(await screen.findByRole('button', { name: 'Inteligență' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Inteligência' })).toBeInTheDocument();
     expect(localStorage.getItem('ember-token')).toBe('login-token');
 
-    await user.click(screen.getByRole('button', { name: 'Deconectare' }));
+    await user.click(screen.getByRole('button', { name: 'Terminar sessão' }));
     expect(await screen.findByRole('heading', { name: 'A tua conta EMBER' })).toBeInTheDocument();
     expect(localStorage.getItem('ember-token')).toBeNull();
   });
