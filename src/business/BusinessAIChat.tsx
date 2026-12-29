@@ -132,7 +132,7 @@ export default function BusinessAIChat({ workspaceId, businessName }: { workspac
       {!messages.length ? <div className="mx-auto flex min-h-[500px] max-w-2xl flex-col items-center justify-center py-7 text-center">
         <div className="relative mb-8 grid h-48 w-48 place-items-center">
           <div className={'absolute inset-0 rounded-full border '+(listening?'border-[#68e4f2]/55 animate-ping':'border-[#68e4f2]/15')}/>
-          <div className="absolute inset-3 rounded-full border border-[#68e4f2]/20 shadow-[0_0_70px_rgba(139,124,255,.12)]"/>
+          <div className="ember-aurora-ring absolute inset-3 rounded-full border border-[#68e4f2]/20 shadow-[0_0_70px_rgba(139,124,255,.12)]"/>
           <div className="absolute inset-7 rounded-full bg-[radial-gradient(circle_at_36%_28%,rgba(255,255,255,.22),rgba(139,124,255,.12)_34%,rgba(25,21,15,.9)_72%)] shadow-[inset_0_0_35px_rgba(104,228,242,.1),0_0_55px_rgba(104,228,242,.16)]"/>
           <div className="relative grid h-20 w-20 place-items-center rounded-full border border-[#a8a0ff]/40 bg-[#111329]/80 text-[#a8a0ff] shadow-[0_0_35px_rgba(139,124,255,.18)]"><Sparkles size={30} strokeWidth={1.35}/></div>
           <div className="absolute -right-1 top-9 h-2 w-2 rounded-full bg-[#78e9ee] shadow-[0_0_15px_#78e9ee]"/>
