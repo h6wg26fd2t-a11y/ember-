@@ -44,6 +44,59 @@ describe('Business website draft API', () => {
     expect(other.body.draft).toBeNull();
   });
 
+  it('records public orders using product details from the published catalogue', async () => {
+    const { token } = await ctx.registerUser({ email: 'public-order@ember.test', username: 'public_order_owner' });
+    const auth = { Authorization: `Bearer ${token}` };
+    await request(ctx.app).get('/api/business/website/draft').set(auth).expect(200);
+    const draft = {
+      brand: 'North Studio',
+      headline: 'Essentials, made to last.',
+      products: [{ name: 'Hoodie', description: 'Soft cotton hoodie', price: '79 €' }],
+      showContact: true,
+    };
+    await request(ctx.app).post('/api/business/website/publish').set(auth).send({ draft }).expect(200);
+    const published = ctx.store.db.businessWebsiteDrafts[0];
+    expect(published.publishedSlug).toBeTruthy();
+
+    const submitted = await request(ctx.app)
+      .post(`/api/public/sites/${published.publishedSlug}/orders`)
+      .send({
+        customer: { name: 'Cliente Teste', email: 'cliente@example.com', address: 'Rua Central 12, Ponta Delgada' },
+        items: [{ productIndex: 0, quantity: 2 }],
+      })
+      .expect(201);
+
+    expect(submitted.body.ok).toBe(true);
+    expect(ctx.store.db.businessOrders).toHaveLength(1);
+    expect(ctx.store.db.businessOrders[0]).toMatchObject({
+      workspaceId: published.workspaceId,
+      siteSlug: published.publishedSlug,
+      customer: { name: 'Cliente Teste', email: 'cliente@example.com' },
+      items: [{ productName: 'Hoodie', quantity: 2, priceLabel: '79 €' }],
+      status: 'pending',
+    });
+    const listed = await request(ctx.app).get('/api/business/orders').set(auth).expect(200);
+    expect(listed.body.orders).toHaveLength(1);
+  });
+
+  it('rejects public orders with invalid products or quantities', async () => {
+    const { token } = await ctx.registerUser({ email: 'invalid-order@ember.test', username: 'invalid_order_owner' });
+    const auth = { Authorization: `Bearer ${token}` };
+    await request(ctx.app).get('/api/business/website/draft').set(auth).expect(200);
+    await request(ctx.app).post('/api/business/website/publish').set(auth).send({
+      draft: { brand: 'North Studio', products: [{ name: 'Hoodie', price: '79 €' }] },
+    }).expect(200);
+    const slug = ctx.store.db.businessWebsiteDrafts[0].publishedSlug;
+    const customer = { name: 'Cliente Teste', email: 'cliente@example.com', address: 'Rua Central 12' };
+    await request(ctx.app).post(`/api/public/sites/${slug}/orders`).send({
+      customer, items: [{ productIndex: 5, quantity: 1 }],
+    }).expect(400);
+    await request(ctx.app).post(`/api/public/sites/${slug}/orders`).send({
+      customer, items: [{ productIndex: 0, quantity: 21 }],
+    }).expect(400);
+    expect(ctx.store.db.businessOrders).toHaveLength(0);
+  });
+
   it('rejects unauthenticated, malformed and oversized drafts', async () => {
     await request(ctx.app).get('/api/business/website/draft').expect(401);
     const { token } = await ctx.registerUser({ email: 'website-validation@ember.test', username: 'website_validation' });
