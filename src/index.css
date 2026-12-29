@@ -451,3 +451,70 @@
   .ember-overview-growth { padding:16px 14px; }
   .ember-overview-priority { padding-top:27px; }
 }
+
+/* Mobile overview: give the growth tree a clear focal point without changing desktop. */
+@media (max-width:640px) {
+  .ember-overview-growth {
+    position:relative;
+    margin-top:20px;
+    padding:20px 17px 18px;
+    overflow:hidden;
+    border-color:rgba(137,174,144,.22);
+    border-radius:16px;
+    background:
+      radial-gradient(ellipse at 50% 20%,rgba(92,132,99,.13),transparent 58%),
+      linear-gradient(155deg,rgba(24,36,27,.88),rgba(15,21,17,.92));
+    box-shadow:inset 0 1px rgba(220,238,222,.035),0 12px 30px rgba(0,0,0,.16);
+  }
+  .ember-overview-growth::before {
+    content:"A TUA ÁRVORE";
+    display:block;
+    margin-bottom:13px;
+    color:#a5bca9;
+    font-size:9px;
+    font-weight:600;
+    letter-spacing:.2em;
+  }
+  .ember-overview-growth > div {
+    gap:17px;
+  }
+  .ember-overview-growth > div > div:first-child {
+    flex-direction:column;
+    align-items:center;
+    gap:9px;
+    text-align:center;
+  }
+  .ember-overview-growth svg {
+    width:116px;
+    height:116px;
+    filter:drop-shadow(0 7px 15px rgba(91,132,99,.16));
+  }
+  .ember-overview-growth > div > div:first-child > div > div:first-child {
+    font-size:9px;
+    letter-spacing:.18em;
+  }
+  .ember-overview-growth > div > div:first-child > div > div:nth-child(2) {
+    margin-top:5px;
+    font-size:15px;
+  }
+  .ember-overview-growth > div > div:first-child > div > div:nth-child(3) {
+    margin-top:5px;
+    font-size:10px;
+  }
+  .ember-overview-growth > div > div:last-child {
+    padding-top:14px;
+    border-top:1px solid rgba(164,190,168,.12);
+  }
+  .ember-overview-growth > div > div:last-child > div:first-child {
+    font-size:10px;
+  }
+  .ember-overview-growth > div > div:last-child > div:nth-child(2) {
+    height:6px;
+  }
+  .ember-overview-growth > div > div:last-child p {
+    margin-top:9px;
+    font-size:10px;
+    line-height:1.6;
+    text-align:center;
+  }
+}
