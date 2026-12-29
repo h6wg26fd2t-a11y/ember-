@@ -249,13 +249,13 @@
   }
 }
 
-/* EMBER Business — restrained champagne aura and premium motion */
+/* EMBER Business — vibrant aurora identity and premium motion */
 .ember-business-shell {
   position: relative;
   isolation: isolate;
   background:
-    radial-gradient(ellipse at 82% 0%, rgba(185, 154, 97, .075), transparent 34rem),
-    radial-gradient(ellipse at 12% 38%, rgba(185, 154, 97, .035), transparent 30rem),
+    radial-gradient(ellipse at 82% 0%, rgba(139, 124, 255, .16), transparent 34rem),
+    radial-gradient(ellipse at 12% 38%, rgba(104, 228, 242, .10), transparent 30rem),
     #090909;
 }
 .ember-business-shell::before {
@@ -265,7 +265,7 @@
   height: 34rem;
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(ellipse at center, rgba(196, 166, 110, .075), transparent 68%);
+  background: radial-gradient(ellipse at center, rgba(104, 228, 242, .12), transparent 68%);
   filter: blur(28px);
   animation: emberAuraDrift 18s ease-in-out infinite alternate;
 }
@@ -273,8 +273,8 @@
   transition: border-color 220ms ease, background-color 220ms ease, transform 220ms ease, box-shadow 220ms ease;
 }
 .ember-business-shell main .rounded-xl:hover {
-  border-color: rgba(196, 166, 110, .2);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, .16), 0 0 24px rgba(185, 154, 97, .035);
+  border-color: rgba(139, 124, 255, .28);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .16), 0 0 24px rgba(240, 128, 255, .07);
 }
 .ember-business-shell main h1 {
   background: linear-gradient(110deg, #f1f0ff 5%, #a8a0ff 48%, #f1f0ff 92%);
@@ -302,7 +302,7 @@
 }
 
 
-/* EMBER visual layer — cinematic champagne lighting, depth and editorial dashboard surfaces */
+/* EMBER visual layer — aurora lighting, depth and editorial dashboard surfaces */
 .ember-business-shell {
   background:
     radial-gradient(ellipse 58rem 34rem at 76% -8%, rgba(139,124,255,.16), transparent 68%),
@@ -367,11 +367,11 @@
 .ember-business-shell main > div.mx-auto { max-width:1440px; }
 .ember-dashboard-hero { box-shadow:0 24px 80px rgba(0,0,0,.32), inset 0 1px rgba(255,255,255,.06); background:#111; }
 .ember-dashboard-hero:after { content:""; position:absolute; inset:0; pointer-events:none; border-radius:inherit; background:linear-gradient(115deg,rgba(139,124,255,.14),transparent 35%,transparent 75%,rgba(240,128,255,.09)); }
-.ember-business-shell main .rounded-xl.border-white\/\[\.07\] { border-color:rgba(104,228,242,.12); background:linear-gradient(145deg,rgba(25,24,21,.94),rgba(14,14,14,.96)); box-shadow:0 12px 35px rgba(0,0,0,.16),inset 0 1px rgba(255,255,255,.025); }
+.ember-business-shell main .rounded-xl.border-white\/\[\.07\] { border-color:rgba(104,228,242,.12); background:linear-gradient(145deg,rgba(23,24,42,.94),rgba(12,13,22,.96)); box-shadow:0 12px 35px rgba(0,0,0,.16),inset 0 1px rgba(255,255,255,.025); }
 .ember-business-shell main .rounded-xl.border-white\/\[\.07\]:hover { border-color:rgba(139,124,255,.32); transform:translateY(-2px); }
 .ember-business-shell main .grid.gap-3.sm\:grid-cols-3 > div { min-height:132px; position:relative; overflow:hidden; }
 .ember-business-shell main .grid.gap-3.sm\:grid-cols-3 > div:after { content:""; position:absolute; width:100px; height:100px; right:-38px; bottom:-48px; border-radius:50%; border:1px solid rgba(104,228,242,.12); box-shadow:0 0 0 14px rgba(104,228,242,.025),0 0 0 29px rgba(240,128,255,.02); pointer-events:none; }
-.ember-business-shell aside { background:linear-gradient(180deg,#11100e 0%,#090909 100%); border-color:rgba(104,228,242,.12); }
+.ember-business-shell aside { background:linear-gradient(180deg,#10111d 0%,#090909 100%); border-color:rgba(104,228,242,.12); }
 .ember-business-shell aside nav button { border-radius:12px; }
 .ember-business-shell aside nav button[class*="bg-\\[\\#8b7cff\\]"] { box-shadow:inset 2px 0 #8b7cff; }
 @media(max-width:640px){.ember-dashboard-hero,.ember-dashboard-hero>div.relative{min-height:320px}.ember-dashboard-hero>div.absolute.bg-cover{background-position:62% center!important}.ember-dashboard-hero h2{font-size:32px}.ember-business-shell main > div.mx-auto{padding-top:24px}}
