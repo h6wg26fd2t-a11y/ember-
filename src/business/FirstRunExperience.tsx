@@ -68,7 +68,7 @@ export default function FirstRunExperience({ onStartWebsite }: { onStartWebsite:
       `}</style>
       {phase === 'intro' ? (
         <div className="w-full max-w-sm text-center">
-          <div className="ember-intro-mark mx-auto grid h-20 w-20 place-items-center rounded-[26px] border border-[#68e4f2]/40 bg-[#68e4f2]/[.07] shadow-[0_0_90px_rgba(104,228,242,.13)]">
+          <div className="ember-intro-mark mx-auto grid h-20 w-20 place-items-center rounded-[26px] border border-[#68e4f2]/40 bg-[#3f8b62]/[.07] shadow-[0_0_90px_rgba(104,228,242,.13)]">
             <svg viewBox="0 0 32 32" className="h-10 w-10" aria-hidden="true"><path d="M24 5H9.5A3.5 3.5 0 0 0 6 8.5v15A3.5 3.5 0 0 0 9.5 27H24M7 16h13M7 9h17M7 23h17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
           </div>
           <div className="ember-intro-line mx-auto mt-8 h-px w-32 bg-gradient-to-r from-transparent via-[#68e4f2] to-transparent" />
@@ -78,7 +78,7 @@ export default function FirstRunExperience({ onStartWebsite }: { onStartWebsite:
         </div>
       ) : phase === 'ai' ? (
         <div className="ember-setup-panel my-auto w-full max-w-3xl rounded-[28px] border border-[#68e4f2]/25 bg-[#101011] p-7 text-center shadow-[0_28px_100px_rgba(0,0,0,.6)] sm:p-10">
-          <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl border border-[#68e4f2]/35 bg-[#68e4f2]/[.08] text-[#78e9ee] shadow-[0_0_55px_rgba(104,228,242,.12)]"><Sparkles size={27}/></div>
+          <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl border border-[#68e4f2]/35 bg-[#3f8b62]/[.08] text-[#78e9ee] shadow-[0_0_55px_rgba(104,228,242,.12)]"><Sparkles size={27}/></div>
           <p className="mt-7 text-[10px] tracking-[.38em] text-[#68e4f2]">EMBER AI · WEBSITE STUDIO</p>
           <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Projeto criado.</h2>
           <p className="mx-auto mt-4 max-w-md text-sm leading-6 text-neutral-400">O teu espaço está preparado. Podes agora conversar com a EMBER AI, consultar a análise do negócio ou começar a criar o website.</p>
@@ -99,14 +99,14 @@ export default function FirstRunExperience({ onStartWebsite }: { onStartWebsite:
               <div className="rounded-xl border border-white/[.08] bg-black/20 p-3 sm:col-span-2"><div className="text-xs font-medium text-[#78e9ee]">Settings</div><p className="mt-1 text-[11px] leading-5 text-neutral-500">Gere o perfil da empresa, convites, equipa e permissões do workspace.</p></div>
             </div>
           </div>
-          <button type="button" onClick={() => onStartWebsite({ projectName: projectName.trim(), description: description.trim(), projectType })} className="mt-7 flex w-full items-center justify-center gap-2 rounded-xl bg-[#68e4f2] px-5 py-4 text-sm font-semibold text-black transition hover:bg-[#68e4f2]">Conversar com a minha EMBER AI <ArrowRight size={16}/></button>
+          <button type="button" onClick={() => onStartWebsite({ projectName: projectName.trim(), description: description.trim(), projectType })} className="mt-7 flex w-full items-center justify-center gap-2 rounded-xl bg-[#3f8b62] px-5 py-4 text-sm font-semibold text-white transition hover:bg-[#3f8b62]">Conversar com a minha EMBER AI <ArrowRight size={16}/></button>
           <p className="mt-4 text-[10px] leading-5 text-neutral-600">A IA propõe a primeira versão. Tu manténs o controlo e aprovas cada alteração.</p>
         </div>
       ) : (
         <div className="ember-setup-panel my-auto w-full max-w-2xl rounded-[28px] border border-white/10 bg-[#101011] p-5 shadow-[0_28px_100px_rgba(0,0,0,.6)] sm:p-9">
           <div className="mb-8 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="grid h-10 w-10 place-items-center rounded-xl border border-[#68e4f2]/30 bg-[#68e4f2]/[.07] text-[#78e9ee]"><Sparkles size={18}/></div>
+              <div className="grid h-10 w-10 place-items-center rounded-xl border border-[#68e4f2]/30 bg-[#3f8b62]/[.07] text-[#78e9ee]"><Sparkles size={18}/></div>
               <div><p className="text-[10px] tracking-[.3em] text-[#68e4f2]">PRIMEIRO ACESSO</p><p className="mt-1 text-xs text-neutral-500">Vamos preparar o teu workspace</p></div>
             </div>
             <span className="rounded-full border border-white/10 px-3 py-1 text-[10px] text-neutral-500">01 / 01</span>
@@ -130,7 +130,7 @@ export default function FirstRunExperience({ onStartWebsite }: { onStartWebsite:
                 </label>
               </div>
             </div>
-            <div className="rounded-2xl border border-[#68e4f2]/20 bg-[#68e4f2]/[.035] p-5">
+            <div className="rounded-2xl border border-[#68e4f2]/20 bg-[#3f8b62]/[.035] p-5">
               <div className="mb-4 flex items-center gap-2 text-sm font-medium"><Target size={16} className="text-[#78e9ee]"/> Primeira meta</div>
               <label className="mb-4 block text-xs text-neutral-400">O que queres alcançar?
                 <input required maxLength={80} value={goalTitle} onChange={e=>setGoalTitle(e.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#090909] px-4 py-3 text-sm text-white"/>
@@ -145,7 +145,7 @@ export default function FirstRunExperience({ onStartWebsite }: { onStartWebsite:
               </div>
             </div>
             {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
-            <button type="submit" disabled={saving} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#68e4f2] px-5 py-4 text-sm font-semibold text-black transition hover:bg-[#68e4f2] disabled:cursor-wait disabled:opacity-60">
+            <button type="submit" disabled={saving} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#3f8b62] px-5 py-4 text-sm font-semibold text-white transition hover:bg-[#3f8b62] disabled:cursor-wait disabled:opacity-60">
               {saving ? 'A guardar no teu workspace…' : 'Criar projeto e definir meta'} {!saving && <ArrowRight size={16}/>}
             </button>
             <p className="flex items-center justify-center gap-2 text-center text-[10px] leading-5 text-neutral-600"><Flag size={12}/> Podes alterar estes dados mais tarde no teu workspace.</p>
