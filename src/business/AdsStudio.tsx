@@ -13,6 +13,9 @@ export default function AdsStudio({ businessName, websiteUrl }: { businessName: 
   const [campaign,setCampaign]=useState<{headline:string;body:string;cta:string}|null>(null);
   const [imageDataUrl,setImageDataUrl]=useState('');
   const [imageError,setImageError]=useState('');
+  const [imageGenerating,setImageGenerating]=useState(false);
+  const [imageCostConfirmed,setImageCostConfirmed]=useState(false);
+  const [generatedImageError,setGeneratedImageError]=useState('');
   const [saved,setSaved]=useState(false);
   const [copied,setCopied]=useState(false);
   const [mode,setMode]=useState<'image'|'video'>('image');
@@ -68,6 +71,26 @@ export default function AdsStudio({ businessName, websiteUrl }: { businessName: 
     }finally{setVideoGenerating(false);}
   };
   const downloadVideoBrief=()=>{if(!videoBrief)return;const textContent=videoBrief.title+'\\n\\n'+videoBrief.prompt+'\\n\\n'+videoBrief.scenes.map(s=>s.time+'\\n'+s.visual+'\\nLocução: '+s.voice).join('\\n\\n');const blob=new Blob([textContent],{type:'text/plain;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='ember-video-brief.txt';a.click();URL.revokeObjectURL(url);};
+  const generateActualImage=async()=>{
+    if(!product.trim()||!imageCostConfirmed||imageGenerating)return;
+    setImageGenerating(true);setGeneratedImageError('');
+    try{
+      const prompt=[
+        'Create a premium, photorealistic advertising image for a real ecommerce brand.',
+        'Brand: '+(businessName||'the brand')+'. Product: '+product+'. Audience: '+(audience||'style-conscious customers')+'. Offer: '+(offer||'no specific offer')+'.',
+        'Visual direction: '+tone+'. Campaign objective: '+goal+'. Platform: '+platform+'.',
+        'Create a polished commercial campaign visual with strong art direction, beautiful lighting, realistic materials, professional composition and a clear focal point.',
+        'If a reference product image is supplied, preserve the exact product design, proportions, packaging, colours and details. Do not invent logos, prices, claims or product features.',
+        'Avoid gibberish typography. Leave clean negative space for campaign copy to be added by the ad layout. No watermarks.',
+        'Aspect ratio: '+(platform==='Instagram e Facebook'?'4:5':platform==='TikTok Ads'?'9:16':'16:9')+'.'
+      ].join(' ');
+      const aspectRatio=platform==='Instagram e Facebook'?'4:5':platform==='TikTok Ads'?'9:16':'16:9';
+      const result=await api.generateBusinessAdImage({prompt,aspectRatio,confirmCost:true,imageDataUrl:imageDataUrl||undefined});
+      setImageDataUrl(result.imageDataUrl);
+      setSaved(false);
+    }catch(error){setGeneratedImageError(error instanceof Error?error.message:'Não foi possível gerar a imagem. Tenta novamente mais tarde.');}
+    finally{setImageGenerating(false);}
+  };
   const generate=()=>{
     const subject=product.trim()||'a tua marca';
     const audienceLine=audience.trim()?'Pensado para '+audience.trim()+'. ':'';
@@ -139,6 +162,13 @@ export default function AdsStudio({ businessName, websiteUrl }: { businessName: 
           <div className="grid gap-3 sm:grid-cols-2"><label className="block text-xs text-neutral-400">Objetivo<select value={goal} onChange={e=>setGoal(e.target.value as Goal)} className="mt-2 w-full rounded-lg border border-white/10 bg-[#171918] px-3 py-3 text-xs text-white"><option value="sales">Gerar vendas</option><option value="traffic">Levar visitas ao website</option><option value="awareness">Aumentar reconhecimento</option></select></label><label className="block text-xs text-neutral-400">Canal<select value={platform} onChange={e=>setPlatform(e.target.value)} className="mt-2 w-full rounded-lg border border-white/10 bg-[#171918] px-3 py-3 text-xs text-white"><option>Instagram e Facebook</option><option>Google Ads</option><option>TikTok Ads</option></select></label></div>
           <label className="block text-xs text-neutral-400">Imagem do anúncio <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>handleImageChange(e.target.files?.[0])} className="mt-2 block w-full cursor-pointer rounded-lg border border-white/10 bg-black/30 px-3 py-3 text-xs text-neutral-300 file:mr-3 file:rounded-md file:border-0 file:bg-[#315c40] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-white"/><span className="mt-1 block text-[10px] text-neutral-600">PNG, JPG ou WebP · máximo 1,5 MB. A imagem fica neste dispositivo.</span>{imageError&&<span role="alert" className="mt-1 block text-[10px] text-red-400">{imageError}</span>}</label>
           <label className="block text-xs text-neutral-400">Estilo de comunicação<select value={tone} onChange={e=>setTone(e.target.value)} className="mt-2 w-full rounded-lg border border-white/10 bg-[#171918] px-3 py-3 text-xs text-white"><option>Premium e direto</option><option>Descontraído</option></select></label>
+          <div className="rounded-xl border border-[#69c99a]/20 bg-[#0b100d] p-4">
+            <p className="text-xs font-semibold text-white">Criar imagem publicitária com IA</p>
+            <p className="mt-1 text-[10px] leading-5 text-neutral-400">Gera uma criatividade original com Gemini, usando a imagem de referência se adicionaste uma.</p>
+            <label className="mt-3 flex items-start gap-2 text-[10px] leading-5 text-neutral-300"><input type="checkbox" checked={imageCostConfirmed} onChange={e=>setImageCostConfirmed(e.target.checked)} className="mt-1 accent-[#69c99a]"/> Aceito uma eventual cobrança da Google pela geração da imagem.</label>
+            <button onClick={generateActualImage} disabled={!product.trim()||!imageCostConfirmed||imageGenerating} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#356c4a] px-4 py-3 text-xs font-semibold text-white disabled:opacity-40">{imageGenerating?'A gerar imagem…':'Gerar imagem com IA'}</button>
+            {generatedImageError&&<p role="alert" className="mt-2 text-[10px] text-red-300">{generatedImageError}</p>}
+          </div>
           <button onClick={generate} disabled={!product.trim()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#356c4a] px-4 py-3 text-xs font-semibold text-white transition hover:bg-[#427d58] disabled:cursor-not-allowed disabled:opacity-40"><Sparkles size={15}/> Gerar anúncio</button>
         </div>
       </section>
