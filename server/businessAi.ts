@@ -39,7 +39,7 @@ function isRejectedGeminiKey(error: unknown): boolean {
 export async function replyAsBusinessAI(input: {
   messages: BusinessChatMessage[];
   business: { name: string; projectName: string; projectType: string; description: string; goal: string };
-  sales: { revenue: number; orders: number; averageOrderValue: number; currency: string; topProducts: Array<{ name: string; revenue: number }> };
+  sales: { revenue: number; orders: number; averageOrderValue: number; currency: string; hasMixedCurrencies: boolean; topProducts: Array<{ name: string; revenue: number }> };
 }): Promise<string> {
   const apiKeys = configuredGeminiApiKeys();
   if (apiKeys.length === 0) throw new Error('AI_NOT_CONFIGURED');
@@ -59,6 +59,9 @@ export async function replyAsBusinessAI(input: {
     'CONTEXTO DO WORKSPACE (dados fornecidos pela aplicação):',
     JSON.stringify(input.business),
     'RESUMO DE VENDAS (apenas se houver dados importados):',
+    input.sales.hasMixedCurrencies
+      ? 'ATENÇÃO: os dados contêm várias moedas. Não somes valores, não calcules receita nem valor médio e não compares a faturação de produtos. Explica que é necessário separar os dados por moeda antes de tirar conclusões financeiras.'
+      : 'Os valores monetários estão na mesma moeda e podem ser analisados em conjunto.',
     JSON.stringify(input.sales),
     'Conversa recente:',
   ].join('\n');
