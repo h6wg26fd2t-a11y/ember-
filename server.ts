@@ -1237,10 +1237,11 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
   }).then((reply) => res.json({ reply, provider: 'gemini' })).catch((error: unknown) => {
     const code = error instanceof Error ? error.message : '';
     const errorRecord = error && typeof error === 'object' ? error as { status?: unknown; code?: unknown; message?: unknown; name?: unknown } : {};
-    const providerStatus = Number(errorRecord.status ?? errorRecord.code ?? 0) || 0;
     const safeMessage = String(errorRecord.message ?? code ?? 'Unknown Gemini error')
       .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_API_KEY]')
       .slice(0, 400);
+    const providerStatus = Number(errorRecord.status ?? errorRecord.code ?? 0)
+      || Number(safeMessage.match(/(?:\"code\"|\"status\"|code|status)[\\\"':= ]+(429|500|502|503|504)/i)?.[1] ?? 0);
     console.error('[EMBER AI] Gemini request failed', {
       name: String(errorRecord.name ?? 'Error').slice(0, 80),
       status: providerStatus,
