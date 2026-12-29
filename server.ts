@@ -52,7 +52,7 @@ import { runDueBusinessAutomations } from './server/businessAutomations.ts';
 import { Pool } from 'pg';
 import { createSnapshotSync, loadUpload, restoreSnapshot, saveUpload, type Queryable } from './server/pgPersistence.ts';
 import { generateWebsiteCopy } from './server/websiteAi.ts';
-import { diagnoseGeminiConnection, replyAsBusinessAI } from './server/businessAi.ts';
+import { diagnoseGeminiConnection, hasGeminiApiKey, replyAsBusinessAI } from './server/businessAi.ts';
 import {
   canManageMember,
   canManageRole,
@@ -1133,7 +1133,7 @@ app.post('/api/business/ai/diagnostics', requireAuth, async (req: AuthedRequest,
   setRateLimitHeaders(res, limit);
   if (!limit.allowed) return res.status(429).json({ ok: false, code: 'DIAGNOSTICS_RATE_LIMITED', error: 'Aguarda um minuto antes de repetir o diagnóstico.' });
 
-  if (!process.env.GEMINI_API_KEY?.trim()) {
+  if (!hasGeminiApiKey()) {
     return res.status(503).json({ ok: false, configured: false, code: 'AI_NOT_CONFIGURED', error: 'O servidor não recebeu GEMINI_API_KEY neste serviço/deploy.' });
   }
 
@@ -1152,7 +1152,8 @@ app.post('/api/business/ai/diagnostics', requireAuth, async (req: AuthedRequest,
       .slice(0, 300);
     const invalidKey = /API_KEY_INVALID|API key not valid|invalid api key/i.test(raw);
     const code = invalidKey || status === 401 || status === 403 ? 'GEMINI_AUTH_REJECTED'
-      : status === 429 ? 'GEMINI_QUOTA_OR_RATE_LIMIT'
+       : status === 429 ? 'GEMINI_QUOTA_OR_RATE_LIMIT'
+      : status === 503 ? 'GEMINI_TEMPORARILY_UNAVAILABLE'
       : status === 404 ? 'GEMINI_MODEL_UNAVAILABLE'
       : 'GEMINI_REQUEST_FAILED';
     console.error('[EMBER AI] Gemini diagnostics failed', { code, status, message: raw });
@@ -1160,9 +1161,11 @@ app.post('/api/business/ai/diagnostics', requireAuth, async (req: AuthedRequest,
       ok: false, configured: true, provider: 'Google Gemini', code, providerStatus: status || null,
       error: invalidKey || status === 401 || status === 403
         ? 'O Google está a rejeitar a chave configurada: API_KEY_INVALID. A variável existe, mas o valor não é uma chave Gemini válida.'
-        : status === 429
+         : status === 429
           ? 'A autenticação chegou ao Gemini, mas a quota ou limite de pedidos foi atingido.'
-          : status === 404
+          : status === 503
+            ? 'O Gemini está temporariamente sobrecarregado. A EMBER já tentou novamente; aguarda um pouco e tenta outra vez.'
+            : status === 404
             ? 'A chave foi aceite pelo serviço, mas o modelo/API pedido não está disponível.'
             : 'O servidor tentou contactar o Gemini, mas o pedido falhou.',
       detail: raw,
@@ -1247,6 +1250,7 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
     if (code === 'AI_INVALID_RESPONSE') return res.status(502).json({ error: 'A EMBER AI devolveu uma resposta inválida. Tenta novamente.' });
     if (providerStatus === 401 || providerStatus === 403) return res.status(502).json({ error: 'O Google Gemini recusou a chave da API. Confirma a chave e as permissões no Google AI Studio.' });
     if (providerStatus === 429) return res.status(503).json({ error: 'A EMBER AI atingiu o limite de utilização do Gemini. Verifica a quota e tenta novamente mais tarde.' });
+    if (providerStatus === 503 || /UNAVAILABLE|high demand|temporarily unavailable/i.test(safeMessage)) return res.status(503).json({ error: 'O Gemini está temporariamente sobrecarregado. A EMBER tentou novamente automaticamente; espera um pouco e volta a enviar a mensagem.' });
     if (providerStatus === 404) return res.status(502).json({ error: 'O modelo Gemini configurado não está disponível para esta chave ou API.' });
     return res.status(502).json({ error: 'Não foi possível contactar a EMBER AI agora. Consulta os registos do servidor para identificar a causa.' });
   });
