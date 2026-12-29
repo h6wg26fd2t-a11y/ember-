@@ -82,7 +82,8 @@ export function previewSalesCsv(csv: string): CsvPreview {
   }
   const lines = csv.replace(/^\uFEFF/, "").split(/\r?\n/).filter((line) => line.trim());
   if (lines.length < 2) throw new Error("CSV must contain a header and at least one order.");
-  const headers = splitCsvLine(lines[0]).map((h) => h.toLowerCase().replace(/[\s-]+/g, "_"));
+  const delimiter = detectCsvDelimiter(lines[0]);
+  const headers = splitCsvLine(lines[0], delimiter).map((h) => h.toLowerCase().replace(/[\s-]+/g, "_"));
   const indexes: Record<string, number> = {};
   for (const [field, names] of Object.entries(aliases)) {
     indexes[field] = headers.findIndex((h) => names.includes(h));
@@ -105,13 +106,12 @@ export function previewSalesCsv(csv: string): CsvPreview {
     const get = (field: string) => indexes[field] >= 0 ? (cells[indexes[field]] ?? "").trim() : "";
     const orderId = get("orderId");
     const date = parseDate(get("date"));
-    const rawTotal = get("total").replace(/[€$£\s]/g, "").replace(",", ".");
-    const total = Number(rawTotal);
+    const total = parseSalesAmount(get("total"));
     const currency = (get("currency") || "EUR").toUpperCase();
     let invalid = false;
     if (!orderId) { issues.push({ row: i + 1, field: "orderId", message: "Order ID is required." }); invalid = true; }
     if (!date) { issues.push({ row: i + 1, field: "date", message: "Date is invalid." }); invalid = true; }
-    if (!rawTotal || !Number.isFinite(total) || total < 0) { issues.push({ row: i + 1, field: "total", message: "Total must be a non-negative number." }); invalid = true; }
+    if (!get("total") || !Number.isFinite(total) || total < 0) { issues.push({ row: i + 1, field: "total", message: "Total must be a non-negative number." }); invalid = true; }
     if (!/^[A-Z]{3}$/.test(currency)) { issues.push({ row: i + 1, field: "currency", message: "Currency must be a 3-letter code." }); invalid = true; }
     if (invalid) continue;
     if (seen.has(orderId)) { duplicates.push(orderId); continue; }
