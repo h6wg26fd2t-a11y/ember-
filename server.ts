@@ -1293,6 +1293,83 @@ app.post('/api/business/website/generate', requireAuth, (req: AuthedRequest, res
 });
 
 // ========================
+// EMBER BUSINESS AI VIDEO ADS
+// ========================
+const businessVideoAdLimiter = limiters.create({ max: 2, windowMs: 10 * 60_000 });
+app.post('/api/business/ads/video/generate', requireAuth, async (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  const limit = businessVideoAdLimiter.check('business-video:' + req.user!.id);
+  setRateLimitHeaders(res, limit);
+  if (!limit.allowed) return res.status(429).json({ error: 'Já pediste vídeos recentemente. Aguarda alguns minutos antes de gerar outro.' });
+
+  const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim().slice(0, 4000) : '';
+  const duration = Number(req.body?.duration);
+  const aspectRatio = req.body?.aspectRatio;
+  if (!prompt || prompt.length < 20) return res.status(400).json({ error: 'O briefing do vídeo é demasiado curto.' });
+  if (![5, 8, 10, 15].includes(duration)) return res.status(400).json({ error: 'Duração de vídeo inválida.' });
+  if (aspectRatio !== '9:16' && aspectRatio !== '16:9') return res.status(400).json({ error: 'Formato de vídeo inválido.' });
+
+  const imageDataUrl = typeof req.body?.imageDataUrl === 'string' ? req.body.imageDataUrl : '';
+  let imageInput: { type: 'image'; data: string; mime_type: string } | null = null;
+  if (imageDataUrl) {
+    const match = imageDataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+    if (!match || match[2].length > 2_100_000) return res.status(400).json({ error: 'A imagem de referência é inválida ou demasiado grande (máximo 1,5 MB).' });
+    imageInput = { type: 'image', data: match[2], mime_type: match[1] };
+  }
+
+  const apiKey = process.env.GEMINI_API_KEY?.trim() || process.env.Gemini_API_Key_2?.trim();
+  if (!apiKey) return res.status(503).json({ error: 'A geração de vídeo ainda não está configurada. Define GEMINI_API_KEY no Render.' });
+
+  try {
+    const upstream = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      signal: AbortSignal.timeout(165_000),
+      body: JSON.stringify({
+        model: 'gemini-omni-1.2-flash',
+        input: imageInput ? [imageInput, { type: 'text', text: prompt }] : prompt,
+        store: false,
+        generation_config: { video_config: { task: imageInput ? 'image_to_video' : 'text_to_video' } },
+        response_format: {
+          type: 'video',
+          duration: duration + 's',
+          resolution: '720p',
+          aspect_ratio: aspectRatio,
+        },
+      }),
+    });
+    const payload = await upstream.json().catch(() => ({})) as {
+      error?: { message?: string; status?: string; code?: number };
+      steps?: Array<{ type?: string; content?: Array<{ type?: string; data?: string; mime_type?: string }> }>;
+      output_video?: { data?: string; mime_type?: string };
+      status?: string;
+    };
+    if (!upstream.ok) {
+      const providerMessage = String(payload.error?.message || payload.error?.status || 'Unknown provider error').slice(0, 300);
+      console.error('[EMBER video ads] Gemini request failed', { status: upstream.status, message: providerMessage });
+      if (upstream.status === 401 || upstream.status === 403) return res.status(502).json({ error: 'A Google rejeitou a chave Gemini. Confirma a chave e as permissões no Google AI Studio.' });
+      if (upstream.status === 402 || upstream.status === 429) return res.status(503).json({ error: 'A geração não foi aceite pela Google: verifica se a conta Gemini tem faturação ativa, créditos e quota disponíveis.' });
+      if (upstream.status === 404) return res.status(502).json({ error: 'O modelo de vídeo não está disponível para esta chave Gemini.' });
+      return res.status(502).json({ error: 'A Google não conseguiu gerar o vídeo. Tenta novamente mais tarde.' });
+    }
+    const videoPart = payload.output_video?.data
+      ? payload.output_video
+      : (payload.steps || []).flatMap((step) => step.type === 'model_output' ? (step.content || []) : []).find((part) => part.type === 'video' && typeof part.data === 'string');
+    if (!videoPart?.data || videoPart.data.length > 30_000_000) {
+      console.error('[EMBER video ads] Gemini returned no usable inline video', { status: payload.status || 'unknown' });
+      return res.status(502).json({ error: 'A Google terminou o pedido sem devolver um ficheiro de vídeo utilizável.' });
+    }
+    return res.json({ videoData: videoPart.data, mimeType: 'video/mp4', model: 'gemini-omni-1.2-flash' });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    console.error('[EMBER video ads] Generation request failed', { message: message.slice(0, 240) });
+    if (/timeout|aborted/i.test(message)) return res.status(504).json({ error: 'A geração demorou demasiado tempo. Não repitas imediatamente; confirma primeiro se a Google concluiu o pedido.' });
+    return res.status(502).json({ error: 'Não foi possível contactar o serviço de vídeo da Google.' });
+  }
+});
+
+// ========================
 // EMBER BUSINESS WEBSITE PUBLISHING
 // ========================
 function websiteEscape(value: unknown): string {
