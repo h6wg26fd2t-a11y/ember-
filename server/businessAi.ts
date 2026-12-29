@@ -8,10 +8,24 @@ function clean(value: unknown, max: number): string {
 
 // Render may contain legacy Gemini variable names; try each configured key
 // without exposing values, and fall through only when Google rejects a key.
+export function hasGeminiApiKey(): boolean { return configuredGeminiApiKeys().length > 0; }
+
 function configuredGeminiApiKeys(): string[] {
   return [process.env.GEMINI_API_KEY, process.env.Gemini_API_Key_2]
     .map((value) => value?.trim() ?? '')
     .filter((value, index, values) => Boolean(value) && values.indexOf(value) === index);
+}
+
+function providerStatus(error: unknown): number {
+  if (!error || typeof error !== 'object') return 0;
+  const item = error as { status?: unknown; statusCode?: unknown; code?: unknown; error?: { code?: unknown; status?: unknown } };
+  return Number(item.status ?? item.statusCode ?? item.error?.code ?? item.error?.status ?? item.code ?? 0) || 0;
+}
+
+function isTemporaryGeminiFailure(error: unknown): boolean {
+  const status = providerStatus(error);
+  const message = error instanceof Error ? error.message : String(error);
+  return [429, 500, 502, 503, 504].includes(status) || /UNAVAILABLE|high demand|temporarily unavailable|RESOURCE_EXHAUSTED/i.test(message);
 }
 
 function isRejectedGeminiKey(error: unknown): boolean {
@@ -49,12 +63,25 @@ export async function replyAsBusinessAI(input: {
   let lastKeyError: unknown;
   for (const apiKey of apiKeys) {
     try {
-      response = await new GoogleGenAI({ apiKey }).models.generateContent({
-        model: 'gemini-3.5-flash-lite',
-        contents: history,
-        config: { systemInstruction: prompt, temperature: 0.7, maxOutputTokens: 900 },
-      });
-      break;
+      const ai = new GoogleGenAI({ apiKey });
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          response = await ai.models.generateContent({
+            model: 'gemini-3.5-flash-lite',
+            contents: history,
+            config: { systemInstruction: prompt, temperature: 0.7, maxOutputTokens: 900 },
+          });
+          break;
+        } catch (error) {
+          if (isRejectedGeminiKey(error)) { lastKeyError = error; break; }
+          if (isTemporaryGeminiFailure(error) && attempt < 2) {
+            await new Promise((resolve) => setTimeout(resolve, 900 * (attempt + 1)));
+            continue;
+          }
+          throw error;
+        }
+      }
+      if (response) break;
     } catch (error) {
       if (!isRejectedGeminiKey(error)) throw error;
       lastKeyError = error;
@@ -74,12 +101,24 @@ export async function diagnoseGeminiConnection(): Promise<{ ok: true; model: str
   let lastKeyError: unknown;
   for (const apiKey of apiKeys) {
     try {
-      await new GoogleGenAI({ apiKey }).models.generateContent({
-        model: 'gemini-3.5-flash-lite',
-        contents: 'Responde apenas: OK',
-        config: { maxOutputTokens: 8, temperature: 0 },
-      });
-      return { ok: true, model: 'gemini-3.5-flash-lite' };
+      const ai = new GoogleGenAI({ apiKey });
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          await ai.models.generateContent({
+            model: 'gemini-3.5-flash-lite',
+            contents: 'Responde apenas: OK',
+            config: { maxOutputTokens: 8, temperature: 0 },
+          });
+          return { ok: true, model: 'gemini-3.5-flash-lite' };
+        } catch (error) {
+          if (isRejectedGeminiKey(error)) { lastKeyError = error; break; }
+          if (isTemporaryGeminiFailure(error) && attempt < 2) {
+            await new Promise((resolve) => setTimeout(resolve, 900 * (attempt + 1)));
+            continue;
+          }
+          throw error;
+        }
+      }
     } catch (error) {
       if (!isRejectedGeminiKey(error)) throw error;
       lastKeyError = error;
