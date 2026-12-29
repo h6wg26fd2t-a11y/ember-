@@ -140,6 +140,17 @@ export interface StoredBusinessWebsiteDraft {
   publishedBy?: string;
 }
 
+export interface StoredBusinessOrder {
+  id: string;
+  workspaceId: string;
+  siteSlug: string;
+  customer: { name: string; email: string; phone: string; address: string; note: string };
+  items: Array<{ productName: string; quantity: number; priceLabel: string }>;
+  status: 'pending' | 'confirmed' | 'processing' | 'shipped' | 'completed' | 'cancelled';
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface StoredBusinessAutomation {
   workspaceId: string;
   weeklySummaryEnabled: boolean;
@@ -175,6 +186,7 @@ export interface DatabaseSchema {
   businessSales: StoredBusinessSalesDataset[];
   businessAutomations: StoredBusinessAutomation[];
   businessWebsiteDrafts: StoredBusinessWebsiteDraft[];
+  businessOrders: StoredBusinessOrder[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -244,6 +256,7 @@ function emptyDb(): DatabaseSchema {
     businessSales: [],
     businessAutomations: [],
     businessWebsiteDrafts: [],
+    businessOrders: [],
   };
 }
 
@@ -418,6 +431,7 @@ function normalizeParsedDb(parsed: Record<string, unknown>): DatabaseSchema {
     businessSales: Array.isArray(parsed.businessSales) ? (parsed.businessSales as StoredBusinessSalesDataset[]) : [],
     businessAutomations: Array.isArray(parsed.businessAutomations) ? (parsed.businessAutomations as StoredBusinessAutomation[]) : [],
     businessWebsiteDrafts: Array.isArray(parsed.businessWebsiteDrafts) ? (parsed.businessWebsiteDrafts as StoredBusinessWebsiteDraft[]) : [],
+    businessOrders: Array.isArray(parsed.businessOrders) ? (parsed.businessOrders as StoredBusinessOrder[]) : [],
   };
 }
 
