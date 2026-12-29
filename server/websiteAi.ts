@@ -18,6 +18,10 @@ export type WebsiteCopy = {
   productSectionHeadline: string;
   accent: string;
   animation: 'fade' | 'float' | 'stagger';
+  valueHeadline: string;
+  valueDescription: string;
+  closingHeadline: string;
+  closingDescription: string;
 };
 
 function clean(value: unknown, max: number): string {
@@ -31,10 +35,11 @@ export async function generateWebsiteCopy(brief: WebsiteBrief): Promise<WebsiteC
   if (!apiKeys.length) throw new Error('AI_NOT_CONFIGURED');
   const prompt = [
     'Cria copy original, clara e premium para o website de um pequeno negócio.',
-    'Responde apenas com um objeto JSON válido, sem markdown, com as chaves: headline, description, cta, aboutHeadline, aboutDescription, productSectionHeadline, accent, animation.',
+    'Responde apenas com um objeto JSON válido, sem markdown, com as chaves: headline, description, cta, aboutHeadline, aboutDescription, productSectionHeadline, accent, animation, valueHeadline, valueDescription, closingHeadline, closingDescription.',
     'Escolhe uma cor accent hexadecimal adequada à identidade do negócio (ex.: #287B59, #B58A52, #536B8A). Escolhe uma animação subtil entre fade, float ou stagger. A cor deve ter contraste suficiente com texto branco.',
     'Escreve em português europeu. Evita promessas não verificadas, superlativos vazios, factos inventados, preços, testemunhos ou garantias.',
-    'Headline: máximo 90 caracteres; description: máximo 280; cta: máximo 28; aboutHeadline: máximo 70; aboutDescription: máximo 240; productSectionHeadline: máximo 60.',
+    'Headline: máximo 90 caracteres; description: máximo 280; cta: máximo 28; aboutHeadline: máximo 70; aboutDescription: máximo 240; productSectionHeadline: máximo 60; valueHeadline: máximo 65; valueDescription: máximo 220; closingHeadline: máximo 70; closingDescription: máximo 180.',
+    'Cria também uma secção de valor e uma chamada final à ação. Usa apenas informação do briefing, sem inventar características, resultados ou garantias.'
     'Brief do negócio:',
     JSON.stringify({
       brand: clean(brief.brand, 50),
@@ -88,6 +93,10 @@ export async function generateWebsiteCopy(brief: WebsiteBrief): Promise<WebsiteC
     productSectionHeadline: clean(parsed.productSectionHeadline, 60),
     accent: /^#[0-9a-fA-F]{6}$/.test(clean(parsed.accent, 7)) ? clean(parsed.accent, 7) : '#287b59',
     animation: ['fade', 'float', 'stagger'].includes(String(parsed.animation)) ? parsed.animation as 'fade' | 'float' | 'stagger' : 'fade',
+    valueHeadline: clean(parsed.valueHeadline, 65),
+    valueDescription: clean(parsed.valueDescription, 220),
+    closingHeadline: clean(parsed.closingHeadline, 70),
+    closingDescription: clean(parsed.closingDescription, 180),
   };
   if (Object.values(result).some((value) => !value)) throw new Error('AI_INVALID_RESPONSE');
   return result;
