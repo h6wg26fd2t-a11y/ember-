@@ -1350,7 +1350,13 @@ app.get('/api/business/website/draft', requireAuth, (req: AuthedRequest, res) =>
   const { workspace } = getBusinessWorkspaceForUser(req.user!);
   const saved = store.db.businessWebsiteDrafts.find((item) => item.workspaceId === workspace.id);
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ draft: saved?.draft ?? null, updatedAt: saved?.updatedAt ?? null });
+  res.json({
+    draft: saved?.draft ?? null,
+    updatedAt: saved?.updatedAt ?? null,
+    publishedUrl: saved?.publishedSlug ? '/site/' + saved.publishedSlug : null,
+    publishedAt: saved?.publishedAt ?? null,
+    needsRepublish: Boolean(saved?.publishedHtml && saved.updatedAt && saved.publishedAt && saved.updatedAt > saved.publishedAt),
+  });
 });
 
 app.put('/api/business/website/draft', requireAuth, (req: AuthedRequest, res) => {
