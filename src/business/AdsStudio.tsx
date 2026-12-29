@@ -57,7 +57,7 @@ export default function AdsStudio({ businessName, websiteUrl }: { businessName: 
         'Create one continuous coherent ad, not a storyboard or a montage of unrelated shots. 720p, '+duration+' seconds, aspect ratio '+aspectRatio+'.',
         'Use realistic product details. Do not invent brand logos, claims, prices or product features.'
       ].join('\n\n');
-      const result=await api.generateBusinessAdVideo({prompt,duration,aspectRatio,imageDataUrl:imageDataUrl||undefined});
+      const result=await api.generateBusinessAdVideo({prompt,duration,aspectRatio,confirmCost:true,imageDataUrl:imageDataUrl||undefined});
       const binary=atob(result.videoData);
       const bytes=new Uint8Array(binary.length);
       for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
