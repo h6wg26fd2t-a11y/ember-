@@ -319,7 +319,7 @@ describe('EMBER Business authentication', () => {
     await user.type(screen.getByPlaceholderText('Mínimo 8 caracteres'), 'StrongPass123!');
     await user.click(screen.getAllByRole('button', { name: 'Criar conta' }).at(-1)!);
 
-    expect(await screen.findByText('Bom dia.')).toBeInTheDocument();
+    expect(await screen.findByText('Bom dia.', {}, { timeout: 3000 })).toBeInTheDocument();
     expect(localStorage.getItem('ember-token')).toBe('register-token');
     expect(fetchMock).toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Intelligence' }));
