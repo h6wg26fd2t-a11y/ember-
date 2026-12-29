@@ -1101,3 +1101,156 @@
 .ember-business-shell select:focus-visible {
   box-shadow:0 0 0 2px rgba(139,124,255,.38) !important;
 }
+
+
+/* EMBER — Emerald growth identity / obsidian quiet luxury */
+:root {
+  --ember-accent:#278b68 !important;
+  --ember-accent-hover:#35a77e !important;
+  --ember-accent-text:#55c99a !important;
+  --ember-accent-soft:rgba(65,190,139,.13) !important;
+  --ember-accent-ring:rgba(85,201,154,.38) !important;
+}
+.dark {
+  --ember-accent:#278b68 !important;
+  --ember-accent-hover:#35a77e !important;
+  --ember-accent-text:#68d6a8 !important;
+  --ember-accent-soft:rgba(65,190,139,.14) !important;
+  --ember-accent-ring:rgba(85,201,154,.4) !important;
+}
+.ember-business-shell {
+  --ember-green:#69d5a5;
+  --ember-jade:#43b99a;
+  --ember-mint:#a0e2c2;
+  --ember-olive:#a8b879;
+  --ember-red:#d98591;
+  background:
+    radial-gradient(ellipse 48rem 30rem at 82% -14%,rgba(45,133,98,.14),transparent 70%),
+    radial-gradient(ellipse 34rem 24rem at 7% 42%,rgba(66,170,145,.075),transparent 72%),
+    linear-gradient(180deg,#060908 0%,#090c0b 56%,#060807 100%) !important;
+  color:#edf2ef !important;
+}
+.ember-business-shell::before {
+  background:radial-gradient(ellipse at 42% 45%,rgba(68,180,137,.12),rgba(40,119,99,.09) 44%,transparent 76%) !important;
+  opacity:.42 !important;
+}
+.ember-business-shell::after {
+  background-image:linear-gradient(rgba(120,190,157,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(120,190,157,.025) 1px,transparent 1px) !important;
+}
+.ember-business-shell main h1 {
+  background:linear-gradient(105deg,#f3f6f3 8%,#a7d9bd 52%,#68cba0 100%) !important;
+  -webkit-background-clip:text !important;background-clip:text !important;
+  -webkit-text-fill-color:transparent !important;color:transparent !important;
+}
+.ember-business-shell main > header {
+  border-color:rgba(255,255,255,.07) !important;
+}
+.ember-business-shell aside {
+  background:linear-gradient(180deg,#0b100e 0%,#070a08 100%) !important;
+  border-color:rgba(115,183,148,.11) !important;
+}
+.ember-business-shell aside nav button[class*="bg-"] {
+  background:linear-gradient(100deg,rgba(55,157,113,.18),rgba(55,157,113,.035)) !important;
+  color:#e7f5ed !important;
+  border-color:rgba(89,190,143,.2) !important;
+  box-shadow:inset 2px 0 #55c99a !important;
+}
+.ember-business-shell aside nav button:hover {
+  background:rgba(255,255,255,.035) !important;
+}
+.ember-business-shell main .rounded-xl,
+.ember-business-shell main .rounded-2xl {
+  background:linear-gradient(145deg,#121815 0%,#0b100d 100%) !important;
+  border-color:rgba(195,220,204,.085) !important;
+  box-shadow:0 16px 42px rgba(0,0,0,.24),inset 0 1px rgba(255,255,255,.018) !important;
+}
+.ember-business-shell main .rounded-xl:hover,
+.ember-business-shell main .rounded-2xl:hover {
+  border-color:rgba(105,213,165,.23) !important;
+  box-shadow:0 18px 46px rgba(0,0,0,.28),0 0 22px rgba(67,185,154,.055) !important;
+}
+.ember-dashboard-hero {
+  background:
+    radial-gradient(ellipse at 84% 12%,rgba(58,157,112,.16),transparent 42%),
+    radial-gradient(ellipse at 10% 100%,rgba(49,133,111,.07),transparent 46%),
+    linear-gradient(118deg,#151b17 0%,#0b100d 64%,#101712 100%) !important;
+  border-color:rgba(183,218,196,.12) !important;
+}
+.ember-dashboard-hero:after {
+  background:linear-gradient(115deg,rgba(83,190,139,.12),transparent 42%,transparent 72%,rgba(159,190,117,.07)) !important;
+}
+.ember-dashboard-hero h2 span {
+  color:#83d3a9 !important;
+  -webkit-text-fill-color:#83d3a9 !important;
+}
+.ember-dashboard-hero button:first-child {
+  background:linear-gradient(135deg,#278b68,#176448) !important;
+  border-color:rgba(155,231,191,.2) !important;
+  color:#f5fff9 !important;
+  box-shadow:0 9px 24px rgba(31,126,88,.2) !important;
+}
+.ember-dashboard-hero button:first-child:hover {
+  background:linear-gradient(135deg,#35a77e,#207858) !important;
+}
+.ember-ai-panel {
+  background:
+    radial-gradient(ellipse at 18% 82%,rgba(65,185,154,.12),transparent 40%),
+    radial-gradient(ellipse at 82% 12%,rgba(109,193,145,.13),transparent 44%),
+    linear-gradient(145deg,#131a16,#090e0b 78%) !important;
+  border-color:rgba(135,201,164,.12) !important;
+}
+.ember-ai-panel .ember-aurora-orb {
+  background:radial-gradient(circle at 30% 28%,rgba(255,255,255,.5),rgba(126,222,174,.42) 22%,rgba(53,166,130,.5) 48%,rgba(38,111,85,.28) 70%,#080d0a 88%) !important;
+  box-shadow:inset 0 0 42px rgba(255,255,255,.08),0 0 68px rgba(69,190,143,.17),0 0 100px rgba(42,130,101,.1) !important;
+}
+.ember-ai-panel .ember-aurora-ring {
+  border-color:rgba(105,213,165,.25) !important;
+  box-shadow:0 0 32px rgba(67,185,154,.08),inset 0 0 28px rgba(159,210,171,.045) !important;
+}
+.ember-business-shell .ember-visual-glow::before {
+  background:linear-gradient(125deg,rgba(67,185,154,.25),rgba(105,213,165,.12) 55%,rgba(168,184,121,.08)) !important;
+  opacity:.3 !important;
+}
+/* Green family is used by product areas; red remains reserved for errors and destructive actions. */
+.ember-business-shell .text-emerald-400,
+.ember-business-shell .text-green-400 {color:#69d5a5 !important;}
+.ember-business-shell .text-teal-400,
+.ember-business-shell .text-cyan-400 {color:#55c6aa !important;}
+.ember-business-shell .text-lime-400,
+.ember-business-shell .text-yellow-400 {color:#b4c985 !important;}
+.ember-business-shell .text-violet-400,
+.ember-business-shell .text-purple-400 {color:#b2a7d9 !important;}
+.ember-business-shell .text-sky-400,
+.ember-business-shell .text-blue-400 {color:#91bdc0 !important;}
+.ember-business-shell .text-rose-400,
+.ember-business-shell .text-red-400 {color:#dc8790 !important;}
+.ember-business-shell [class*="border-emerald"],
+.ember-business-shell [class*="border-green"],
+.ember-business-shell [class*="border-teal"] {border-color:rgba(105,213,165,.28) !important;}
+.ember-business-shell [class*="border-rose"],
+.ember-business-shell [class*="border-red"] {border-color:rgba(217,133,145,.28) !important;}
+.ember-business-shell main button[class*="bg-"]:not([class*="bg-transparent"]) {
+  filter:none !important;
+}
+.ember-business-shell main button[class*="bg-[#68e4f2]"],
+.ember-business-shell main button[class*="bg-[#8b7cff]"],
+.ember-business-shell main button[class*="bg-[#7468ff]"] {
+  background:linear-gradient(135deg,#278b68,#176448) !important;
+  border-color:rgba(155,231,191,.2) !important;
+  color:#f5fff9 !important;
+  box-shadow:0 8px 22px rgba(31,126,88,.18) !important;
+}
+.ember-business-shell button:focus-visible,
+.ember-business-shell input:focus-visible,
+.ember-business-shell textarea:focus-visible,
+.ember-business-shell select:focus-visible {
+  box-shadow:0 0 0 2px rgba(105,213,165,.36) !important;
+}
+.ember-business-shell input,
+.ember-business-shell textarea,
+.ember-business-shell select {
+  border-color:rgba(195,220,204,.11) !important;
+}
+@media(max-width:640px) {
+  .ember-business-shell aside {background:#080d0a !important;}
+}
