@@ -8,6 +8,7 @@ import FirstRunExperience from './FirstRunExperience.tsx';
 import RevenueChart from './RevenueChart.tsx';
 import OrdersManager from './OrdersManager.tsx';
 import OrdersInsights from './OrdersInsights.tsx';
+import LanguageAutoTranslate from './LanguageAutoTranslate.tsx';
 import { Activity, ArrowDownToLine, ArrowUpRight, BarChart3, Bot, Check, ChevronDown, CircleHelp, Globe2, LayoutDashboard, LogOut, Menu, Megaphone, Plus, Search, Settings, ShoppingBag, Sparkles, TrendingUp, Upload, WandSparkles, X, Zap } from 'lucide-react';
 
 type Sale = { date:string; orderId:string; product:string; amount:number; currency:string };
