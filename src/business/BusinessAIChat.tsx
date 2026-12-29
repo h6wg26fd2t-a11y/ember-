@@ -146,6 +146,7 @@ export default function BusinessAIChat({ workspaceId, businessName }: { workspac
       </div> : <div className="mx-auto max-w-3xl space-y-5 py-3">{messages.map((message, index) => <div key={index} className={'flex gap-3 '+(message.role === 'user' ? 'justify-end' : 'justify-start')}>
         {message.role === 'model' && <div className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[#55b88a]/25 bg-[#55b88a]/[.07] text-[#69c99a]"><Sparkles size={14}/></div>}
         <div className={'max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-6 '+(message.role === 'user' ? 'bg-[#24583d] text-white ring-1 ring-[#8fb49a]/20' : 'border border-white/[.07] bg-[#171718] text-neutral-200')}>
+          style={{ color: message.role === 'user' ? '#ffffff' : '#e5e7eb' }}
           <div className="whitespace-pre-wrap break-words">{message.content}</div>
           {message.role === 'model' && <button type="button" onClick={() => speak(message.content)} className="mt-3 flex items-center gap-2 text-[10px] text-[#69c99a] hover:text-white"><Volume2 size={13}/> Ouvir resposta</button>}
         </div>
