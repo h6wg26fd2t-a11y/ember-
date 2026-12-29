@@ -1471,7 +1471,6 @@
 /* EMBER AI — accessible contrast on the dark chat surface */
 .ember-ai-panel .text-neutral-500 { color:#aab6ad !important; }
 .ember-ai-panel .text-neutral-600 { color:#8f9d92 !important; }
-.ember-ai-panel .placeholder\\:text-neutral-600::placeholder { color:#9aa79d !important; opacity:1 !important; }
 .ember-ai-panel textarea { color:#f3f7f3 !important; caret-color:#a7c2aa !important; }
 .ember-ai-panel textarea::placeholder { color:#9aa79d !important; opacity:1 !important; }
 .ember-ai-panel form { background:rgba(8,13,10,.97) !important; }
