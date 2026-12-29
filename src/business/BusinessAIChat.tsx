@@ -116,14 +116,14 @@ export default function BusinessAIChat({ workspaceId, businessName }: { workspac
     window.speechSynthesis?.cancel?.();
   }
 
-  return <section className="ember-ai-panel relative mx-auto flex min-h-[min(820px,calc(100dvh-180px))] max-w-5xl flex-col overflow-hidden rounded-[26px] border border-[#c4a66e]/20 bg-[radial-gradient(ellipse_at_50%_-20%,rgba(196,166,110,.12),transparent_58%),#0d0d0e] shadow-[0_28px_100px_rgba(0,0,0,.34)]">
+  return <section className="ember-ai-panel relative mx-auto flex min-h-[min(820px,calc(100dvh-180px))] max-w-5xl flex-col overflow-hidden rounded-[26px] border border-[#68e4f2]/20 bg-[radial-gradient(ellipse_at_50%_-20%,rgba(104,228,242,.12),transparent_58%),#0d0d0e] shadow-[0_28px_100px_rgba(0,0,0,.34)]">
     <div className="flex items-center justify-between border-b border-white/[.07] px-4 py-4 sm:px-6">
       <div className="flex items-center gap-3">
-        <div className="grid h-9 w-9 place-items-center rounded-xl border border-[#c4a66e]/35 bg-[#c4a66e]/[.07] text-[#e2c58d]"><svg viewBox="0 0 32 32" className="h-5 w-5" aria-hidden="true"><path d="M24 5H9.5A3.5 3.5 0 0 0 6 8.5v15A3.5 3.5 0 0 0 9.5 27H24M7 16h13M7 9h17M7 23h17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
+        <div className="grid h-9 w-9 place-items-center rounded-xl border border-[#68e4f2]/35 bg-[#68e4f2]/[.07] text-[#a8a0ff]"><svg viewBox="0 0 32 32" className="h-5 w-5" aria-hidden="true"><path d="M24 5H9.5A3.5 3.5 0 0 0 6 8.5v15A3.5 3.5 0 0 0 9.5 27H24M7 16h13M7 9h17M7 23h17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
         <div><div className="text-sm font-medium tracking-wide">EMBER AI</div><div className="mt-1 text-[10px] text-neutral-500">Assistente de {businessName || 'negócio'}</div></div>
       </div>
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => void diagnoseConnection()} disabled={diagnosing || sending} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] text-neutral-400 hover:border-[#c4a66e]/35 hover:text-[#e2c58d] disabled:opacity-40">{diagnosing ? 'A testar…' : 'Testar ligação'}</button>
+        <button type="button" onClick={() => void diagnoseConnection()} disabled={diagnosing || sending} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] text-neutral-400 hover:border-[#68e4f2]/35 hover:text-[#a8a0ff] disabled:opacity-40">{diagnosing ? 'A testar…' : 'Testar ligação'}</button>
         <button type="button" onClick={newConversation} disabled={sending || !messages.length} aria-label="Nova conversa" className="grid h-9 w-9 place-items-center rounded-lg border border-white/10 text-neutral-400 hover:text-white disabled:opacity-30"><Plus size={15}/></button>
       </div>
     </div>
@@ -131,37 +131,37 @@ export default function BusinessAIChat({ workspaceId, businessName }: { workspac
     <div className="flex-1 space-y-5 overflow-y-auto px-4 py-6 sm:px-7">
       {!messages.length ? <div className="mx-auto flex min-h-[500px] max-w-2xl flex-col items-center justify-center py-7 text-center">
         <div className="relative mb-8 grid h-48 w-48 place-items-center">
-          <div className={'absolute inset-0 rounded-full border '+(listening?'border-[#e5c98e]/55 animate-ping':'border-[#c4a66e]/15')}/>
-          <div className="absolute inset-3 rounded-full border border-[#c4a66e]/20 shadow-[0_0_70px_rgba(196,166,110,.08)]"/>
-          <div className="absolute inset-7 rounded-full bg-[radial-gradient(circle_at_36%_28%,rgba(255,235,190,.25),rgba(196,166,110,.1)_34%,rgba(25,21,15,.9)_72%)] shadow-[inset_0_0_35px_rgba(255,225,170,.08),0_0_55px_rgba(196,166,110,.16)]"/>
-          <div className="relative grid h-20 w-20 place-items-center rounded-full border border-[#e2c58d]/40 bg-[#17130d]/80 text-[#e2c58d] shadow-[0_0_35px_rgba(196,166,110,.18)]"><Sparkles size={30} strokeWidth={1.35}/></div>
-          <div className="absolute -right-1 top-9 h-2 w-2 rounded-full bg-[#d9bd87] shadow-[0_0_15px_#d9bd87]"/>
-          <div className="absolute bottom-7 -left-1 h-1.5 w-1.5 rounded-full bg-[#d9bd87]/80"/>
+          <div className={'absolute inset-0 rounded-full border '+(listening?'border-[#68e4f2]/55 animate-ping':'border-[#68e4f2]/15')}/>
+          <div className="absolute inset-3 rounded-full border border-[#68e4f2]/20 shadow-[0_0_70px_rgba(139,124,255,.12)]"/>
+          <div className="absolute inset-7 rounded-full bg-[radial-gradient(circle_at_36%_28%,rgba(255,255,255,.22),rgba(139,124,255,.12)_34%,rgba(25,21,15,.9)_72%)] shadow-[inset_0_0_35px_rgba(104,228,242,.1),0_0_55px_rgba(104,228,242,.16)]"/>
+          <div className="relative grid h-20 w-20 place-items-center rounded-full border border-[#a8a0ff]/40 bg-[#111329]/80 text-[#a8a0ff] shadow-[0_0_35px_rgba(139,124,255,.18)]"><Sparkles size={30} strokeWidth={1.35}/></div>
+          <div className="absolute -right-1 top-9 h-2 w-2 rounded-full bg-[#78e9ee] shadow-[0_0_15px_#78e9ee]"/>
+          <div className="absolute bottom-7 -left-1 h-1.5 w-1.5 rounded-full bg-[#78e9ee]/80"/>
         </div>
-        <p className="text-[10px] uppercase tracking-[.32em] text-[#d9bd87]">EMBER · ASSISTENTE</p>
+        <p className="text-[10px] uppercase tracking-[.32em] text-[#78e9ee]">EMBER · ASSISTENTE</p>
         <h2 className="mt-3 text-2xl font-medium tracking-tight sm:text-3xl">{listening ? 'Estou a ouvir.' : 'Em que posso ajudar?'}</h2>
         <p className="mt-3 max-w-md text-sm leading-6 text-neutral-400">Fala ou escreve. Podemos trabalhar ideias, clientes, vendas e o website do teu negócio.</p>
-        <button type="button" onClick={toggleVoice} disabled={sending} className={'mt-6 flex items-center gap-3 rounded-full px-6 py-3 text-sm font-medium transition '+(listening?'bg-[#e2c58d] text-[#17130b] shadow-[0_0_35px_rgba(226,197,141,.22)]':'border border-[#c4a66e]/35 bg-[#c4a66e]/[.08] text-[#e2c58d] hover:bg-[#c4a66e]/[.15]')}><span className="grid h-7 w-7 place-items-center rounded-full bg-black/15">{listening?<MicOff size={15}/>:<Mic size={15}/>}</span>{listening?'Parar de ouvir':'Conversar por voz'}</button>
-        <div className="mt-9 grid w-full gap-2 text-left sm:grid-cols-2">{starters.map((item) => <button key={item} type="button" onClick={() => void send(item)} disabled={sending} className="group rounded-xl border border-white/[.07] bg-white/[.025] p-4 text-xs leading-5 text-neutral-300 transition hover:-translate-y-0.5 hover:border-[#c4a66e]/35 hover:bg-[#c4a66e]/[.06] disabled:opacity-50">{item}<span className="ml-2 text-[#c4a66e] opacity-0 transition group-hover:opacity-100">↗</span></button>)}</div>
+        <button type="button" onClick={toggleVoice} disabled={sending} className={'mt-6 flex items-center gap-3 rounded-full px-6 py-3 text-sm font-medium transition '+(listening?'bg-[#a8a0ff] text-[#101326] shadow-[0_0_35px_rgba(104,228,242,.22)]':'border border-[#68e4f2]/35 bg-[#68e4f2]/[.08] text-[#a8a0ff] hover:bg-[#68e4f2]/[.15]')}><span className="grid h-7 w-7 place-items-center rounded-full bg-black/15">{listening?<MicOff size={15}/>:<Mic size={15}/>}</span>{listening?'Parar de ouvir':'Conversar por voz'}</button>
+        <div className="mt-9 grid w-full gap-2 text-left sm:grid-cols-2">{starters.map((item) => <button key={item} type="button" onClick={() => void send(item)} disabled={sending} className="group rounded-xl border border-white/[.07] bg-white/[.025] p-4 text-xs leading-5 text-neutral-300 transition hover:-translate-y-0.5 hover:border-[#68e4f2]/35 hover:bg-[#68e4f2]/[.06] disabled:opacity-50">{item}<span className="ml-2 text-[#68e4f2] opacity-0 transition group-hover:opacity-100">↗</span></button>)}</div>
       </div> : <div className="mx-auto max-w-3xl space-y-5 py-3">{messages.map((message, index) => <div key={index} className={'flex gap-3 '+(message.role === 'user' ? 'justify-end' : 'justify-start')}>
-        {message.role === 'model' && <div className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[#c4a66e]/25 bg-[#c4a66e]/[.07] text-[#d9bd87]"><Sparkles size={14}/></div>}
-        <div className={'max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-6 '+(message.role === 'user' ? 'bg-[#c4a66e] text-[#17130b]' : 'border border-white/[.07] bg-[#171718] text-neutral-200')}>
+        {message.role === 'model' && <div className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[#68e4f2]/25 bg-[#68e4f2]/[.07] text-[#78e9ee]"><Sparkles size={14}/></div>}
+        <div className={'max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-6 '+(message.role === 'user' ? 'bg-[#68e4f2] text-[#101326]' : 'border border-white/[.07] bg-[#171718] text-neutral-200')}>
           <div className="whitespace-pre-wrap break-words">{message.content}</div>
-          {message.role === 'model' && <button type="button" onClick={() => speak(message.content)} className="mt-3 flex items-center gap-2 text-[10px] text-[#d9bd87] hover:text-white"><Volume2 size={13}/> Ouvir resposta</button>}
+          {message.role === 'model' && <button type="button" onClick={() => speak(message.content)} className="mt-3 flex items-center gap-2 text-[10px] text-[#78e9ee] hover:text-white"><Volume2 size={13}/> Ouvir resposta</button>}
         </div>
         {message.role === 'user' && <div className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[.07] text-neutral-400"><User size={14}/></div>}
       </div>)}</div>}
-      {sending && <div className="mx-auto flex max-w-3xl items-center gap-3 text-xs text-neutral-500"><div className="grid h-8 w-8 place-items-center rounded-full border border-[#c4a66e]/25 text-[#d9bd87]"><Sparkles size={14}/></div>A preparar uma resposta…</div>}
-      {diagnostic && <div role="status" className="mx-auto max-w-3xl rounded-lg border border-[#c4a66e]/20 bg-[#c4a66e]/[.06] p-3 text-xs leading-5 text-[#e2c58d]">{diagnostic}</div>}
+      {sending && <div className="mx-auto flex max-w-3xl items-center gap-3 text-xs text-neutral-500"><div className="grid h-8 w-8 place-items-center rounded-full border border-[#68e4f2]/25 text-[#78e9ee]"><Sparkles size={14}/></div>A preparar uma resposta…</div>}
+      {diagnostic && <div role="status" className="mx-auto max-w-3xl rounded-lg border border-[#68e4f2]/20 bg-[#68e4f2]/[.06] p-3 text-xs leading-5 text-[#a8a0ff]">{diagnostic}</div>}
       {error && <div role="alert" className="mx-auto max-w-3xl rounded-lg border border-red-500/20 bg-red-500/[.06] p-3 text-xs leading-5 text-red-200">{error} <button type="button" onClick={() => void send(messages[messages.length - 1]?.content || '')} className="ml-2 underline">Tentar novamente</button></div>}
       <div ref={bottomRef}/>
     </div>
 
     <form onSubmit={(event) => { event.preventDefault(); void send(); }} className="border-t border-white/[.07] bg-[#0b0b0c]/90 p-3 backdrop-blur sm:p-5">
-      <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border border-white/10 bg-[#151516] p-2 focus-within:border-[#c4a66e]/40">
-        <button type="button" onClick={toggleVoice} aria-label={listening?'Parar microfone':'Ditado por voz'} className={'grid h-10 w-10 shrink-0 place-items-center rounded-xl transition '+(listening?'bg-[#c4a66e] text-black':'text-neutral-400 hover:bg-white/[.06] hover:text-[#e2c58d]')}>{listening?<MicOff size={17}/>:<Mic size={17}/>}</button>
+      <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border border-white/10 bg-[#151516] p-2 focus-within:border-[#68e4f2]/40">
+        <button type="button" onClick={toggleVoice} aria-label={listening?'Parar microfone':'Ditado por voz'} className={'grid h-10 w-10 shrink-0 place-items-center rounded-xl transition '+(listening?'bg-[#68e4f2] text-black':'text-neutral-400 hover:bg-white/[.06] hover:text-[#a8a0ff]')}>{listening?<MicOff size={17}/>:<Mic size={17}/>}</button>
         <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} rows={1} maxLength={3000} placeholder={listening?'A ouvir…':'Escreve uma mensagem…'} className="max-h-32 min-h-10 flex-1 resize-y bg-transparent px-2 py-2 text-sm text-white outline-none placeholder:text-neutral-600" />
-        <button type="submit" disabled={sending || !input.trim()} aria-label="Enviar mensagem" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#c4a66e] text-black transition hover:bg-[#d9bd87] disabled:cursor-not-allowed disabled:opacity-40"><ArrowUp size={18}/></button>
+        <button type="submit" disabled={sending || !input.trim()} aria-label="Enviar mensagem" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#68e4f2] text-black transition hover:bg-[#78e9ee] disabled:cursor-not-allowed disabled:opacity-40"><ArrowUp size={18}/></button>
       </div>
       <p className="mt-2 text-center text-[9px] text-neutral-600">As respostas podem conter erros. Confirma dados importantes antes de decidir.</p>
     </form>
