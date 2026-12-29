@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { api } from '../lib/api.ts';
 import { Megaphone, Sparkles, Eye, Copy, CheckCircle2, ImagePlus, Target, Globe2, Film, Clapperboard, Download, WandSparkles } from 'lucide-react';
 
 type Goal = 'sales' | 'traffic' | 'awareness';
@@ -21,6 +22,10 @@ export default function AdsStudio({ businessName, websiteUrl }: { businessName: 
   const [videoHook,setVideoHook]=useState('Mostrar o produto logo nos primeiros 2 segundos');
   const [videoBrief,setVideoBrief]=useState<{title:string;scenes:{time:string;visual:string;voice:string}[];prompt:string}|null>(null);
   const [videoCopied,setVideoCopied]=useState(false);
+  const [videoCostConfirmed,setVideoCostConfirmed]=useState(false);
+  const [videoGenerating,setVideoGenerating]=useState(false);
+  const [videoError,setVideoError]=useState('');
+  const [generatedVideoUrl,setGeneratedVideoUrl]=useState('');
   const generateVideoBrief=()=>{
     const brand=businessName.trim()||'a marca';
     const subject=product.trim()||brand;
@@ -37,6 +42,31 @@ export default function AdsStudio({ businessName, websiteUrl }: { businessName: 
     setVideoCopied(false);
   };
   const copyVideoPrompt=async()=>{if(!videoBrief)return;try{await navigator.clipboard.writeText(videoBrief.prompt);setVideoCopied(true);window.setTimeout(()=>setVideoCopied(false),1800)}catch{}};
+  const generateActualVideo=async()=>{
+    if(!videoBrief||!videoCostConfirmed||videoGenerating)return;
+    setVideoGenerating(true);setVideoError('');
+    if(generatedVideoUrl)URL.revokeObjectURL(generatedVideoUrl);
+    setGeneratedVideoUrl('');
+    try{
+      const duration=Number(videoDuration.split(' ')[0]);
+      const aspectRatio=videoFormat.startsWith('9:16')?'9:16':'16:9';
+      const prompt=[
+        'Create a polished commercial video advertisement for a real brand.',
+        videoBrief.prompt,
+        'Make the spoken voiceover European Portuguese (Portugal), with natural pronunciation. Keep any on-screen text minimal, correctly spelled and legible.',
+        'Create one continuous coherent ad, not a storyboard or a montage of unrelated shots. 720p, '+duration+' seconds, aspect ratio '+aspectRatio+'.',
+        'Use realistic product details. Do not invent brand logos, claims, prices or product features.'
+      ].join('\n\n');
+      const result=await api.generateBusinessAdVideo({prompt,duration,aspectRatio,imageDataUrl:imageDataUrl||undefined});
+      const binary=atob(result.videoData);
+      const bytes=new Uint8Array(binary.length);
+      for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+      const url=URL.createObjectURL(new Blob([bytes],{type:result.mimeType||'video/mp4'}));
+      setGeneratedVideoUrl(url);
+    }catch(error){
+      setVideoError(error instanceof Error?error.message:'Não foi possível gerar o vídeo. Tenta novamente mais tarde.');
+    }finally{setVideoGenerating(false);}
+  };
   const downloadVideoBrief=()=>{if(!videoBrief)return;const textContent=videoBrief.title+'\\n\\n'+videoBrief.prompt+'\\n\\n'+videoBrief.scenes.map(s=>s.time+'\\n'+s.visual+'\\nLocução: '+s.voice).join('\\n\\n');const blob=new Blob([textContent],{type:'text/plain;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='ember-video-brief.txt';a.click();URL.revokeObjectURL(url);};
   const generate=()=>{
     const subject=product.trim()||'a tua marca';
@@ -69,17 +99,27 @@ export default function AdsStudio({ businessName, websiteUrl }: { businessName: 
             <label className="block text-xs text-neutral-400">Público-alvo<input value={audience} onChange={e=>setAudience(e.target.value)} placeholder="Quem queremos alcançar?" className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-3 text-sm text-white outline-none focus:border-[#69c99a]/50"/></label>
             <label className="block text-xs text-neutral-400">Oferta / mensagem principal<input value={offer} onChange={e=>setOffer(e.target.value)} placeholder="Ex.: Nova coleção, envio grátis…" className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-3 text-sm text-white outline-none focus:border-[#69c99a]/50"/></label>
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-xs text-neutral-400">Duração<select value={videoDuration} onChange={e=>setVideoDuration(e.target.value)} className="mt-2 w-full rounded-lg border border-white/10 bg-[#171918] px-3 py-3 text-xs text-white"><option>10 segundos</option><option>15 segundos</option><option>30 segundos</option></select></label>
-              <label className="block text-xs text-neutral-400">Formato<select value={videoFormat} onChange={e=>setVideoFormat(e.target.value)} className="mt-2 w-full rounded-lg border border-white/10 bg-[#171918] px-3 py-3 text-xs text-white"><option>9:16 · Reels / TikTok / Stories</option><option>1:1 · Feed</option><option>16:9 · YouTube / Website</option></select></label>
+              <label className="block text-xs text-neutral-400">Duração<select value={videoDuration} onChange={e=>setVideoDuration(e.target.value)} className="mt-2 w-full rounded-lg border border-white/10 bg-[#171918] px-3 py-3 text-xs text-white"><option>5 segundos</option><option>8 segundos</option><option>10 segundos</option><option>15 segundos</option></select></label>
+              <label className="block text-xs text-neutral-400">Formato<select value={videoFormat} onChange={e=>setVideoFormat(e.target.value)} className="mt-2 w-full rounded-lg border border-white/10 bg-[#171918] px-3 py-3 text-xs text-white"><option>9:16 · Reels / TikTok / Stories</option><option>16:9 · YouTube / Website</option></select></label>
             </div>
             <label className="block text-xs text-neutral-400">Estética<select value={videoStyle} onChange={e=>setVideoStyle(e.target.value)} className="mt-2 w-full rounded-lg border border-white/10 bg-[#171918] px-3 py-3 text-xs text-white"><option>Cinematográfico premium</option><option>UGC · Natural e autêntico</option><option>Minimalista · Produto em destaque</option><option>Dinâmico · Cortes rápidos</option><option>Editorial · Moda e lifestyle</option></select></label>
             <label className="block text-xs text-neutral-400">Gancho inicial<input value={videoHook} onChange={e=>setVideoHook(e.target.value)} className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-3 text-sm text-white outline-none focus:border-[#69c99a]/50"/></label>
+            <label className="block text-xs text-neutral-400">Imagem de referência do produto (opcional)<input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>handleImageChange(e.target.files?.[0])} className="mt-2 block w-full cursor-pointer rounded-lg border border-white/10 bg-black/30 px-3 py-3 text-xs text-neutral-300 file:mr-3 file:rounded-md file:border-0 file:bg-[#315c40] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-white"/><span className="mt-1 block text-[10px] text-neutral-600">PNG, JPG ou WebP · máximo 1,5 MB. A imagem ajuda a manter o produto visualmente consistente.</span>{imageError&&<span role="alert" className="mt-1 block text-[10px] text-red-400">{imageError}</span>}</label>
             <button onClick={generateVideoBrief} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#356c4a] px-4 py-3 text-xs font-semibold text-white transition hover:bg-[#427d58]"><Sparkles size={15}/> Criar conceito e storyboard</button>
           </div>
         </section>
         <section className="rounded-2xl border border-white/[.08] bg-[#111312] p-5 sm:p-6">
           <div className="mb-5 flex items-center justify-between"><div className="flex items-center gap-2"><Eye size={16} className="text-[#8fbd9a]"/><h3 className="text-sm font-semibold">Storyboard do anúncio</h3></div><span className="text-[9px] uppercase tracking-wider text-neutral-600">{videoDuration} · {videoFormat.split(' · ')[0]}</span></div>
-          {videoBrief?<><div className="space-y-3">{videoBrief.scenes.map((scene,i)=><div key={scene.time} className="rounded-xl border border-white/[.07] bg-black/20 p-4"><div className="mb-2 flex items-center gap-2"><span className="grid h-6 w-6 place-items-center rounded-md bg-[#315c40] text-[10px] font-semibold">{i+1}</span><span className="text-[10px] font-semibold text-[#A7C2AA]">{scene.time}</span></div><p className="text-xs leading-5 text-neutral-300">{scene.visual}</p><p className="mt-2 text-[10px] text-neutral-500">Locução: {scene.voice}</p></div>)}</div><div className="mt-4 flex flex-wrap gap-2"><button onClick={copyVideoPrompt} className="flex items-center gap-2 rounded-lg bg-[#356c4a] px-4 py-2.5 text-xs font-semibold text-white">{videoCopied?<CheckCircle2 size={13}/>:<Copy size={13}/>} {videoCopied?'Prompt copiado':'Copiar prompt IA'}</button><button onClick={downloadVideoBrief} className="flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2.5 text-xs text-neutral-300"><Download size={13}/> Exportar briefing</button></div><div className="mt-4 rounded-lg border border-amber-400/15 bg-amber-400/[.04] p-3"><p className="text-[10px] leading-5 text-amber-100/70">O motor de renderização de vídeo ainda não está ligado. A EMBER prepara o guião e o prompt; não finge que o ficheiro de vídeo já foi gerado.</p></div><details className="mt-4 rounded-lg border border-white/[.07] p-3"><summary className="cursor-pointer text-[10px] font-semibold text-neutral-300">Ver prompt completo para o motor de vídeo</summary><p className="mt-3 whitespace-pre-wrap text-[10px] leading-5 text-neutral-500">{videoBrief.prompt}</p></details></>:<div className="flex min-h-[360px] flex-col items-center justify-center rounded-xl border border-dashed border-white/10 bg-black/20 px-6 text-center"><Film size={24} className="text-neutral-600"/><p className="mt-4 text-sm text-neutral-300">O teu vídeo começa aqui.</p><p className="mt-2 max-w-xs text-xs leading-5 text-neutral-600">Define a marca, o produto e o estilo para criar um storyboard com quatro cenas.</p></div>}
+          {videoBrief?<><div className="space-y-3">{videoBrief.scenes.map((scene,i)=><div key={scene.time} className="rounded-xl border border-white/[.07] bg-black/20 p-4"><div className="mb-2 flex items-center gap-2"><span className="grid h-6 w-6 place-items-center rounded-md bg-[#315c40] text-[10px] font-semibold">{i+1}</span><span className="text-[10px] font-semibold text-[#A7C2AA]">{scene.time}</span></div><p className="text-xs leading-5 text-neutral-300">{scene.visual}</p><p className="mt-2 text-[10px] text-neutral-500">Locução: {scene.voice}</p></div>)}</div><div className="mt-4 flex flex-wrap gap-2"><button onClick={copyVideoPrompt} className="flex items-center gap-2 rounded-lg bg-[#356c4a] px-4 py-2.5 text-xs font-semibold text-white">{videoCopied?<CheckCircle2 size={13}/>:<Copy size={13}/>} {videoCopied?'Prompt copiado':'Copiar prompt IA'}</button><button onClick={downloadVideoBrief} className="flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2.5 text-xs text-neutral-300"><Download size={13}/> Exportar briefing</button></div>
+            <div className="mt-5 rounded-xl border border-[#69c99a]/20 bg-[#0b100d] p-4">
+              <p className="text-xs font-semibold text-white">Gerar o vídeo real com Gemini Omni</p>
+              <p className="mt-2 text-[10px] leading-5 text-neutral-400">A Google pode cobrar esta geração diretamente à conta Gemini ligada à chave do servidor. O preço depende da tarifa e dos créditos dessa conta; a EMBER não cobra nem inicia o pedido sem a tua confirmação.</p>
+              <label className="mt-3 flex items-start gap-2 text-[10px] leading-5 text-neutral-300"><input type="checkbox" checked={videoCostConfirmed} onChange={e=>setVideoCostConfirmed(e.target.checked)} className="mt-1 accent-[#69c99a]"/> Confirmo que aceito uma eventual cobrança da Google por esta geração.</label>
+              <button onClick={generateActualVideo} disabled={!videoCostConfirmed||videoGenerating} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#356c4a] px-4 py-3 text-xs font-semibold text-white transition hover:bg-[#427d58] disabled:cursor-not-allowed disabled:opacity-40">{videoGenerating?<><span className="h-3 w-3 animate-spin rounded-full border-2 border-white/30 border-t-white"/> A gerar vídeo… pode demorar</>:<><Film size={14}/> Gerar vídeo real</>}</button>
+              {videoError&&<p role="alert" className="mt-3 text-[10px] leading-5 text-red-300">{videoError}</p>}
+              {generatedVideoUrl&&<div className="mt-4"><video src={generatedVideoUrl} controls playsInline className="w-full rounded-lg bg-black"/><a href={generatedVideoUrl} download="ember-ai-ad.mp4" className="mt-3 inline-flex rounded-lg border border-white/10 px-4 py-2.5 text-xs text-neutral-200">Descarregar vídeo MP4</a></div>}
+            </div>
+            <details className="mt-4 rounded-lg border border-white/[.07] p-3"><summary className="cursor-pointer text-[10px] font-semibold text-neutral-300">Ver prompt completo para o motor de vídeo</summary><p className="mt-3 whitespace-pre-wrap text-[10px] leading-5 text-neutral-500">{videoBrief.prompt}</p></details></>:<div className="flex min-h-[360px] flex-col items-center justify-center rounded-xl border border-dashed border-white/10 bg-black/20 px-6 text-center"><Film size={24} className="text-neutral-600"/><p className="mt-4 text-sm text-neutral-300">O teu vídeo começa aqui.</p><p className="mt-2 max-w-xs text-xs leading-5 text-neutral-600">Define a marca, o produto e o estilo para criar um storyboard com quatro cenas.</p></div>}
         </section>
       </div>
     </>:null}
