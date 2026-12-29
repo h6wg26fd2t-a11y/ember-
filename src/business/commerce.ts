@@ -53,7 +53,7 @@ function splitCsvLine(line: string, delimiter = ","): string[] {
 }
 
 function parseSalesAmount(value: string): number {
-  let normalized = value.replace(/[€$£\\s\u00a0]/g, "").replace(/[^0-9.,+-]/g, "");
+  let normalized = value.replace(/[€$£ \t\r\n\u00a0]/g, "").replace(/[^0-9.,+-]/g, "");
   if (!normalized) return Number.NaN;
   const comma = normalized.lastIndexOf(",");
   const dot = normalized.lastIndexOf(".");
