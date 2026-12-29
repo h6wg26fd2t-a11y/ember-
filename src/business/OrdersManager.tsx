@@ -10,7 +10,7 @@ const dateLabel=(value:string)=>new Date(value).toLocaleString('pt-PT',{dateStyl
 export default function OrdersManager({workspaceId}:{workspaceId:string}){
  const [orders,setOrders]=useState<Order[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState(''),[filter,setFilter]=useState<'all'|OrderStatus>('all'),[updating,setUpdating]=useState<string|null>(null),[selected,setSelected]=useState<string|null>(null);
  const load=useCallback(async()=>{setLoading(true);setError('');try{const result=await api.getBusinessOrders();setOrders(result.orders)}catch(e){setError(e instanceof Error?e.message:'Não foi possível carregar as encomendas.')}finally{setLoading(false)}},[workspaceId]);
- useEffect(()=>{void load()},[load]);
+ useEffect(()=>{void load();const timer=window.setInterval(()=>void load(),30000);return()=>window.clearInterval(timer)},[load]);
  const visible=useMemo(()=>orders.filter(o=>filter==='all'||o.status===filter),[orders,filter]);
  const active=orders.filter(o=>!['completed','cancelled'].includes(o.status)).length;
  const update=async(id:string,status:OrderStatus)=>{setUpdating(id);setError('');try{const result=await api.updateBusinessOrderStatus(id,status);setOrders(old=>old.map(o=>o.id===id?{...o,status:result.order.status as OrderStatus,updatedAt:result.order.updatedAt}:o))}catch(e){setError(e instanceof Error?e.message:'Não foi possível atualizar o estado.')}finally{setUpdating(null)}};
