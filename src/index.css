@@ -1015,3 +1015,89 @@
 }
 .ember-business-shell main p,
 .ember-business-shell main label { color:#bdb8c0; }
+
+
+/* EMBER — balanced aurora / quiet luxury refinement */
+.ember-business-shell {
+  --ember-red:#c66a78;
+  --ember-violet:#a99aff;
+  --ember-blue:#82cde8;
+  --ember-green:#78c9a5;
+  --ember-amber:#d9b477;
+  background:
+    radial-gradient(ellipse 42rem 28rem at 78% -12%,rgba(116,104,255,.13),transparent 70%),
+    radial-gradient(ellipse 34rem 26rem at 8% 38%,rgba(70,170,255,.085),transparent 72%),
+    radial-gradient(ellipse 30rem 24rem at 94% 82%,rgba(190,75,105,.055),transparent 72%),
+    #07080b !important;
+}
+.ember-business-shell::before { opacity:.22 !important; }
+.ember-business-shell main h1 {
+  background:linear-gradient(105deg,#f5f3f8 8%,#b5adf5 52%,#91cfe5 100%) !important;
+  -webkit-background-clip:text !important;background-clip:text !important;
+  -webkit-text-fill-color:transparent !important;color:transparent !important;
+}
+.ember-business-shell main .rounded-xl,
+.ember-business-shell main .rounded-2xl {
+  background:linear-gradient(145deg,#14151b,#0c0d12) !important;
+  border-color:rgba(255,255,255,.085) !important;
+  box-shadow:0 14px 38px rgba(0,0,0,.22),inset 0 1px rgba(255,255,255,.018) !important;
+}
+.ember-business-shell main .rounded-xl:hover,
+.ember-business-shell main .rounded-2xl:hover {
+  border-color:rgba(169,154,255,.24) !important;
+  box-shadow:0 18px 44px rgba(0,0,0,.28),0 0 22px rgba(116,104,255,.055) !important;
+}
+.ember-business-shell aside nav button[class*="bg-"] {
+  background:linear-gradient(100deg,rgba(139,124,255,.13),rgba(139,124,255,.025)) !important;
+  border-color:rgba(169,154,255,.16) !important;
+  box-shadow:inset 2px 0 #9b8cff !important;
+  color:#f0edff !important;
+}
+.ember-business-shell main button[class*="bg-"]:not([class*="bg-transparent"]) {
+  filter:none !important;
+}
+.ember-business-shell main button[class*="bg-[#68e4f2]"],
+.ember-business-shell main button[class*="bg-[#8b7cff]"],
+.ember-business-shell main button[class*="bg-[#7468ff]"] {
+  background:linear-gradient(135deg,#8275ed,#6259c5) !important;
+  border-color:rgba(190,181,255,.22) !important;
+  color:#fff !important;
+  box-shadow:0 8px 22px rgba(94,82,190,.18) !important;
+}
+.ember-dashboard-hero {
+  background:
+    radial-gradient(ellipse at 82% 10%,rgba(139,124,255,.13),transparent 42%),
+    radial-gradient(ellipse at 12% 100%,rgba(70,170,255,.07),transparent 46%),
+    linear-gradient(118deg,#17171d 0%,#0b0c11 64%,#101018 100%) !important;
+}
+.ember-dashboard-hero:after {
+  background:linear-gradient(115deg,rgba(139,124,255,.10),transparent 42%,transparent 72%,rgba(70,170,255,.07)) !important;
+}
+.ember-dashboard-hero button:first-child {
+  background:linear-gradient(135deg,#8b7df0,#6559c7) !important;
+  box-shadow:0 9px 24px rgba(94,82,190,.18) !important;
+}
+.ember-ai-panel {
+  background:
+    radial-gradient(ellipse at 18% 82%,rgba(98,201,238,.10),transparent 40%),
+    radial-gradient(ellipse at 82% 12%,rgba(173,140,255,.14),transparent 44%),
+    linear-gradient(145deg,#14151c,#090a10 78%) !important;
+}
+.ember-ai-panel .ember-aurora-orb {
+  background:radial-gradient(circle at 30% 28%,rgba(255,255,255,.48),rgba(98,201,238,.36) 22%,rgba(139,124,255,.48) 52%,rgba(184,115,180,.20) 72%,#09090d 88%) !important;
+  box-shadow:inset 0 0 42px rgba(255,255,255,.08),0 0 68px rgba(139,124,255,.17),0 0 100px rgba(98,201,238,.10) !important;
+}
+.ember-business-shell .ember-visual-glow::before {
+  background:linear-gradient(125deg,rgba(98,201,238,.20),rgba(139,124,255,.20) 55%,rgba(190,75,105,.08)) !important;
+  opacity:.26 !important;
+}
+.ember-business-shell .text-rose-400,
+.ember-business-shell .text-red-400 { color:#d98591 !important; }
+.ember-business-shell [class*="border-rose"],
+.ember-business-shell [class*="border-red"] { border-color:rgba(198,106,120,.25) !important; }
+.ember-business-shell button:focus-visible,
+.ember-business-shell input:focus-visible,
+.ember-business-shell textarea:focus-visible,
+.ember-business-shell select:focus-visible {
+  box-shadow:0 0 0 2px rgba(139,124,255,.38) !important;
+}
