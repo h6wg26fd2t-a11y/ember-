@@ -17,7 +17,24 @@ const aliases: Record<string, string[]> = {
   product: ["product", "product_name", "item"],
 };
 
-function splitCsvLine(line: string): string[] {
+function detectCsvDelimiter(header: string): string {
+  const candidates = [",", ";", "\t"];
+  const counts = candidates.map((delimiter) => {
+    let count = 0;
+    let quoted = false;
+    for (let i = 0; i < header.length; i++) {
+      if (header[i] === '"') {
+        if (quoted && header[i + 1] === '"') i++;
+        else quoted = !quoted;
+      } else if (header[i] === delimiter && !quoted) count++;
+    }
+    return count;
+  });
+  const best = Math.max(...counts);
+  return best > 0 ? candidates[counts.indexOf(best)] : ",";
+}
+
+function splitCsvLine(line: string, delimiter = ","): string[] {
   const values: string[] = [];
   let value = "";
   let quoted = false;
@@ -26,13 +43,32 @@ function splitCsvLine(line: string): string[] {
     if (char === '"') {
       if (quoted && line[i + 1] === '"') { value += '"'; i++; }
       else quoted = !quoted;
-    } else if (char === "," && !quoted) {
+    } else if (char === delimiter && !quoted) {
       values.push(value.trim()); value = "";
     } else value += char;
   }
   if (quoted) throw new Error("CSV contains an unclosed quoted field.");
   values.push(value.trim());
   return values;
+}
+
+function parseSalesAmount(value: string): number {
+  let normalized = value.replace(/[€$£\\s\u00a0]/g, "").replace(/[^0-9.,+-]/g, "");
+  if (!normalized) return Number.NaN;
+  const comma = normalized.lastIndexOf(",");
+  const dot = normalized.lastIndexOf(".");
+  if (comma >= 0 && dot >= 0) {
+    const decimal = comma > dot ? "," : ".";
+    const thousands = decimal === "," ? /\./g : /,/g;
+    normalized = normalized.replace(thousands, "").replace(decimal, ".");
+  } else if (comma >= 0 || dot >= 0) {
+    const separator = comma >= 0 ? "," : ".";
+    const parts = normalized.split(separator);
+    if (parts.length > 2) normalized = parts.join("");
+    else if (parts[1]?.length === 3) normalized = parts.join("");
+    else normalized = parts.join(".");
+  }
+  return Number(normalized);
 }
 
 function parseDate(value: string): string | null {
@@ -61,7 +97,7 @@ export function previewSalesCsv(csv: string): CsvPreview {
   const duplicates: string[] = [];
   for (let i = 1; i < lines.length; i++) {
     let cells: string[];
-    try { cells = splitCsvLine(lines[i]); }
+    try { cells = splitCsvLine(lines[i], delimiter); }
     catch (error) {
       issues.push({ row: i + 1, field: "row", message: error instanceof Error ? error.message : "Invalid CSV row." });
       continue;
