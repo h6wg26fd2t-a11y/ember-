@@ -323,7 +323,7 @@ describe('EMBER Business authentication', () => {
     expect(localStorage.getItem('ember-token')).toBe('register-token');
     expect(fetchMock).toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Intelligence' }));
-    expect(screen.getByText('Intelligence')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Intelligence' })).toBeInTheDocument();
   });
 
   it('logs in, restores an existing session, and logs out cleanly', async () => {
@@ -356,7 +356,7 @@ describe('EMBER Business authentication', () => {
     expect(localStorage.getItem('ember-token')).toBe('login-token');
 
     await user.click(screen.getByRole('button', { name: 'Terminar sessão' }));
-    expect(await screen.findByText('Clareza para crescer.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'A tua conta EMBER' })).toBeInTheDocument();
     expect(localStorage.getItem('ember-token')).toBeNull();
   });
 });
