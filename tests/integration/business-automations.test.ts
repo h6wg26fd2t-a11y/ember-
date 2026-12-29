@@ -37,6 +37,7 @@ describe('Business automation API', () => {
   it('does not aggregate different currencies in a manually run weekly report', async () => {
     const { token, user } = await ctx.registerUser({ email: 'mixed-auto@ember.test', username: 'mixed_auto' });
     const auth = { Authorization: `Bearer ${token}` };
+    await request(ctx.app).get('/api/business/automations').set(auth).expect(200);
     const workspaceId = ctx.store.db.businessWorkspaces.find((workspace) => workspace.ownerId === user.id)!.id;
     const today = new Date().toISOString();
     ctx.store.db.businessSales.push({
