@@ -24,6 +24,17 @@ describe("EMBER Business commerce core", () => {
     expect(() => calculateCommerceMetrics(preview.rows)).toThrow(/different currencies/);
   });
 
+  it("calculates the 2% EMBER commission estimate and rounds to cents", () => {
+    expect(calculateEmberCommission(125)).toEqual({
+      rate: 0.02,
+      eligibleRevenue: 125,
+      commission: 2.5,
+      currency: "EUR",
+    });
+    expect(calculateEmberCommission(19.99).commission).toBe(0.4);
+    expect(() => calculateEmberCommission(-1)).toThrow(/non-negative/);
+  });
+
   it("returns transparent first action when there is no data", () => {
     expect(generateWeeklyActions([])[0].id).toBe("import-sales");
   });
