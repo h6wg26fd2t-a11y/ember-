@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api.ts';
 import { Download, Globe, Monitor, Smartphone, Sparkles, WandSparkles } from 'lucide-react';
 
@@ -16,16 +16,19 @@ export default function WebsiteStudio({workspaceId='local',initialBrief=null}:{w
  const key='ember-website-draft-'+workspaceId;
  const [draft,setDraft]=useState<Draft>(()=>initialBrief?{...defaults,brand:initialBrief.projectName,category:initialBrief.projectType,offer:initialBrief.description||defaults.offer,audience:'Clientes que procuram '+initialBrief.projectType.toLowerCase()+'.'}:defaults);
  const [draftLoadedFor,setDraftLoadedFor]=useState('');
+ const savedDraftRef=useRef('');
  const [preview,setPreview]=useState<'desktop'|'mobile'>('desktop'),[notice,setNotice]=useState(''),[generating,setGenerating]=useState(false),[publishing,setPublishing]=useState(false),[publishedUrl,setPublishedUrl]=useState(''),[publishedNeedsRepublish,setPublishedNeedsRepublish]=useState(false);
  useEffect(()=>{
   let cancelled=false;
   setDraftLoadedFor('');
   let cached:Draft=defaults;
   try{const value=localStorage.getItem(key);if(value)cached={...defaults,...JSON.parse(value)};}catch{/* Ignore an invalid local cache and recover from the server. */}
-  if(workspaceId==='local'){setDraft(cached);setDraftLoadedFor(workspaceId);return()=>{cancelled=true;};}
+  if(workspaceId==='local'){setDraft(cached);savedDraftRef.current=JSON.stringify(cached);setDraftLoadedFor(workspaceId);return()=>{cancelled=true;};}
   api.getBusinessWebsiteDraft().then(({draft:saved,publishedUrl:siteUrl,needsRepublish})=>{
    if(cancelled)return;
-   setDraft(saved?{...defaults,...saved}:cached);
+   const loadedDraft=saved?{...defaults,...saved}:cached;
+   setDraft(loadedDraft);
+   savedDraftRef.current=JSON.stringify(loadedDraft);
    setPublishedUrl(siteUrl?new URL(siteUrl,window.location.origin).toString():'');
    setPublishedNeedsRepublish(Boolean(needsRepublish));
    setDraftLoadedFor(workspaceId);
@@ -38,10 +41,11 @@ export default function WebsiteStudio({workspaceId='local',initialBrief=null}:{w
  },[key,workspaceId]);
  useEffect(()=>{
   if(draftLoadedFor!==workspaceId)return;
-  try{localStorage.setItem(key,JSON.stringify(draft));}catch{/* The server remains the source of truth for signed-in workspaces. */}
-  if(workspaceId==='local')return;
+  const serialized=JSON.stringify(draft);
+  try{localStorage.setItem(key,serialized);}catch{/* The server remains the source of truth for signed-in workspaces. */}
+  if(workspaceId==='local'||serialized===savedDraftRef.current)return;
   const timer=setTimeout(()=>{
-   api.saveBusinessWebsiteDraft(draft).catch(()=>{
+   api.saveBusinessWebsiteDraft(draft).then(()=>{savedDraftRef.current=serialized;}).catch(()=>{
     setNotice('Não foi possível sincronizar o rascunho. Verifica a ligação antes de sair desta página.');
    });
   },500);
