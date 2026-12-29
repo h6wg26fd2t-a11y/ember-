@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, setMemoryToken } from '../lib/api.ts';
-import { generateWeeklyActions } from './commerce.ts';
+import { calculateEmberCommission, generateWeeklyActions } from './commerce.ts';
 import WebsiteStudio from './WebsiteStudio.tsx';
 import BusinessAIChat from './BusinessAIChat.tsx';
 import FirstRunExperience from './FirstRunExperience.tsx';
@@ -29,7 +29,7 @@ export default function BusinessApp(){
  useEffect(()=>{let active=true;const token=localStorage.getItem('ember-token');if(!token){setBooting(false);return()=>{active=false}}setMemoryToken(token);api.me().then(async r=>{if(active)setUser(r.user);try{const result=await api.getBusinessWorkspace();if(active){setBusiness(result.workspace.name);setWorkspaceRole(result.membership.role);setWorkspaceId(result.workspace.id)}const salesResult=await api.getBusinessSales();if(active&&salesResult.dataset){setSales(salesResult.dataset.rows.map(row=>({date:row.date,orderId:row.orderId,product:row.product||'Sem produto',amount:row.total,currency:row.currency})));setIsDemo(false)}const automationResult=await api.getBusinessAutomation();if(active){setAutomation(automationResult.automation.weeklySummaryEnabled);setAutomationReport(automationResult.automation.lastRun)}}catch{if(active)setNotice('Não foi possível carregar os dados do workspace. Tenta atualizar a página.')}}).catch(()=>{localStorage.removeItem('ember-token');setMemoryToken(null)}).finally(()=>{if(active)setBooting(false)});return()=>{active=false}},[]);
  useEffect(()=>{localStorage.setItem(STORAGE,JSON.stringify({business,site,automation}))},[business,site,automation]);
  useEffect(()=>{if(section!=='Settings'||!user||workspaceRole==='member')return;let active=true;setTeamBusy(true);api.getBusinessWorkspaceMembers().then(result=>{if(active){setTeamMembers(result.members);setTeamInvites(result.invites)}}).catch(error=>{if(active)setNotice(error instanceof Error?error.message:'Não foi possível carregar a equipa.')}).finally(()=>{if(active)setTeamBusy(false)});return()=>{active=false}},[section,user,workspaceRole]);
- const currencies=[...new Set(sales.map(s=>s.currency))],currency=currencies.length===1?currencies[0]:'EUR',revenue=sales.reduce((a,s)=>a+s.amount,0),orders=new Set(sales.map(s=>s.orderId)).size,aov=orders?revenue/orders:0;
+ const currencies=[...new Set(sales.map(s=>s.currency))],currency=currencies.length===1?currencies[0]:'EUR',revenue=sales.reduce((a,s)=>a+s.amount,0),orders=new Set(sales.map(s=>s.orderId)).size,aov=orders?revenue/orders:0;const emberCommission=calculateEmberCommission(revenue);
  const products=useMemo(()=>Object.entries(sales.reduce<Record<string,number>>((a,s)=>(a[s.product]=(a[s.product]||0)+s.amount,a),{})).sort((a,b)=>b[1]-a[1]),[sales]);
  const max=Math.max(1,...products.map(p=>p[1]));
  const analytics=useMemo(()=>{
