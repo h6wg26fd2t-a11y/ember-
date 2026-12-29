@@ -7,6 +7,7 @@ export type WebsiteBrief = {
   offer: string;
   currentHeadline?: string;
   currentDescription?: string;
+  editInstruction?: string;
 };
 
 export type WebsiteCopy = {
@@ -41,6 +42,7 @@ export async function generateWebsiteCopy(brief: WebsiteBrief): Promise<WebsiteC
     'Escreve em português europeu. Evita promessas não verificadas, superlativos vazios, factos inventados, preços, testemunhos ou garantias.',
     'Headline: máximo 90 caracteres; description: máximo 280; cta: máximo 28; aboutHeadline: máximo 70; aboutDescription: máximo 240; productSectionHeadline: máximo 60; valueHeadline: máximo 65; valueDescription: máximo 220; closingHeadline: máximo 70; closingDescription: máximo 180.',
     'Cria também uma secção de valor e uma chamada final à ação. Usa apenas informação do briefing, sem inventar características, resultados ou garantias.',
+    'Instrução adicional para edição da secção: ' + clean(brief.editInstruction, 240),
     'Brief do negócio:',
     JSON.stringify({
       brand: clean(brief.brand, 50),
