@@ -6,14 +6,26 @@ function clean(value: unknown, max: number): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
 
+// Render may contain legacy Gemini variable names; try each configured key
+// without exposing values, and fall through only when Google rejects a key.
+function configuredGeminiApiKeys(): string[] {
+  return [process.env.GEMINI_API_KEY, process.env.Gemini_API_Key_2]
+    .map((value) => value?.trim() ?? '')
+    .filter((value, index, values) => Boolean(value) && values.indexOf(value) === index);
+}
+
+function isRejectedGeminiKey(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /API_KEY_INVALID|API key not valid|invalid api key/i.test(message);
+}
+
 export async function replyAsBusinessAI(input: {
   messages: BusinessChatMessage[];
   business: { name: string; projectName: string; projectType: string; description: string; goal: string };
   sales: { revenue: number; orders: number; averageOrderValue: number; currency: string; topProducts: Array<{ name: string; revenue: number }> };
 }): Promise<string> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) throw new Error('AI_NOT_CONFIGURED');
-  const ai = new GoogleGenAI({ apiKey });
+  const apiKeys = configuredGeminiApiKeys();
+  if (apiKeys.length === 0) throw new Error('AI_NOT_CONFIGURED');
   const history = input.messages.slice(-16).map((message) => ({
     role: message.role,
     parts: [{ text: clean(message.content, 3000) }],
@@ -33,11 +45,22 @@ export async function replyAsBusinessAI(input: {
     JSON.stringify(input.sales),
     'Conversa recente:',
   ].join('\n');
-  const response = await ai.models.generateContent({
-    model: 'gemini-2.5-flash',
-    contents: history,
-    config: { systemInstruction: prompt, temperature: 0.7, maxOutputTokens: 900 },
-  });
+  let response: Awaited<ReturnType<GoogleGenAI['models']['generateContent']>> | undefined;
+  let lastKeyError: unknown;
+  for (const apiKey of apiKeys) {
+    try {
+      response = await new GoogleGenAI({ apiKey }).models.generateContent({
+        model: 'gemini-2.5-flash',
+        contents: history,
+        config: { systemInstruction: prompt, temperature: 0.7, maxOutputTokens: 900 },
+      });
+      break;
+    } catch (error) {
+      if (!isRejectedGeminiKey(error)) throw error;
+      lastKeyError = error;
+    }
+  }
+  if (!response) throw lastKeyError ?? new Error('AI_NOT_CONFIGURED');
   const answer = response.text?.trim() ?? '';
   if (!answer || answer.length > 7000) throw new Error('AI_INVALID_RESPONSE');
   return answer;
@@ -46,13 +69,21 @@ export async function replyAsBusinessAI(input: {
 
 /** Minimal authenticated Gemini connectivity check; never returns the API key. */
 export async function diagnoseGeminiConnection(): Promise<{ ok: true; model: string }> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) throw new Error('AI_NOT_CONFIGURED');
-  const ai = new GoogleGenAI({ apiKey });
-  await ai.models.generateContent({
-    model: 'gemini-2.5-flash',
-    contents: 'Responde apenas: OK',
-    config: { maxOutputTokens: 8, temperature: 0 },
-  });
-  return { ok: true, model: 'gemini-2.5-flash' };
+  const apiKeys = configuredGeminiApiKeys();
+  if (apiKeys.length === 0) throw new Error('AI_NOT_CONFIGURED');
+  let lastKeyError: unknown;
+  for (const apiKey of apiKeys) {
+    try {
+      await new GoogleGenAI({ apiKey }).models.generateContent({
+        model: 'gemini-2.5-flash',
+        contents: 'Responde apenas: OK',
+        config: { maxOutputTokens: 8, temperature: 0 },
+      });
+      return { ok: true, model: 'gemini-2.5-flash' };
+    } catch (error) {
+      if (!isRejectedGeminiKey(error)) throw error;
+      lastKeyError = error;
+    }
+  }
+  throw lastKeyError ?? new Error('AI_NOT_CONFIGURED');
 }
