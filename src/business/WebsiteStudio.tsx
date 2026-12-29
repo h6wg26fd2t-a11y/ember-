@@ -65,8 +65,7 @@ export default function WebsiteStudio({workspaceId='local',initialBrief=null}:{w
   const timer=setTimeout(()=>{
    setSaveStatus('saving');
    api.saveBusinessWebsiteDraft(draft).then(()=>{
-    savedDraftRef.current=serialized;
-    if(saveAttemptRef.current===attempt)setSaveStatus('saved');
+    if(saveAttemptRef.current===attempt){savedDraftRef.current=serialized;setSaveStatus('saved');}
    }).catch(()=>{
     if(saveAttemptRef.current===attempt){setSaveStatus('error');setNotice('Não foi possível sincronizar o rascunho. Verifica a ligação antes de sair desta página.');}
    });
