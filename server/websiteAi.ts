@@ -36,7 +36,7 @@ export async function generateWebsiteCopy(brief: WebsiteBrief): Promise<WebsiteC
   if (!apiKeys.length) throw new Error('AI_NOT_CONFIGURED');
   const prompt = [
     'Cria copy original, clara e premium para o website de um pequeno negócio.',
-    'Responde apenas com um objeto JSON válido, sem markdown, com as chaves: headline, description, cta, aboutHeadline, aboutDescription, productSectionHeadline, accent, animation, valueHeadline, valueDescription, closingHeadline, closingDescription.',
+    'Responde apenas com um objeto JSON válido, sem markdown, com as chaves: headline, description, cta, aboutHeadline, aboutDescription, productSectionHeadline, accent, animation, valueHeadline, valueDescription, closingHeadline, closingDescription e sections (array com exatamente 2 objetos { eyebrow, title, body }).',
     'Escolhe uma cor accent hexadecimal adequada à identidade do negócio (ex.: #287B59, #B58A52, #536B8A). Escolhe uma animação subtil entre fade, float ou stagger. A cor deve ter contraste suficiente com texto branco.',
     'Escreve em português europeu. Evita promessas não verificadas, superlativos vazios, factos inventados, preços, testemunhos ou garantias.',
     'Headline: máximo 90 caracteres; description: máximo 280; cta: máximo 28; aboutHeadline: máximo 70; aboutDescription: máximo 240; productSectionHeadline: máximo 60; valueHeadline: máximo 65; valueDescription: máximo 220; closingHeadline: máximo 70; closingDescription: máximo 180.',
