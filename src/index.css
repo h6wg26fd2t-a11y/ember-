@@ -1655,3 +1655,28 @@
 .ember-business-shell aside nav button[class*="bg-"] { box-shadow:inset 2px 0 #b99a62 !important; }
 .ember-ai-panel .ember-aurora-orb { background:radial-gradient(circle at 35% 30%,#bca16b 0%,#51442b 30%,#17150f 68%,#10100e 100%) !important; }
 .ember-ai-panel form button[aria-label="Enviar mensagem"] { background:#b99a62 !important; color:#17140e !important; }
+
+
+/* EMBER — confirmed brand direction: premium black & forest green (not gold) */
+.ember-business-shell {
+  --ember-accent:#3f8b62 !important;
+  --ember-accent-hover:#326f4e !important;
+  --ember-accent-text:#a7c2aa !important;
+  --ember-accent-soft:rgba(105,201,154,.12) !important;
+  --ember-accent-ring:rgba(105,201,154,.34) !important;
+  --ember-highlight:#a7c2aa !important;
+  --ember-green:#69c99a !important;
+  --ember-jade:#3da982 !important;
+  --ember-mint:#a7ddc1 !important;
+  --ember-olive:#a8b98a !important;
+}
+.ember-business-shell :is([class*="text-emerald-"],[class*="text-green-"],[class*="text-teal-"],[class*="text-lime-"]) { color:#78c9a1 !important; }
+.ember-business-shell :is([class*="border-emerald"],[class*="border-green"],[class*="border-teal"],[class*="border-lime"]) { border-color:rgba(105,201,154,.22) !important; }
+.ember-business-shell :is([class*="bg-emerald-"],[class*="bg-green-"],[class*="bg-teal-"],[class*="bg-lime-"]) { background-color:rgba(61,169,130,.13) !important; }
+.ember-business-shell :is([class*="ring-emerald"],[class*="ring-green"],[class*="ring-teal"]) { --tw-ring-color:rgba(105,201,154,.3) !important; }
+.ember-business-shell svg :is([class*="stroke-emerald"],[class*="stroke-green"],[class*="stroke-teal"],[class*="stroke-lime"]) { stroke:#69c99a !important; }
+.ember-business-shell svg :is([class*="fill-emerald"],[class*="fill-green"],[class*="fill-teal"],[class*="fill-lime"]) { fill:#69c99a !important; }
+.ember-business-shell aside nav button[class*="bg-"] { box-shadow:inset 2px 0 #55b88a !important; }
+.ember-ai-panel .ember-aurora-orb { background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.42),rgba(126,210,165,.32) 24%,rgba(50,145,105,.38) 55%,#090e0b 82%) !important; box-shadow:0 0 52px rgba(61,169,130,.12) !important; }
+.ember-ai-panel form button[aria-label="Enviar mensagem"] { background:#3f8b62 !important; color:#fff !important; }
+.ember-business-shell :is(button,a,input,textarea,select):focus-visible { box-shadow:0 0 0 2px rgba(105,201,154,.32) !important; }
