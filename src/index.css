@@ -519,3 +519,14 @@
     text-align:center;
   }
 }
+
+
+/* Desktop growth panel: match the deeper forest-green tone seen on mobile. */
+@media (min-width:641px) {
+  .ember-overview-growth {
+    background:
+      radial-gradient(ellipse at 50% 20%,rgba(92,132,99,.13),transparent 58%),
+      linear-gradient(155deg,rgba(24,36,27,.98),rgba(15,21,17,.98));
+    border-color:rgba(137,174,144,.22);
+  }
+}
