@@ -1359,7 +1359,7 @@ app.get('/site/:slug', (req, res) => {
 
 app.get('/robots.txt', (_req, res) => {
   res.type('text/plain').setHeader('Cache-Control', 'public, max-age=3600');
-  return res.send('User-agent: *\\nAllow: /\\nDisallow: /api/\\nSitemap: https://ember-business-app.onrender.com/sitemap.xml\\n');
+  return res.send(`User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: https://ember-business-app.onrender.com/sitemap.xml\n`);
 });
 
 app.get('/sitemap.xml', (_req, res) => {
