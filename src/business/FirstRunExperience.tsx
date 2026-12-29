@@ -3,7 +3,7 @@ import { ArrowRight, Flag, Layers3, Sparkles, Target } from 'lucide-react';
 import { api } from '../lib/api.ts';
 
 export default function FirstRunExperience({ onStartWebsite }: { onStartWebsite: (brief: { projectName: string; description: string; projectType: string }) => void }) {
-  const [phase, setPhase] = useState<'intro' | 'setup' | 'ai' | 'closed'>('intro');
+  const [phase, setPhase] = useState<'intro' | 'setup' | 'ai' | 'closed'>('setup');
   const [projectName, setProjectName] = useState('');
   const [description, setDescription] = useState('');
   const [projectType, setProjectType] = useState('Loja online');
@@ -69,7 +69,7 @@ export default function FirstRunExperience({ onStartWebsite }: { onStartWebsite:
       {phase === 'intro' ? (
         <div className="w-full max-w-sm text-center">
           <div className="ember-intro-mark mx-auto grid h-20 w-20 place-items-center rounded-[26px] border border-[#c4a66e]/40 bg-[#c4a66e]/[.07] shadow-[0_0_90px_rgba(196,166,110,.13)]">
-            <span className="pl-1 text-4xl font-semibold tracking-[.16em] text-[#d9bd87]">E</span>
+            <svg viewBox="0 0 32 32" className="h-10 w-10" aria-hidden="true"><path d="M24 5H9.5A3.5 3.5 0 0 0 6 8.5v15A3.5 3.5 0 0 0 9.5 27H24M7 16h13M7 9h17M7 23h17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
           </div>
           <div className="ember-intro-line mx-auto mt-8 h-px w-32 bg-gradient-to-r from-transparent via-[#c4a66e] to-transparent" />
           <p className="mt-7 text-[11px] tracking-[.48em] text-[#c4a66e]">EMBER BUSINESS</p>
@@ -80,8 +80,8 @@ export default function FirstRunExperience({ onStartWebsite }: { onStartWebsite:
         <div className="ember-setup-panel my-auto w-full max-w-3xl rounded-[28px] border border-[#c4a66e]/25 bg-[#101011] p-7 text-center shadow-[0_28px_100px_rgba(0,0,0,.6)] sm:p-10">
           <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl border border-[#c4a66e]/35 bg-[#c4a66e]/[.08] text-[#d9bd87] shadow-[0_0_55px_rgba(196,166,110,.12)]"><Sparkles size={27}/></div>
           <p className="mt-7 text-[10px] tracking-[.38em] text-[#c4a66e]">EMBER AI · WEBSITE STUDIO</p>
-          <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Agora vamos dar vida ao teu negócio.</h2>
-          <p className="mx-auto mt-4 max-w-md text-sm leading-6 text-neutral-400">A tua assistente de IA vai conhecer a tua ideia, conversar contigo sobre o negócio e ajudar-te a definir os próximos passos. Depois pode ajudar-te a criar o website.</p>
+          <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Projeto criado.</h2>
+          <p className="mx-auto mt-4 max-w-md text-sm leading-6 text-neutral-400">O teu espaço está preparado. Podes agora conversar com a EMBER AI, consultar a análise do negócio ou começar a criar o website.</p>
           <div className="mt-7 rounded-2xl border border-white/[.08] bg-black/25 p-4 text-left">
             <div className="flex items-center gap-2 text-xs font-medium text-neutral-200"><Sparkles size={15} className="text-[#d9bd87]"/> O teu briefing está pronto</div>
             <p className="mt-2 text-xs text-neutral-500">{projectName.trim()} · {projectType}</p>
@@ -111,8 +111,8 @@ export default function FirstRunExperience({ onStartWebsite }: { onStartWebsite:
             </div>
             <span className="rounded-full border border-white/10 px-3 py-1 text-[10px] text-neutral-500">01 / 01</span>
           </div>
-          <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Vamos começar a construir.</h2>
-          <p className="mt-3 max-w-xl text-sm leading-6 text-neutral-400">Cria o teu primeiro projeto e define uma meta. A EMBER organiza o teu trabalho a partir daqui — sem um dashboard vazio à tua espera.</p>
+          <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Configuração inicial</h2>
+          <p className="mt-3 max-w-xl text-sm leading-6 text-neutral-400">Define o projeto e a meta que queres acompanhar. Estes dados ajudam a organizar o teu workspace.</p>
           <form onSubmit={finish} className="mt-8 space-y-6">
             <div className="rounded-2xl border border-white/[.08] bg-black/20 p-5">
               <div className="mb-4 flex items-center gap-2 text-sm font-medium"><Layers3 size={16} className="text-[#c4a66e]"/> Primeiro projeto</div>
