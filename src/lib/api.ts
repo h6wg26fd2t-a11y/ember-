@@ -116,6 +116,10 @@ export const api = {
   updateBusinessMemberRole: (userId: string, role: 'admin' | 'member') => request<{ member: unknown }>(`/api/business/workspace/members/${encodeURIComponent(userId)}`, { method: 'PATCH', body: JSON.stringify({ role }) }),
   removeBusinessMember: (userId: string) => request<{ ok: boolean }>(`/api/business/workspace/members/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
 
+  getBusinessOrders: () => request<{ orders: Array<{ id: string; siteSlug: string; customer: { name: string; email: string; phone: string; address: string; note: string }; items: Array<{ productName: string; quantity: number; priceLabel: string }>; status: 'pending'|'confirmed'|'processing'|'shipped'|'completed'|'cancelled'; createdAt: string; updatedAt: string }> }>('/api/business/orders'),
+  updateBusinessOrderStatus: (orderId: string, status: 'pending'|'confirmed'|'processing'|'shipped'|'completed'|'cancelled') => request<{ order: { id: string; status: string; updatedAt: string } }>(`/api/business/orders/${encodeURIComponent(orderId)}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  submitPublicBusinessOrder: (slug: string, payload: { customer: { name: string; email: string; phone?: string; address: string; note?: string }; items: Array<{ productIndex: number; quantity: number }> }) => request<{ ok: boolean; orderId: string; reference: string }>(`/api/public/sites/${encodeURIComponent(slug)}/orders`, { method: 'POST', body: JSON.stringify(payload) }),
+
   getBusinessWebsiteDraft: () => request<{ draft: Record<string, unknown> | null; updatedAt: string | null; publishedUrl: string | null; publishedAt: string | null; needsRepublish: boolean }>('/api/business/website/draft'),
   publishBusinessWebsite: (draft: Record<string, unknown>) => request<{ ok: boolean; slug: string; url: string; publishedAt: string }>('/api/business/website/publish', { method: 'POST', body: JSON.stringify({ draft }) }),
   saveBusinessWebsiteDraft: (draft: Record<string, unknown>) => request<{ ok: boolean; updatedAt: string }>('/api/business/website/draft', {
