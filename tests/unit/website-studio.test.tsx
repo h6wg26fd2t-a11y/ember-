@@ -34,7 +34,7 @@ describe('Website Studio',()=>{
   Object.defineProperty(URL,'createObjectURL',{configurable:true,value:create});
   Object.defineProperty(URL,'revokeObjectURL',{configurable:true,value:revoke});
   render(<WebsiteStudio workspaceId="local"/>);
-  fireEvent.click(screen.getByRole('button',{name:'Exportar website'}));
+  fireEvent.click(screen.getByRole('button',{name:'Exportar'}));
   expect(create).toHaveBeenCalledOnce();
   expect(revoke).toHaveBeenCalledWith('blob:website');
   expect(screen.getByRole('status').textContent).toContain('exportado em HTML');
