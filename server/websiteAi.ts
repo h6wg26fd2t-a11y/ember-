@@ -10,6 +10,13 @@ export type WebsiteBrief = {
   editInstruction?: string;
 };
 
+export type WebsiteGeneratedSection = {
+  eyebrow: string;
+  title: string;
+  body: string;
+  style: 'editorial' | 'highlight' | 'minimal';
+};
+
 export type WebsiteCopy = {
   headline: string;
   description: string;
