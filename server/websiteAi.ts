@@ -37,12 +37,13 @@ export async function generateWebsiteCopy(brief: WebsiteBrief): Promise<WebsiteC
   if (!apiKeys.length) throw new Error('AI_NOT_CONFIGURED');
   const prompt = [
     'Cria copy original, clara e premium para o website de um pequeno negócio.',
-    'Responde apenas com um objeto JSON válido, sem markdown, com as chaves: headline, description, cta, aboutHeadline, aboutDescription, productSectionHeadline, accent, animation, valueHeadline, valueDescription, closingHeadline, closingDescription e sections (array com exatamente 2 objetos { eyebrow, title, body }).',
+    'Responde apenas com um objeto JSON válido, sem markdown, com as chaves: headline, description, cta, aboutHeadline, aboutDescription, productSectionHeadline, accent, animation, valueHeadline, valueDescription, closingHeadline, closingDescription e sections (array com exatamente 2 objetos { eyebrow, title, body, style }).',
     'Escolhe uma cor accent hexadecimal adequada à identidade do negócio (ex.: #287B59, #B58A52, #536B8A). Escolhe uma animação subtil entre fade, float ou stagger. A cor deve ter contraste suficiente com texto branco.',
     'Escreve em português europeu. Evita promessas não verificadas, superlativos vazios, factos inventados, preços, testemunhos ou garantias.',
     'Headline: máximo 90 caracteres; description: máximo 280; cta: máximo 28; aboutHeadline: máximo 70; aboutDescription: máximo 240; productSectionHeadline: máximo 60; valueHeadline: máximo 65; valueDescription: máximo 220; closingHeadline: máximo 70; closingDescription: máximo 180.',
     'Cria também uma secção de valor e uma chamada final à ação. Usa apenas informação do briefing, sem inventar características, resultados ou garantias.',
     'Instrução adicional para edição da secção: ' + clean(brief.editInstruction, 240),
+    'Para cada secção escolhe style entre editorial, highlight ou minimal conforme a instrução e o conteúdo.',
     'Brief do negócio:',
     JSON.stringify({
       brand: clean(brief.brand, 50),
@@ -100,7 +101,7 @@ export async function generateWebsiteCopy(brief: WebsiteBrief): Promise<WebsiteC
     valueDescription: clean(parsed.valueDescription, 220),
     closingHeadline: clean(parsed.closingHeadline, 70),
     closingDescription: clean(parsed.closingDescription, 180),
-    sections: Array.isArray(parsed.sections) ? parsed.sections.slice(0, 2).map((item) => { const section = item && typeof item === 'object' ? item as Record<string, unknown> : {}; return { eyebrow: clean(section.eyebrow, 24), title: clean(section.title, 70), body: clean(section.body, 260) }; }).filter((section) => section.eyebrow && section.title && section.body) : [],
+    sections: Array.isArray(parsed.sections) ? parsed.sections.slice(0, 2).map((item) => { const section = item && typeof item === 'object' ? item as Record<string, unknown> : {}; return { eyebrow: clean(section.eyebrow, 24), title: clean(section.title, 70), body: clean(section.body, 260), style: ['editorial', 'highlight', 'minimal'].includes(String(section.style)) ? String(section.style) : 'minimal' }; }).filter((section) => section.eyebrow && section.title && section.body) : [],
   };
   if (Object.values(result).some((value) => !value) || result.sections.length !== 2) throw new Error('AI_INVALID_RESPONSE');
   return result;
