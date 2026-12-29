@@ -1489,3 +1489,146 @@
 .ember-ai-panel form p { color:#8f9d92 !important; }
 .ember-ai-panel button:focus-visible,
 .ember-ai-panel textarea:focus-visible { outline:2px solid #8fb49a !important; outline-offset:2px !important; }
+
+
+/* EMBER Business — refined black & gold system: quiet, editorial, deliberate */
+.ember-business-shell {
+  --ember-accent:#b99a62 !important;
+  --ember-accent-hover:#d0b477 !important;
+  --ember-accent-text:#d4bd8b !important;
+  --ember-accent-soft:rgba(185,154,98,.12) !important;
+  --ember-accent-ring:rgba(185,154,98,.38) !important;
+  background:#0b0b0a !important;
+  color:#eeeae2;
+}
+.ember-business-shell::before,
+.ember-business-shell::after { display:none !important; }
+.ember-business-shell aside {
+  background:#0d0d0c !important;
+  border-color:rgba(215,198,161,.10) !important;
+  box-shadow:1px 0 0 rgba(255,255,255,.025) !important;
+}
+.ember-business-shell aside nav button {
+  border-radius:8px !important;
+  box-shadow:none !important;
+  transition:background .16s ease,color .16s ease !important;
+}
+.ember-business-shell aside nav button[class*="bg-"] {
+  background:rgba(185,154,98,.11) !important;
+  color:#e4d3ad !important;
+  border:1px solid rgba(185,154,98,.14) !important;
+  box-shadow:inset 2px 0 #b99a62 !important;
+}
+.ember-business-shell aside nav button:hover {
+  background:rgba(255,255,255,.045) !important;
+}
+.ember-business-shell main h1 {
+  background:none !important;
+  color:#f0ede6 !important;
+  -webkit-text-fill-color:#f0ede6 !important;
+  letter-spacing:-.035em;
+}
+.ember-business-shell main > header {
+  background:rgba(11,11,10,.94) !important;
+  border-color:rgba(215,198,161,.09) !important;
+  backdrop-filter:blur(16px);
+}
+.ember-business-shell main .rounded-xl,
+.ember-business-shell main .rounded-2xl {
+  background-color:#121210;
+  border-color:rgba(215,198,161,.095) !important;
+  border-radius:12px !important;
+  box-shadow:0 8px 26px rgba(0,0,0,.13) !important;
+  backdrop-filter:none !important;
+  transition:border-color .18s ease,background-color .18s ease !important;
+}
+.ember-business-shell main .rounded-xl:hover,
+.ember-business-shell main .rounded-2xl:hover {
+  border-color:rgba(185,154,98,.25) !important;
+  box-shadow:0 9px 28px rgba(0,0,0,.18) !important;
+  transform:none !important;
+}
+.ember-dashboard-hero {
+  background:linear-gradient(112deg,#171612 0%,#10100e 65%,#15130f 100%) !important;
+  border:1px solid rgba(185,154,98,.17) !important;
+  box-shadow:0 18px 48px rgba(0,0,0,.22) !important;
+}
+.ember-dashboard-hero::after { display:none !important; }
+.ember-dashboard-hero h2 span {
+  color:#cbb17c !important;
+  -webkit-text-fill-color:#cbb17c !important;
+}
+.ember-business-shell button:not(:disabled) {
+  transition:background-color .16s ease,border-color .16s ease,color .16s ease !important;
+}
+.ember-business-shell button:not(:disabled):active { transform:none !important; }
+.ember-business-shell main button[class*="bg-[#68e4f2]"],
+.ember-business-shell main button[class*="bg-[#8b7cff]"],
+.ember-business-shell main button[class*="bg-[#7468ff]"],
+.ember-dashboard-hero button:first-child {
+  background:#b99a62 !important;
+  color:#17140e !important;
+  border:1px solid #c8ad78 !important;
+  box-shadow:none !important;
+}
+.ember-business-shell main button[class*="bg-[#68e4f2]"]:hover,
+.ember-business-shell main button[class*="bg-[#8b7cff]"]:hover,
+.ember-business-shell main button[class*="bg-[#7468ff]"]:hover,
+.ember-dashboard-hero button:first-child:hover {
+  background:#d0b477 !important;
+}
+.ember-business-shell [class*="text-blue-"],
+.ember-business-shell [class*="text-sky-"],
+.ember-business-shell [class*="text-cyan-"],
+.ember-business-shell [class*="text-violet-"],
+.ember-business-shell [class*="text-purple-"],
+.ember-business-shell [class*="text-fuchsia-"],
+.ember-business-shell [class*="text-pink-"] { color:#c5aa75 !important; }
+.ember-business-shell [class*="border-blue-"],
+.ember-business-shell [class*="border-sky-"],
+.ember-business-shell [class*="border-cyan-"],
+.ember-business-shell [class*="border-violet-"],
+.ember-business-shell [class*="border-purple-"],
+.ember-business-shell [class*="border-fuchsia-"],
+.ember-business-shell [class*="border-pink-"] { border-color:rgba(185,154,98,.2) !important; }
+.ember-business-shell [class*="bg-blue-"],
+.ember-business-shell [class*="bg-sky-"],
+.ember-business-shell [class*="bg-cyan-"],
+.ember-business-shell [class*="bg-violet-"],
+.ember-business-shell [class*="bg-purple-"],
+.ember-business-shell [class*="bg-fuchsia-"],
+.ember-business-shell [class*="bg-pink-"] { background-color:rgba(185,154,98,.10) !important; }
+.ember-business-shell svg [class*="stroke-blue"],
+.ember-business-shell svg [class*="stroke-violet"],
+.ember-business-shell svg [class*="stroke-purple"],
+.ember-business-shell svg [class*="stroke-cyan"] { stroke:#c5aa75 !important; }
+.ember-business-shell .ember-visual-glow::before { display:none !important; }
+.ember-ai-panel {
+  background:#11110f !important;
+  border-color:rgba(185,154,98,.14) !important;
+}
+.ember-ai-panel .ember-aurora-orb {
+  background:radial-gradient(circle at 35% 30%,#bca16b 0%,#51442b 30%,#17150f 68%,#10100e 100%) !important;
+  box-shadow:0 0 34px rgba(185,154,98,.10) !important;
+}
+.ember-ai-panel .ember-aurora-ring { border-color:rgba(185,154,98,.18) !important; }
+.ember-ai-panel form { background:#0d0d0b !important; }
+.ember-ai-panel form > div {
+  background:#171713 !important;
+  border-color:rgba(215,198,161,.16) !important;
+}
+.ember-ai-panel form button[aria-label="Enviar mensagem"] {
+  background:#b99a62 !important;
+  color:#17140e !important;
+}
+.ember-business-shell :is(input,textarea,select) {
+  border-color:rgba(215,198,161,.16);
+}
+.ember-business-shell :is(button,a,input,textarea,select):focus-visible {
+  outline-color:#c5aa75 !important;
+  box-shadow:0 0 0 2px rgba(185,154,98,.28) !important;
+}
+@media (max-width:640px) {
+  .ember-business-shell main .rounded-xl,
+  .ember-business-shell main .rounded-2xl { border-radius:10px !important; }
+}
