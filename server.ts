@@ -1497,7 +1497,7 @@ function renderPublishedBusinessWebsite(draft: Record<string, unknown>): string 
     'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&w=900&q=85',
     'https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=900&q=85',
   ];
-  const products = Array.isArray(draft.products) ? draft.products.slice(0, 8).map((raw, index) => {
+  const products = Array.isArray(draft.products) ? draft.products.filter((raw) => raw && typeof raw === 'object' && String((raw as Record<string, unknown>).name || '').trim()).slice(0, 8).map((raw, index) => {
     const p = raw as Record<string, unknown>;
     const image = safeImageUrl(p.imageUrl) || imageUrls[index % imageUrls.length];
     return '<article class="product"><div class="product-image" role="img" aria-label="Imagem ilustrativa de ' + websiteEscape(p.name) + '" style="background-image:linear-gradient(145deg,rgba(20,18,15,.03),rgba(20,18,15,.14)),url(&quot;' + websiteEscape(image) + '&quot;)"></div><h3>' + websiteEscape(p.name) + '</h3><p>' + websiteEscape(p.description) + '</p><strong>' + websiteEscape(p.price) + '</strong></article>';
