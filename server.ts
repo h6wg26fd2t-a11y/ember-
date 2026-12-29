@@ -1209,13 +1209,18 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
     : undefined;
   const dataset = store.db.businessSales.find((item) => item.workspaceId === workspace.id);
   const rows = dataset?.rows ?? [];
-  const revenue = rows.reduce((sum, row) => sum + Number(row.total || 0), 0);
+  const currencies = [...new Set(rows.map((row) => String(row.currency || 'EUR').toUpperCase()))];
+  const hasMixedCurrencies = currencies.length > 1;
+  // Never combine amounts from different currencies in the AI context.
+  const revenue = hasMixedCurrencies ? 0 : rows.reduce((sum, row) => sum + Number(row.total || 0), 0);
   const orders = new Set(rows.map((row) => row.orderId)).size;
-  const currency = rows[0]?.currency || 'EUR';
+  const currency = hasMixedCurrencies ? 'MIXED' : rows[0]?.currency || 'EUR';
   const productTotals = new Map<string, number>();
-  for (const row of rows) {
-    const name = typeof row.product === 'string' && row.product.trim() ? row.product.trim().slice(0, 100) : 'Sem produto identificado';
-    productTotals.set(name, (productTotals.get(name) || 0) + Number(row.total || 0));
+  if (!hasMixedCurrencies) {
+    for (const row of rows) {
+      const name = typeof row.product === 'string' && row.product.trim() ? row.product.trim().slice(0, 100) : 'Sem produto identificado';
+      productTotals.set(name, (productTotals.get(name) || 0) + Number(row.total || 0));
+    }
   }
   const topProducts = [...productTotals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, value]) => ({ name, revenue: Math.round(value * 100) / 100 }));
 
@@ -1231,8 +1236,9 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
     sales: {
       revenue: Math.round(revenue * 100) / 100,
       orders,
-      averageOrderValue: orders ? Math.round((revenue / orders) * 100) / 100 : 0,
+      averageOrderValue: orders && !hasMixedCurrencies ? Math.round((revenue / orders) * 100) / 100 : 0,
       currency,
+      hasMixedCurrencies,
       topProducts,
     },
   }).then((reply) => res.json({ reply, provider: 'gemini' })).catch((error: unknown) => {
