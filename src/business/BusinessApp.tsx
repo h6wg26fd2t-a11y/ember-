@@ -120,12 +120,12 @@ export default function BusinessApp(){
    <div className="relative grid gap-7 lg:grid-cols-[1.15fr_.85fr] lg:items-end">
     <div>
      <div className="mb-5 flex items-center gap-3 text-[9px] font-semibold uppercase tracking-[.22em] text-[#91ad95]"><span className="h-px w-7 bg-[#789b80]"/> EMBER <span className="text-[#526257]">/</span> BUSINESS</div>
-     <h2 className="max-w-xl text-[clamp(2.6rem,5.5vw,4.7rem)] font-medium leading-[.96] tracking-[-.08em] text-[#f1f5f0]">O teu negócio.<br/><span className="text-[#88a891]">Em foco.</span></h2>
+     <h2 className="max-w-xl font-display text-[clamp(2.45rem,4.8vw,4.15rem)] font-medium leading-[1.02] tracking-[-.045em] text-[#f1f5f0]">O teu negócio.<br/><span className="text-[#a5bba9]">Em foco.</span></h2>
      <p className="mt-4 max-w-sm text-[13px] leading-6 text-[#9aa69c]">O essencial para perceberes onde estás e o que fazer a seguir.</p>
     </div>
     <div className="relative lg:pl-10">
      <div className="border-b border-[#304236] pb-3 text-[9px] font-semibold uppercase tracking-[.2em] text-[#91ad95]">Receita registada</div>
-     <div className="py-5"><div className="break-words text-[clamp(2.8rem,5.6vw,4.8rem)] font-medium leading-none tracking-[-.08em] text-white">{hasMixedCurrencies?'—':money(revenue,currency)}</div><p className="mt-3 text-[11px] text-[#8b998e]">{sales.length?'Dados das vendas importadas.':'Ainda sem vendas importadas.'}</p></div>
+     <div className="py-5"><div className="break-words font-display text-[clamp(2.65rem,5vw,4.2rem)] font-medium leading-[1.04] tracking-[-.045em] text-white">{hasMixedCurrencies?'—':money(revenue,currency)}</div><p className="mt-3 text-[11px] text-[#8b998e]">{sales.length?'Dados das vendas importadas.':'Ainda sem vendas importadas.'}</p></div>
      <button onClick={()=>setSection('Commerce')} className="inline-flex items-center gap-2 border-b border-[#789b80]/60 pb-1.5 text-[10px] font-semibold text-[#c0d2c3] transition hover:text-white">Ver vendas <ArrowUpRight size={13}/></button>
     </div>
    </div>
@@ -136,7 +136,10 @@ export default function BusinessApp(){
    <div><div className="text-[9px] uppercase tracking-[.17em] text-[#829087]">Valor médio</div><div className="mt-1.5 text-[23px] font-medium tracking-[-.04em] text-[#edf2ed]">{hasMixedCurrencies?'—':money(aov,currency)}</div></div>
    <div className="ml-auto"><button onClick={()=>setSection('Analytics')} className="inline-flex items-center gap-1.5 text-[10px] text-[#a9bcae] transition hover:text-white">Ver análise completa <ArrowUpRight size={12}/></button></div>
   </div>
-  <div className="max-w-3xl py-9">
+  <div className="my-7 border-y border-[#26372c] py-6">
+   <GrowthTree salesCount={sales.length} projectCount={businessProjects.length} goalCount={businessGoals.length}/>
+  </div>
+  <div className="max-w-3xl py-7">
    <div className="mb-5 flex items-center justify-between gap-4"><div><div className="text-[9px] font-semibold uppercase tracking-[.2em] text-[#91ad95]">A tua prioridade</div><h3 className="mt-2 text-[22px] font-medium tracking-[-.04em] text-[#edf2ed]">O próximo passo.</h3></div><button onClick={()=>setSection('Intelligence')} className="inline-flex items-center gap-1.5 text-[10px] text-[#b3c8b7] hover:text-white">EMBER AI <ArrowUpRight size={12}/></button></div>
    {actions.length>0?<div className="border-l border-[#789b80]/60 py-1 pl-5 sm:pl-7"><div className="mb-2 flex items-center gap-2 text-[9px] uppercase tracking-[.17em] text-[#9ab59f]"><span className="h-1.5 w-1.5 rounded-full bg-[#91ad95]"/> Recomendação</div><h4 className="max-w-xl text-[clamp(1.25rem,2.4vw,1.7rem)] font-medium leading-snug tracking-[-.04em] text-[#f0f4ef]">{actions[0].title}</h4><p className="mt-2 max-w-xl text-xs leading-6 text-[#a0aca2]">{actions[0].reason}</p><p className="mt-3 max-w-xl text-xs leading-5 text-[#c4d0c6]">{actions[0].impact}</p></div>:<div className="border-l border-[#46564a] py-1 pl-5 sm:pl-7"><p className="text-sm text-[#e1e9e2]">Começa por importar as tuas vendas.</p><p className="mt-2 max-w-md text-xs leading-5 text-[#929f94]">A EMBER precisa desses dados para identificar a prioridade certa para o teu negócio.</p><button onClick={()=>setSection('Commerce')} className="mt-3 text-[10px] font-semibold text-[#b7d0bc] hover:text-white">Importar vendas <ArrowUpRight className="ml-1 inline" size={12}/></button></div>}
   </div>
