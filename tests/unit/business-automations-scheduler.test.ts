@@ -42,6 +42,24 @@ describe("scheduled business automations", () => {
     expect(store.scheduleSave).toHaveBeenCalledTimes(1);
   });
 
+  it("does not aggregate sales or product totals across different currencies", () => {
+    const store = makeStore();
+    store.db.businessSales[0].rows.push({
+      orderId: "A3", date: "2026-12-28", total: 40, currency: "USD", product: "Casaco",
+    });
+    const now = new Date("2026-12-28T10:00:00.000Z");
+    expect(runDueBusinessAutomations(store, now)).toBe(1);
+    const report = store.db.businessAutomations[0].lastRun;
+    expect(report?.currency).toBe("MIXED");
+    expect(report?.revenue).toBe(0);
+    expect(report?.averageOrderValue).toBe(0);
+    expect(report?.topProduct).toBeNull();
+    expect(report?.topProductRevenue).toBe(0);
+    expect(report?.actions).toHaveLength(1);
+    expect(report?.actions?.[0].id).toBe("separate-currencies");
+    expect(store.scheduleSave).toHaveBeenCalledTimes(1);
+  });
+
   it("does not rerun a summary before another seven days have elapsed", () => {
     const store = makeStore();
     const now = new Date("2026-12-28T10:00:00.000Z");
