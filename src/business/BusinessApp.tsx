@@ -7,6 +7,7 @@ import BusinessAIChat from './BusinessAIChat.tsx';
 import FirstRunExperience from './FirstRunExperience.tsx';
 import RevenueChart from './RevenueChart.tsx';
 import OrdersManager from './OrdersManager.tsx';
+import OrdersInsights from './OrdersInsights.tsx';
 import { Activity, ArrowDownToLine, ArrowUpRight, BarChart3, Bot, Check, ChevronDown, CircleHelp, Globe2, LayoutDashboard, LogOut, Menu, Megaphone, Plus, Search, Settings, ShoppingBag, Sparkles, TrendingUp, Upload, WandSparkles, X, Zap } from 'lucide-react';
 
 type Sale = { date:string; orderId:string; product:string; amount:number; currency:string };
@@ -99,6 +100,7 @@ export default function BusinessApp(){
  </div>
  <div className="rounded-xl border border-white/[.07] bg-[#111112] p-5"><h2 className="text-sm font-medium">Como interpretar</h2><p className="mt-2 text-xs leading-5 text-neutral-500">A comparação semanal usa os sete dias mais recentes presentes no ficheiro e os sete dias imediatamente anteriores. Não representa necessariamente a semana do calendário. Os valores são receita bruta importada; custos, reembolsos, impostos e margem não estão disponíveis neste conjunto de dados.</p></div>
  </div>}
+ {section==='Analytics'&&<OrdersInsights workspaceId={workspaceId}/>}
  {section==='Intelligence'&&<div className="space-y-6">
  <div className="relative isolate overflow-hidden rounded-[26px] border border-white/[.09] bg-[#101512] p-6 shadow-[0_24px_80px_rgba(0,0,0,.28)] sm:p-8">
   <div className="pointer-events-none absolute -right-20 -top-28 -z-10 h-72 w-72 rounded-full bg-[#355D43]/[.13] blur-[90px]"/>
