@@ -124,7 +124,7 @@ export const api = {
   }),
 
   generateBusinessWebsiteCopy: (brief: { brand: string; category: string; audience: string; offer: string; currentHeadline?: string; currentDescription?: string; editInstruction?: string }) =>
-    request<{ copy: { headline: string; description: string; cta: string; aboutHeadline: string; aboutDescription: string; productSectionHeadline: string; accent: string; animation: 'fade' | 'float' | 'stagger'; valueHeadline: string; valueDescription: string; closingHeadline: string; closingDescription: string; sections: Array<{ eyebrow: string; title: string; body: string }> }; provider: 'gemini' }>('/api/business/website/generate', {
+    request<{ copy: { headline: string; description: string; cta: string; aboutHeadline: string; aboutDescription: string; productSectionHeadline: string; accent: string; animation: 'fade' | 'float' | 'stagger'; valueHeadline: string; valueDescription: string; closingHeadline: string; closingDescription: string; sections: Array<{ eyebrow: string; title: string; body: string; style?: 'editorial' | 'highlight' | 'minimal' }> }; provider: 'gemini' }>('/api/business/website/generate', {
       method: 'POST',
       body: JSON.stringify({ brief }),
     }),
