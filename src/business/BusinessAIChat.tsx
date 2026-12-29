@@ -51,7 +51,10 @@ export default function BusinessAIChat({ workspaceId, businessName }: { workspac
       const result = await api.chatWithBusinessAI(next.slice(-16));
       setMessages((current) => [...current, { role: 'model' as const, content: result.reply }].slice(-40));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Não foi possível contactar a EMBER AI. Tenta novamente.');
+      const message = err instanceof Error ? err.message : '';
+      setError(/timeout|timed out|abort/i.test(message)
+        ? 'A resposta demorou demasiado. A tua mensagem continua guardada; tenta novamente.'
+        : message || 'Não foi possível contactar a EMBER AI. Tenta novamente.');
     } finally { setSending(false); }
   }
 
