@@ -328,6 +328,7 @@ describe('EMBER Business authentication', () => {
 
   it('logs in, restores an existing session, and logs out cleanly', async () => {
     const user = userEvent.setup();
+    localStorage.setItem('ember-language', 'pt');
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
       if (url === '/api/auth/login') {
