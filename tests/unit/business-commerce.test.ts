@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateCommerceMetrics, generateWeeklyActions, previewSalesCsv } from "../../src/business/commerce";
+import { calculateCommerceMetrics, calculateEmberCommission, generateWeeklyActions, previewSalesCsv } from "../../src/business/commerce";
 
 describe("EMBER Business commerce core", () => {
   it("previews valid sales and calculates metrics", () => {
