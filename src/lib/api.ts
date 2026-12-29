@@ -129,7 +129,7 @@ export const api = {
       body: JSON.stringify({ brief }),
     }),
 
-  generateBusinessAdVideo: (payload: { prompt: string; duration: number; aspectRatio: '9:16' | '16:9'; imageDataUrl?: string }) =>
+  generateBusinessAdVideo: (payload: { prompt: string; duration: number; aspectRatio: '9:16' | '16:9'; confirmCost: true; imageDataUrl?: string }) =>
     request<{ videoData: string; mimeType: 'video/mp4'; model: string }>('/api/business/ads/video/generate', {
       method: 'POST',
       body: JSON.stringify(payload),
