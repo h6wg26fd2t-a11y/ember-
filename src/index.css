@@ -429,3 +429,50 @@
 .ember-ai-panel { background-image:radial-gradient(ellipse at 50% -20%,rgba(139,124,255,.17),transparent 58%),radial-gradient(ellipse at 10% 70%,rgba(104,228,242,.08),transparent 42%),linear-gradient(145deg,#10111d,#090a11); }
 .ember-ai-panel .ember-aurora-orb { background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.42),rgba(104,228,242,.26) 22%,rgba(139,124,255,.42) 48%,rgba(240,128,255,.23) 68%,rgba(12,13,26,.95) 78%);box-shadow:inset 0 0 38px rgba(104,228,242,.2),0 0 70px rgba(139,124,255,.22),0 0 110px rgba(240,128,255,.10);}
 .ember-ai-panel .ember-aurora-ring { border-color:rgba(139,124,255,.28);box-shadow:0 0 35px rgba(104,228,242,.08),inset 0 0 30px rgba(240,128,255,.05);}
+
+
+/* EMBER Aurora accents — blue and violet with controlled crimson highlights */
+:root {
+  --ember-highlight: #ff526f;
+  --ember-highlight-soft: rgba(255,82,111,.16);
+}
+.ember-business-shell {
+  background:
+    radial-gradient(ellipse 48rem 30rem at 78% -8%, rgba(116,104,255,.22), transparent 68%),
+    radial-gradient(ellipse 40rem 28rem at 8% 38%, rgba(70,170,255,.15), transparent 70%),
+    radial-gradient(ellipse 36rem 26rem at 92% 78%, rgba(255,65,105,.12), transparent 72%),
+    #08090f;
+}
+.ember-business-shell::before {
+  background: radial-gradient(ellipse at 42% 45%, rgba(70,170,255,.16), rgba(139,124,255,.16) 40%, rgba(255,65,105,.12) 68%, transparent 78%);
+}
+.ember-business-shell main h1 {
+  background: linear-gradient(105deg,#f5f4ff 3%,#69cfff 32%,#9b8cff 62%,#ff6685 96%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.ember-dashboard-hero:after {
+  background:linear-gradient(115deg,rgba(70,170,255,.15),transparent 34%,transparent 68%,rgba(255,65,105,.15));
+}
+.ember-business-shell main .rounded-xl:hover,
+.ember-business-shell main .rounded-2xl:hover {
+  border-color:rgba(255,82,111,.34);
+  box-shadow:0 12px 40px rgba(0,0,0,.18),0 0 24px rgba(255,65,105,.07);
+}
+.ember-business-shell aside nav button[class*="bg-\\[\\#8b7cff\\]"] {
+  box-shadow:inset 2px 0 #ff526f,0 0 18px rgba(139,124,255,.08);
+}
+.ember-ai-panel {
+  background-image:
+    radial-gradient(ellipse at 50% -20%,rgba(139,124,255,.2),transparent 58%),
+    radial-gradient(ellipse at 10% 70%,rgba(70,170,255,.11),transparent 42%),
+    radial-gradient(ellipse at 90% 75%,rgba(255,65,105,.12),transparent 42%),
+    linear-gradient(145deg,#10111d,#090a11);
+}
+.ember-ai-panel .ember-aurora-orb {
+  background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.48),rgba(70,170,255,.3) 22%,rgba(139,124,255,.44) 48%,rgba(255,65,105,.32) 70%,rgba(12,13,26,.95) 80%);
+  box-shadow:inset 0 0 38px rgba(70,170,255,.22),0 0 70px rgba(139,124,255,.24),0 0 110px rgba(255,65,105,.16);
+}
+.ember-ai-panel .ember-aurora-ring {
+  border-color:rgba(255,82,111,.28);
+  box-shadow:0 0 35px rgba(70,170,255,.1),inset 0 0 30px rgba(255,65,105,.08);
+}
