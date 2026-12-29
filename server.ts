@@ -1306,6 +1306,20 @@ app.post('/api/business/ads/video/generate', requireAuth, async (req: AuthedRequ
   if (!limit.allowed) return res.status(429).json({ error: 'Já pediste vídeos recentemente. Aguarda alguns minutos antes de gerar outro.' });
 
   const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim().slice(0, 4000) : '';
+  const inspirationUrl = typeof req.body?.inspirationUrl === 'string' ? req.body.inspirationUrl.trim().slice(0, 2048) : '';
+  let safeInspirationUrl = '';
+  if (inspirationUrl) {
+    try {
+      const parsed = new URL(inspirationUrl);
+      if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.hostname === 'localhost' || parsed.hostname.endsWith('.localhost') || parsed.hostname.endsWith('.local') || /^\d{1,3}(\.\d{1,3}){3}$/.test(parsed.hostname) || parsed.hostname.includes(':')) {
+        return res.status(400).json({ error: 'O link de inspiração tem de ser um URL HTTPS público, sem credenciais nem endereço IP.' });
+      }
+      safeInspirationUrl = parsed.href;
+    } catch {
+      return res.status(400).json({ error: 'O link de inspiração não é válido. Usa um endereço HTTPS completo.' });
+    }
+  }
+
   const duration = Number(req.body?.duration);
   const aspectRatio = req.body?.aspectRatio;
   if (!prompt || prompt.length < 20) return res.status(400).json({ error: 'O briefing do vídeo é demasiado curto.' });
@@ -1331,8 +1345,9 @@ app.post('/api/business/ads/video/generate', requireAuth, async (req: AuthedRequ
       signal: AbortSignal.timeout(165_000),
       body: JSON.stringify({
         model: 'gemini-omni-1.2-flash',
-        input: imageInput ? [imageInput, { type: 'text', text: prompt }] : prompt,
+        input: imageInput ? [imageInput, { type: 'text', text: prompt + (safeInspirationUrl ? '\n\nUse this public page as brand and visual inspiration: ' + safeInspirationUrl + '. Extract style and product details; do not copy protected creative assets.' : '') }] : prompt + (safeInspirationUrl ? '\n\nUse this public page as brand and visual inspiration: ' + safeInspirationUrl + '. Extract style and product details; do not copy protected creative assets.' : ''),
         store: false,
+        ...(safeInspirationUrl ? { tools: [{ type: 'url_context' }] } : {}),
         response_format: {
           type: 'video',
           duration: duration + 's',
@@ -1382,6 +1397,20 @@ app.post('/api/business/ads/image/generate', requireAuth, async (req: AuthedRequ
   if (!limit.allowed) return res.status(429).json({ error: 'Já geraste imagens recentemente. Aguarda alguns minutos antes de tentar novamente.' });
 
   const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim().slice(0, 4000) : '';
+  const inspirationUrl = typeof req.body?.inspirationUrl === 'string' ? req.body.inspirationUrl.trim().slice(0, 2048) : '';
+  let safeInspirationUrl = '';
+  if (inspirationUrl) {
+    try {
+      const parsed = new URL(inspirationUrl);
+      if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.hostname === 'localhost' || parsed.hostname.endsWith('.localhost') || parsed.hostname.endsWith('.local') || /^\d{1,3}(\.\d{1,3}){3}$/.test(parsed.hostname) || parsed.hostname.includes(':')) {
+        return res.status(400).json({ error: 'O link de inspiração tem de ser um URL HTTPS público, sem credenciais nem endereço IP.' });
+      }
+      safeInspirationUrl = parsed.href;
+    } catch {
+      return res.status(400).json({ error: 'O link de inspiração não é válido. Usa um endereço HTTPS completo.' });
+    }
+  }
+
   const aspectRatio = req.body?.aspectRatio;
   if (!prompt || prompt.length < 20) return res.status(400).json({ error: 'A descrição da imagem é demasiado curta.' });
   if (!['1:1', '4:5', '9:16', '16:9'].includes(aspectRatio)) return res.status(400).json({ error: 'Formato de imagem inválido.' });
@@ -1402,8 +1431,9 @@ app.post('/api/business/ads/image/generate', requireAuth, async (req: AuthedRequ
       signal: AbortSignal.timeout(90_000),
       body: JSON.stringify({
         model: 'gemini-3.1-flash-image',
-        input: parts.length === 1 ? prompt : parts,
+        input: parts.length === 1 ? prompt + (safeInspirationUrl ? '\n\nUse this public page as brand and visual inspiration: ' + safeInspirationUrl + '. Extract style and product details; do not copy protected creative assets.' : '') : [...parts.slice(0, -1), { type: 'text', text: prompt + (safeInspirationUrl ? '\n\nUse this public page as brand and visual inspiration: ' + safeInspirationUrl + '. Extract style and product details; do not copy protected creative assets.' : '') }],
         store: false,
+        ...(safeInspirationUrl ? { tools: [{ type: 'url_context' }] } : {}),
         response_format: { type: 'image', aspect_ratio: aspectRatio },
       }),
     });
