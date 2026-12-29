@@ -78,7 +78,7 @@ export default function WebsiteStudio({workspaceId='local',initialBrief=null}:{w
   if(!current||!editInstruction.trim()){setNotice('Escolhe uma secção e escreve o que queres alterar.');return;}
   setEditingSection(true);setNotice('');
   try{
-   const result=await api.generateBusinessWebsiteCopy({brand:draft.brand,category:draft.category,audience:draft.audience,offer:draft.offer,currentHeadline:current.title,currentDescription:current.body,editInstruction:'Reescreve e redesenha a secção selecionada. '+editInstruction.trim()+' Mantém o tema: '+current.eyebrow+'. Escolhe também o estilo visual mais adequado.});
+   const result=await api.generateBusinessWebsiteCopy({brand:draft.brand,category:draft.category,audience:draft.audience,offer:draft.offer,currentHeadline:current.title,currentDescription:current.body,editInstruction:'Reescreve e redesenha a secção selecionada. '+editInstruction.trim()+' Mantém o tema: '+current.eyebrow+'. Escolhe também o estilo visual mais adequado.'});
    const replacement=result.copy.sections[0];
    if(!replacement)throw new Error('A IA não devolveu uma secção válida.');
    const next=[...sections];next[selectedSection]=replacement;update({generatedSections:next});
