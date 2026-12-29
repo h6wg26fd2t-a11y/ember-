@@ -116,7 +116,7 @@ export default function BusinessAIChat({ workspaceId, businessName }: { workspac
     window.speechSynthesis?.cancel?.();
   }
 
-  return <section className="ember-ai-panel relative mx-auto flex min-h-[min(820px,calc(100dvh-180px))] max-w-5xl flex-col overflow-hidden rounded-[26px] border border-[#55b88a]/20 bg-[radial-gradient(ellipse_at_50%_-20%,rgba(104,228,242,.12),transparent_58%),#0d0d0e] shadow-[0_28px_100px_rgba(0,0,0,.34)]">
+  return <section className="ember-ai-panel relative mx-auto flex min-h-[min(820px,calc(100dvh-180px))] max-w-5xl flex-col overflow-hidden rounded-[26px] border border-[#55b88a]/20 bg-[radial-gradient(ellipse_at_50%_-20%,rgba(61,169,130,.12),transparent_58%),#0d0d0e] shadow-[0_28px_100px_rgba(0,0,0,.34)]">
     <div className="flex items-center justify-between border-b border-white/[.07] px-4 py-4 sm:px-6">
       <div className="flex items-center gap-3">
         <div className="grid h-9 w-9 place-items-center rounded-xl border border-[#55b88a]/35 bg-[#55b88a]/[.07] text-[#a7ddc1]"><svg viewBox="0 0 32 32" className="h-5 w-5" aria-hidden="true"><path d="M24 5H9.5A3.5 3.5 0 0 0 6 8.5v15A3.5 3.5 0 0 0 9.5 27H24M7 16h13M7 9h17M7 23h17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
@@ -132,20 +132,20 @@ export default function BusinessAIChat({ workspaceId, businessName }: { workspac
       {!messages.length ? <div className="mx-auto flex min-h-[500px] max-w-2xl flex-col items-center justify-center py-7 text-center">
         <div className="relative mb-8 grid h-48 w-48 place-items-center">
           <div className={'absolute inset-0 rounded-full border '+(listening?'border-[#55b88a]/55 animate-ping':'border-[#55b88a]/15')}/>
-          <div className="ember-aurora-ring absolute inset-3 rounded-full border border-[#55b88a]/20 shadow-[0_0_70px_rgba(139,124,255,.12)]"/>
-          <div className="absolute inset-7 rounded-full bg-[radial-gradient(circle_at_36%_28%,rgba(255,255,255,.22),rgba(139,124,255,.12)_34%,rgba(25,21,15,.9)_72%)] shadow-[inset_0_0_35px_rgba(104,228,242,.1),0_0_55px_rgba(104,228,242,.16)]"/>
-          <div className="relative grid h-20 w-20 place-items-center rounded-full border border-[#a7ddc1]/40 bg-[#101a14]/80 text-[#a7ddc1] shadow-[0_0_35px_rgba(139,124,255,.18)]"><Sparkles size={30} strokeWidth={1.35}/></div>
+          <div className="ember-aurora-ring absolute inset-3 rounded-full border border-[#55b88a]/20 shadow-[0_0_70px_rgba(61,169,130,.12)]"/>
+          <div className="absolute inset-7 rounded-full bg-[radial-gradient(circle_at_36%_28%,rgba(255,255,255,.22),rgba(61,169,130,.12)_34%,rgba(25,21,15,.9)_72%)] shadow-[inset_0_0_35px_rgba(61,169,130,.1),0_0_55px_rgba(61,169,130,.16)]"/>
+          <div className="relative grid h-20 w-20 place-items-center rounded-full border border-[#a7ddc1]/40 bg-[#101a14]/80 text-[#a7ddc1] shadow-[0_0_35px_rgba(61,169,130,.18)]"><Sparkles size={30} strokeWidth={1.35}/></div>
           <div className="absolute -right-1 top-9 h-2 w-2 rounded-full bg-[#69c99a] shadow-[0_0_15px_#69c99a]"/>
           <div className="absolute bottom-7 -left-1 h-1.5 w-1.5 rounded-full bg-[#69c99a]/80"/>
         </div>
         <p className="text-[10px] uppercase tracking-[.32em] text-[#69c99a]">EMBER · ASSISTENTE</p>
         <h2 className="mt-3 text-2xl font-medium tracking-tight sm:text-3xl">{listening ? 'Estou a ouvir.' : 'Em que posso ajudar?'}</h2>
         <p className="mt-3 max-w-md text-sm leading-6 text-neutral-400">Fala ou escreve. Podemos trabalhar ideias, clientes, vendas e o website do teu negócio.</p>
-        <button type="button" onClick={toggleVoice} disabled={sending} className={'mt-6 flex items-center gap-3 rounded-full px-6 py-3 text-sm font-medium transition '+(listening?'bg-[#a7ddc1] text-[#101326] shadow-[0_0_35px_rgba(104,228,242,.22)]':'border border-[#55b88a]/35 bg-[#55b88a]/[.08] text-[#a7ddc1] hover:bg-[#55b88a]/[.15]')}><span className="grid h-7 w-7 place-items-center rounded-full bg-black/15">{listening?<MicOff size={15}/>:<Mic size={15}/>}</span>{listening?'Parar de ouvir':'Conversar por voz'}</button>
+        <button type="button" onClick={toggleVoice} disabled={sending} className={'mt-6 flex items-center gap-3 rounded-full px-6 py-3 text-sm font-medium transition '+(listening?'bg-[#a7ddc1] text-[#0b120e] shadow-[0_0_35px_rgba(61,169,130,.22)]':'border border-[#55b88a]/35 bg-[#55b88a]/[.08] text-[#a7ddc1] hover:bg-[#55b88a]/[.15]')}><span className="grid h-7 w-7 place-items-center rounded-full bg-black/15">{listening?<MicOff size={15}/>:<Mic size={15}/>}</span>{listening?'Parar de ouvir':'Conversar por voz'}</button>
         <div className="mt-9 grid w-full gap-2 text-left sm:grid-cols-2">{starters.map((item) => <button key={item} type="button" onClick={() => void send(item)} disabled={sending} className="group rounded-xl border border-white/[.07] bg-white/[.025] p-4 text-xs leading-5 text-neutral-300 transition hover:-translate-y-0.5 hover:border-[#55b88a]/35 hover:bg-[#55b88a]/[.06] disabled:opacity-50">{item}<span className="ml-2 text-[#55b88a] opacity-0 transition group-hover:opacity-100">↗</span></button>)}</div>
       </div> : <div className="mx-auto max-w-3xl space-y-5 py-3">{messages.map((message, index) => <div key={index} className={'flex gap-3 '+(message.role === 'user' ? 'justify-end' : 'justify-start')}>
         {message.role === 'model' && <div className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[#55b88a]/25 bg-[#55b88a]/[.07] text-[#69c99a]"><Sparkles size={14}/></div>}
-        <div className={'max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-6 '+(message.role === 'user' ? 'bg-[#55b88a] text-[#101326]' : 'border border-white/[.07] bg-[#171718] text-neutral-200')}>
+        <div className={'max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-6 '+(message.role === 'user' ? 'bg-[#55b88a] text-[#0b120e]' : 'border border-white/[.07] bg-[#171718] text-neutral-200')}>
           <div className="whitespace-pre-wrap break-words">{message.content}</div>
           {message.role === 'model' && <button type="button" onClick={() => speak(message.content)} className="mt-3 flex items-center gap-2 text-[10px] text-[#69c99a] hover:text-white"><Volume2 size={13}/> Ouvir resposta</button>}
         </div>
