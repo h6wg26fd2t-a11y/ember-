@@ -1366,3 +1366,15 @@
 .ember-business-shell input:focus-visible,
 .ember-business-shell textarea:focus-visible,
 .ember-business-shell select:focus-visible {box-shadow:0 0 0 2px rgba(105,201,154,.32) !important;}
+
+
+/* EMBER — final brand cleanup: monochrome mark, quiet navigation, forest login accent */
+.ember-business-shell aside nav button[class*="bg-"] {
+  background:rgba(255,255,255,.055) !important;
+  color:#f0f2f0 !important;
+  border-color:rgba(255,255,255,.09) !important;
+  box-shadow:inset 2px 0 #78927d !important;
+}
+.ember-business-shell aside nav button:hover {
+  background:rgba(255,255,255,.045) !important;
+}
