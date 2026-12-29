@@ -1632,3 +1632,26 @@
   .ember-business-shell main .rounded-xl,
   .ember-business-shell main .rounded-2xl { border-radius:10px !important; }
 }
+
+
+/* EMBER — definitive black & antique-gold palette override */
+.ember-business-shell {
+  --ember-accent:#b99a62 !important;
+  --ember-accent-hover:#d0b477 !important;
+  --ember-accent-text:#d4bd8b !important;
+  --ember-accent-soft:rgba(185,154,98,.12) !important;
+  --ember-accent-ring:rgba(185,154,98,.38) !important;
+  --ember-green:#b99a62 !important;
+  --ember-jade:#b99a62 !important;
+  --ember-mint:#d4bd8b !important;
+  --ember-olive:#c5aa75 !important;
+}
+.ember-business-shell :is([class*="text-emerald-"],[class*="text-green-"],[class*="text-teal-"],[class*="text-lime-"]) { color:#c5aa75 !important; }
+.ember-business-shell :is([class*="border-emerald"],[class*="border-green"],[class*="border-teal"],[class*="border-lime"]) { border-color:rgba(185,154,98,.22) !important; }
+.ember-business-shell :is([class*="bg-emerald-"],[class*="bg-green-"],[class*="bg-teal-"],[class*="bg-lime-"]) { background-color:rgba(185,154,98,.11) !important; }
+.ember-business-shell :is([class*="ring-emerald"],[class*="ring-green"],[class*="ring-teal"]) { --tw-ring-color:rgba(185,154,98,.3) !important; }
+.ember-business-shell svg :is([class*="stroke-emerald"],[class*="stroke-green"],[class*="stroke-teal"],[class*="stroke-lime"]) { stroke:#c5aa75 !important; }
+.ember-business-shell svg :is([class*="fill-emerald"],[class*="fill-green"],[class*="fill-teal"],[class*="fill-lime"]) { fill:#c5aa75 !important; }
+.ember-business-shell aside nav button[class*="bg-"] { box-shadow:inset 2px 0 #b99a62 !important; }
+.ember-ai-panel .ember-aurora-orb { background:radial-gradient(circle at 35% 30%,#bca16b 0%,#51442b 30%,#17150f 68%,#10100e 100%) !important; }
+.ember-ai-panel form button[aria-label="Enviar mensagem"] { background:#b99a62 !important; color:#17140e !important; }
