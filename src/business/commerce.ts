@@ -185,3 +185,20 @@ export function generateWeeklyActions(orders: SalesOrder[]): WeeklyAction[] {
 
   return actions.slice(0, 3);
 }
+
+
+/** EMBER's proposed platform fee. Accounting estimate only; it does not collect or transfer money. */
+export const EMBER_COMMISSION_RATE = 0.02;
+
+export function calculateEmberCommission(revenue: number) {
+  if (!Number.isFinite(revenue) || revenue < 0) {
+    throw new Error("Revenue must be a finite non-negative amount.");
+  }
+  const eligibleRevenue = Math.round(revenue * 100) / 100;
+  return {
+    rate: EMBER_COMMISSION_RATE,
+    eligibleRevenue,
+    commission: Math.round(eligibleRevenue * EMBER_COMMISSION_RATE * 100) / 100,
+    currency: "EUR",
+  };
+}
