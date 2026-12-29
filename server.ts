@@ -1293,6 +1293,57 @@ app.post('/api/business/website/generate', requireAuth, (req: AuthedRequest, res
 });
 
 // ========================
+// EMBER BUSINESS WEBSITE PUBLISHING
+// ========================
+function websiteEscape(value: unknown): string {
+  return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
+}
+function renderPublishedBusinessWebsite(draft: Record<string, unknown>): string {
+  const brand = websiteEscape(draft.brand || 'O meu negócio');
+  const category = websiteEscape(draft.category);
+  const headline = websiteEscape(draft.headline);
+  const description = websiteEscape(draft.description);
+  const cta = websiteEscape(draft.cta || 'Saber mais');
+  const email = websiteEscape(draft.email);
+  const offer = websiteEscape(draft.offer);
+  const accent = /^#[0-9a-fA-F]{6}$/.test(String(draft.accent || '')) ? String(draft.accent) : '#287b59';
+  const products = Array.isArray(draft.products) ? draft.products.slice(0, 8).map((raw) => {
+    const p = raw as Record<string, unknown>;
+    return '<article class="product"><h3>' + websiteEscape(p.name) + '</h3><p>' + websiteEscape(p.description) + '</p><strong>' + websiteEscape(p.price) + '</strong></article>';
+  }).join('') : '';
+  const about = draft.showAbout === false ? '' : '<section id="sobre"><small>SOBRE O NEGÓCIO</small><h2>Feito para fazer parte do teu dia.</h2><p>' + offer + '</p></section>';
+  const contact = draft.showContact === false ? '' : '<section id="contacto"><small>CONTACTOS</small><h2>Estamos por aqui.</h2><p><a href="mailto:' + email + '">' + email + '</a></p></section>';
+  return '<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="' + description + '"><title>' + brand + '</title><style>*{box-sizing:border-box}body{margin:0;background:#f4f1eb;color:#171613;font-family:Inter,Arial,sans-serif}header{padding:24px 7vw;border-bottom:1px solid #dedbd4;letter-spacing:.18em;font-size:13px}main{max-width:1180px;margin:auto;padding:75px 7vw}.hero{display:grid;grid-template-columns:1fr 1fr;gap:8vw;align-items:center;min-height:400px}.hero h1{font-size:clamp(42px,6vw,76px);line-height:1.02;letter-spacing:-.05em;font-weight:500}.hero p,section p{color:#68645d;line-height:1.8}.cta{display:inline-block;margin-top:24px;background:' + accent + ';color:white;padding:16px 25px}section{padding:55px 0;border-top:1px solid #dedbd4}.products{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}.product{padding:24px;background:#ebe7df}footer{padding:30px 7vw;border-top:1px solid #dedbd4;color:#777}@media(max-width:700px){.hero{grid-template-columns:1fr;gap:24px}main{padding:45px 22px}.products{grid-template-columns:1fr 1fr}}</style></head><body><header>' + brand.toUpperCase() + '</header><main><div class="hero"><div><small>' + category.toUpperCase() + '</small><h1>' + headline + '</h1><p>' + description + '</p><a class="cta" href="#colecao">' + cta + '</a></div><div aria-hidden="true" style="min-height:280px;background:linear-gradient(145deg,#d9d4ca,#aaa397)"></div></div>' + (products ? '<section id="colecao"><h2>Escolhas com intenção.</h2><div class="products">' + products + '</div></section>' : '') + about + contact + '</main><footer>© ' + new Date().getFullYear() + ' ' + brand + ' · Todos os direitos reservados.</footer></body></html>';
+}
+app.post('/api/business/website/publish', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (!membership || !['owner', 'admin'].includes(membership.role)) return res.status(403).json({ error: 'Só o proprietário ou um administrador pode publicar o website.' });
+  const draft = req.body?.draft;
+  if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return res.status(400).json({ error: 'O rascunho do website é inválido.' });
+  const brand = typeof draft.brand === 'string' ? draft.brand.trim().slice(0, 50) : '';
+  if (brand.length < 2) return res.status(400).json({ error: 'Indica o nome da marca antes de publicar.' });
+  const serialized = JSON.stringify(draft);
+  if (Buffer.byteLength(serialized, 'utf8') > 50_000) return res.status(413).json({ error: 'O website excede o limite permitido.' });
+  const slugBase = brand.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 35) || 'negocio';
+  const slug = slugBase + '-' + workspace.id.replace(/[^a-zA-Z0-9]/g, '').slice(-6).toLowerCase();
+  const publishedAt = new Date().toISOString();
+  const index = store.db.businessWebsiteDrafts.findIndex((item) => item.workspaceId === workspace.id);
+  const record = { workspaceId: workspace.id, updatedBy: req.user!.id, updatedAt: publishedAt, draft: JSON.parse(serialized) as Record<string, unknown>, publishedSlug: slug, publishedHtml: renderPublishedBusinessWebsite(draft as Record<string, unknown>), publishedAt, publishedBy: req.user!.id };
+  if (index >= 0) store.db.businessWebsiteDrafts[index] = record;
+  else store.db.businessWebsiteDrafts.push(record);
+  store.scheduleSave();
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ ok: true, slug, url: '/site/' + slug, publishedAt });
+});
+app.get('/site/:slug', (req, res) => {
+  const slug = String(req.params.slug || '').toLowerCase();
+  const published = store.db.businessWebsiteDrafts.find((item) => item.publishedSlug === slug && item.publishedHtml);
+  if (!published?.publishedHtml) return res.status(404).type('text').send('Este website ainda não foi publicado ou não existe.');
+  res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+  return res.type('html').send(published.publishedHtml);
+});
+
+// ========================
 // EMBER BUSINESS WEBSITE DRAFTS
 // ========================
 app.get('/api/business/website/draft', requireAuth, (req: AuthedRequest, res) => {
