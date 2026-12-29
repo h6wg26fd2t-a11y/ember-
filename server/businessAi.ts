@@ -19,7 +19,10 @@ function configuredGeminiApiKeys(): string[] {
 function providerStatus(error: unknown): number {
   if (!error || typeof error !== 'object') return 0;
   const item = error as { status?: unknown; statusCode?: unknown; code?: unknown; error?: { code?: unknown; status?: unknown } };
-  return Number(item.status ?? item.statusCode ?? item.error?.code ?? item.error?.status ?? item.code ?? 0) || 0;
+  const direct = Number(item.status ?? item.statusCode ?? item.error?.code ?? item.error?.status ?? item.code ?? 0) || 0;
+  if (direct) return direct;
+  const message = error instanceof Error ? error.message : String(error);
+  return Number(message.match(/(?:\"code\"|\"status\"|code|status)[\\\"':= ]+(429|500|502|503|504)/i)?.[1] ?? 0);
 }
 
 function isTemporaryGeminiFailure(error: unknown): boolean {
