@@ -1503,7 +1503,8 @@ function renderPublishedBusinessWebsite(draft: Record<string, unknown>): string 
   const products = Array.isArray(draft.products) ? draft.products.filter((raw) => raw && typeof raw === 'object' && String((raw as Record<string, unknown>).name || '').trim()).slice(0, 8).map((raw, index) => {
     const p = raw as Record<string, unknown>;
     const image = safeImageUrl(p.imageUrl) || imageUrls[index % imageUrls.length];
-    return '<article class="product"><div class="product-image" role="img" aria-label="Imagem ilustrativa de ' + websiteEscape(p.name) + '" style="background-image:linear-gradient(145deg,rgba(20,18,15,.03),rgba(20,18,15,.14)),url(&quot;' + websiteEscape(image) + '&quot;)"></div><h3>' + websiteEscape(p.name) + '</h3><p>' + websiteEscape(p.description) + '</p><strong>' + websiteEscape(p.price) + '</strong></article>';
+    let productUrl = ''; try { const parsed = new URL(String(p.productUrl || '')); if (parsed.protocol === 'https:') productUrl = parsed.href; } catch { /* Ignore invalid product links. */ }
+    return '<article class="product"><div class="product-image" role="img" aria-label="Imagem ilustrativa de ' + websiteEscape(p.name) + '" style="background-image:linear-gradient(145deg,rgba(20,18,15,.03),rgba(20,18,15,.14)),url(&quot;' + websiteEscape(image) + '&quot;)"></div><h3>' + websiteEscape(p.name) + '</h3><p>' + websiteEscape(p.description) + '</p><strong>' + websiteEscape(p.price) + '</strong>' + (productUrl ? '<a class="buy-link" href="' + websiteEscape(productUrl) + '" target="_blank" rel="noopener noreferrer">Ver produto ↗</a>' : '') + '</article>';
   }).join('') : '';
   const generatedSections = Array.isArray(draft.generatedSections) ? draft.generatedSections.slice(0, 2).map((raw, index) => { const section = raw as Record<string, unknown>; return '<section class="section generated-section style-' + (["editorial","highlight","minimal"].includes(String(section.style)) ? String(section.style) : "minimal") + '" id="destaque-' + (index + 1) + '"><small>' + websiteEscape(section.eyebrow) + '</small><h2>' + websiteEscape(section.title) + '</h2><p>' + websiteEscape(section.body) + '</p></section>'; }).join('') : '';
   const about = draft.showAbout === false ? '' : '<section class="section" id="sobre"><small>SOBRE O NEGÓCIO</small><h2>' + aboutHeadline + '</h2><p>' + aboutDescription + '</p></section>';
@@ -1588,7 +1589,7 @@ app.put('/api/business/website/draft', requireAuth, (req: AuthedRequest, res) =>
     const invalid = !Array.isArray(products) || products.length > 8 || products.some((product: unknown) => {
       if (!product || typeof product !== 'object' || Array.isArray(product)) return true;
       const item = product as Record<string, unknown>;
-      return typeof item.name !== 'string' || item.name.length > 100 || typeof item.description !== 'string' || item.description.length > 240 || typeof item.price !== 'string' || item.price.length > 30 || (item.imageUrl !== undefined && (typeof item.imageUrl !== 'string' || item.imageUrl.length > 500));
+      return typeof item.name !== 'string' || item.name.length > 100 || typeof item.description !== 'string' || item.description.length > 240 || typeof item.price !== 'string' || item.price.length > 30 || (item.imageUrl !== undefined && (typeof item.imageUrl !== 'string' || item.imageUrl.length > 500)) || (item.productUrl !== undefined && (typeof item.productUrl !== 'string' || item.productUrl.length > 500));
     });
     if (invalid) return res.status(400).json({ error: 'A lista de produtos do rascunho é inválida.' });
   }
