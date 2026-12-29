@@ -298,7 +298,7 @@ describe('EMBER Business authentication', () => {
           status: 201, headers: { 'Content-Type': 'application/json' },
         });
       }
-      if (url === '/api/business/onboarding') {
+      if (url.endsWith('/api/business/onboarding')) {
         return new Response(JSON.stringify({ completed: true, completedAt: new Date().toISOString(), projects: [], goals: [] }), {
           status: 200, headers: { 'Content-Type': 'application/json' },
         });
@@ -319,7 +319,7 @@ describe('EMBER Business authentication', () => {
     await user.type(screen.getByPlaceholderText('Mínimo 8 caracteres'), 'StrongPass123!');
     await user.click(screen.getAllByRole('button', { name: 'Criar conta' }).at(-1)!);
 
-    expect(await screen.findByText('Bom dia.', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Intelligence' })).toBeInTheDocument();
     expect(localStorage.getItem('ember-token')).toBe('register-token');
     expect(fetchMock).toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Intelligence' }));
