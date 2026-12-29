@@ -249,52 +249,74 @@
   }
 }
 
-/* EMBER Business — restrained black and forest-green design system */
+/* EMBER Business — neutral obsidian surfaces with restrained botanical greens */
 .ember-business-shell {
-  --ember-accent: #3f8b62;
-  --ember-accent-hover: #326f4e;
-  --ember-accent-text: #a7c2aa;
-  --ember-accent-soft: rgba(105, 201, 154, .12);
-  --ember-accent-ring: rgba(105, 201, 154, .34);
-  color: #edf2ee;
-  background: #090c0a;
+  --ember-accent: #668b70;
+  --ember-accent-hover: #789b80;
+  --ember-accent-text: #a7c3ad;
+  --ember-accent-soft: rgba(116, 158, 125, .10);
+  --ember-accent-ring: rgba(139, 180, 147, .30);
+  color: #e9edea;
+  background: #0b0d0c;
 }
 .ember-business-shell::before, .ember-business-shell::after { content: none; }
 .ember-business-shell aside {
-  color: #e7ece8; background: #0b100d;
-  border-color: rgba(195,220,204,.09); box-shadow: 1px 0 0 rgba(255,255,255,.02);
+  color: #dfe5e0;
+  background: #0a0c0b;
+  border-color: rgba(220,232,223,.075);
+  box-shadow: 1px 0 0 rgba(255,255,255,.018);
 }
 .ember-business-shell aside nav button {
-  border-radius: 9px; box-shadow: none;
+  border-radius: 9px;
+  box-shadow: none;
+  color: #929b94;
   transition: background-color .16s ease, color .16s ease, border-color .16s ease;
 }
 .ember-business-shell aside nav button[class*="bg-"] {
-  color: #e7f2eb; background: rgba(61,169,130,.12);
-  border-color: rgba(105,201,154,.18); box-shadow: inset 2px 0 #55b88a;
+  color: #e6eee8;
+  background: rgba(112,151,119,.105);
+  border-color: rgba(137,174,144,.12);
+  box-shadow: inset 2px 0 #789b80;
 }
-.ember-business-shell aside nav button:hover { background: rgba(255,255,255,.045); }
+.ember-business-shell aside nav button:hover {
+  color: #e7ece8;
+  background: rgba(255,255,255,.045);
+}
 .ember-business-shell main > header {
-  background: rgba(9,12,10,.94); border-color: rgba(195,220,204,.09);
+  background: rgba(11,13,12,.94);
+  border-color: rgba(220,232,223,.075);
   backdrop-filter: blur(14px);
 }
 .ember-business-shell main h1 {
-  color: #edf4ef; letter-spacing: -.035em; background: none;
+  color: #edf1ee;
+  letter-spacing: -.035em;
+  background: none;
   -webkit-text-fill-color: currentColor;
 }
-.ember-business-shell main .rounded-xl, .ember-business-shell main .rounded-2xl {
-  border-color: rgba(195,220,204,.09); border-radius: 12px;
-  box-shadow: 0 8px 26px rgba(0,0,0,.13); backdrop-filter: none;
+.ember-business-shell main .rounded-xl,
+.ember-business-shell main .rounded-2xl {
+  border-color: rgba(220,232,223,.085);
+  border-radius: 12px;
+  box-shadow: 0 7px 24px rgba(0,0,0,.14);
+  backdrop-filter: none;
   transition: border-color .18s ease, background-color .18s ease, box-shadow .18s ease;
 }
-.ember-business-shell main .rounded-xl:hover, .ember-business-shell main .rounded-2xl:hover {
-  border-color: rgba(105,201,154,.22); box-shadow: 0 10px 28px rgba(0,0,0,.18); transform: none;
+.ember-business-shell main .rounded-xl:hover,
+.ember-business-shell main .rounded-2xl:hover {
+  border-color: rgba(220,232,223,.14);
+  box-shadow: 0 9px 26px rgba(0,0,0,.18);
+  transform: none;
 }
 .ember-dashboard-hero {
-  background: #111713; border: 1px solid rgba(105,201,154,.13);
-  box-shadow: 0 16px 42px rgba(0,0,0,.2);
+  background: #141916;
+  border: 1px solid rgba(220,232,223,.085);
+  box-shadow: 0 14px 36px rgba(0,0,0,.2);
 }
 .ember-dashboard-hero::after { content: none; }
-.ember-dashboard-hero h2 span { color: #8fc9a5; -webkit-text-fill-color: currentColor; }
+.ember-dashboard-hero h2 span {
+  color: #a5bca9;
+  -webkit-text-fill-color: currentColor;
+}
 .ember-business-shell button:not(:disabled) {
   transition: background-color .16s ease, border-color .16s ease, color .16s ease;
 }
@@ -303,48 +325,84 @@
 .ember-business-shell main button[class*="bg-[#8b7cff]"],
 .ember-business-shell main button[class*="bg-[#7468ff]"],
 .ember-dashboard-hero button:first-child {
-  color: #f5faf6; background: #347b57; border: 1px solid rgba(140,213,174,.18); box-shadow: none;
+  color: #f5f8f5;
+  background: #557b5d;
+  border: 1px solid rgba(157,190,162,.16);
+  box-shadow: none;
 }
 .ember-business-shell main button[class*="bg-[#68e4f2]"]:hover,
 .ember-business-shell main button[class*="bg-[#8b7cff]"]:hover,
 .ember-business-shell main button[class*="bg-[#7468ff]"]:hover,
-.ember-dashboard-hero button:first-child:hover { background: #3f8b62; }
-.ember-business-shell [class*="text-blue-"], .ember-business-shell [class*="text-sky-"],
-.ember-business-shell [class*="text-cyan-"], .ember-business-shell [class*="text-violet-"],
-.ember-business-shell [class*="text-purple-"], .ember-business-shell [class*="text-fuchsia-"],
-.ember-business-shell [class*="text-pink-"] { color: #8fb49a; }
-.ember-business-shell [class*="border-blue-"], .ember-business-shell [class*="border-sky-"],
-.ember-business-shell [class*="border-cyan-"], .ember-business-shell [class*="border-violet-"],
-.ember-business-shell [class*="border-purple-"], .ember-business-shell [class*="border-fuchsia-"],
-.ember-business-shell [class*="border-pink-"] { border-color: rgba(105,201,154,.2); }
-.ember-business-shell [class*="bg-blue-"], .ember-business-shell [class*="bg-sky-"],
-.ember-business-shell [class*="bg-cyan-"], .ember-business-shell [class*="bg-violet-"],
-.ember-business-shell [class*="bg-purple-"], .ember-business-shell [class*="bg-fuchsia-"],
-.ember-business-shell [class*="bg-pink-"] { background-color: rgba(61,169,130,.11); }
-.ember-business-shell svg [class*="stroke-blue"], .ember-business-shell svg [class*="stroke-violet"],
-.ember-business-shell svg [class*="stroke-purple"], .ember-business-shell svg [class*="stroke-cyan"] { stroke: #69c99a; }
-.ember-ai-panel { background: #101612; border-color: rgba(105,201,154,.13); }
-.ember-ai-panel .ember-aurora-orb {
-  background: radial-gradient(circle at 35% 30%,#8fc9a5 0%,#397b58 30%,#17231b 68%,#101612 100%);
-  box-shadow: 0 0 30px rgba(61,169,130,.1);
+.ember-dashboard-hero button:first-child:hover { background: #668b70; }
+/* Keep secondary feature colours muted instead of recolouring every feature green. */
+.ember-business-shell [class*="text-blue-"],
+.ember-business-shell [class*="text-sky-"],
+.ember-business-shell [class*="text-cyan-"],
+.ember-business-shell [class*="text-violet-"],
+.ember-business-shell [class*="text-purple-"],
+.ember-business-shell [class*="text-fuchsia-"],
+.ember-business-shell [class*="text-pink-"] { color: #a0aaa3; }
+.ember-business-shell [class*="border-blue-"],
+.ember-business-shell [class*="border-sky-"],
+.ember-business-shell [class*="border-cyan-"],
+.ember-business-shell [class*="border-violet-"],
+.ember-business-shell [class*="border-purple-"],
+.ember-business-shell [class*="border-fuchsia-"],
+.ember-business-shell [class*="border-pink-"] { border-color: rgba(220,232,223,.12); }
+.ember-business-shell [class*="bg-blue-"],
+.ember-business-shell [class*="bg-sky-"],
+.ember-business-shell [class*="bg-cyan-"],
+.ember-business-shell [class*="bg-violet-"],
+.ember-business-shell [class*="bg-purple-"],
+.ember-business-shell [class*="bg-fuchsia-"],
+.ember-business-shell [class*="bg-pink-"] { background-color: rgba(255,255,255,.045); }
+.ember-business-shell svg [class*="stroke-blue"],
+.ember-business-shell svg [class*="stroke-violet"],
+.ember-business-shell svg [class*="stroke-purple"],
+.ember-business-shell svg [class*="stroke-cyan"] { stroke: #8d9a90; }
+.ember-ai-panel {
+  background: #121614;
+  border-color: rgba(220,232,223,.09);
 }
-.ember-ai-panel .ember-aurora-ring { border-color: rgba(105,201,154,.18); box-shadow: none; }
-.ember-ai-panel .text-neutral-500 { color: #aab6ad; }
-.ember-ai-panel .text-neutral-600 { color: #8f9d92; }
-.ember-ai-panel textarea { color: #f3f7f3; caret-color: #a7c2aa; }
-.ember-ai-panel textarea::placeholder { color: #9aa79d; opacity: 1; }
-.ember-ai-panel form { background: #0d130f; }
-.ember-ai-panel form > div { background: #151d17; border-color: rgba(195,220,204,.2); }
-.ember-ai-panel form button[aria-label="Enviar mensagem"] { color: #fff; background: #3f8b62; }
-.ember-ai-panel form button[aria-label="Enviar mensagem"]:disabled { color: #e4eee6; background: #315b43; opacity: .72; }
-.ember-ai-panel form button[aria-label="Ditado por voz"] { color: #b7c9bb; }
-.ember-ai-panel form p { color: #8f9d92; }
-.ember-business-shell :is(input,textarea,select) { border-color: rgba(195,220,204,.16); }
+.ember-ai-panel .ember-aurora-orb {
+  background: radial-gradient(circle at 35% 30%,#9bb6a0 0%,#607b65 30%,#29332c 68%,#121614 100%);
+  box-shadow: 0 0 24px rgba(117,151,123,.07);
+}
+.ember-ai-panel .ember-aurora-ring {
+  border-color: rgba(155,182,160,.13);
+  box-shadow: none;
+}
+.ember-ai-panel .text-neutral-500 { color: #a5aea7; }
+.ember-ai-panel .text-neutral-600 { color: #879189; }
+.ember-ai-panel textarea { color: #f0f3f0; caret-color: #a7c3ad; }
+.ember-ai-panel textarea::placeholder { color: #929d94; opacity: 1; }
+.ember-ai-panel form { background: #0e1210; }
+.ember-ai-panel form > div {
+  background: #171d19;
+  border-color: rgba(220,232,223,.13);
+}
+.ember-ai-panel form button[aria-label="Enviar mensagem"] {
+  color: #fff;
+  background: #557b5d;
+}
+.ember-ai-panel form button[aria-label="Enviar mensagem"]:disabled {
+  color: #e4ebe5;
+  background: #354b39;
+  opacity: .78;
+}
+.ember-ai-panel form button[aria-label="Ditado por voz"] { color: #aeb9b0; }
+.ember-ai-panel form p { color: #89958c; }
+.ember-business-shell :is(input,textarea,select) {
+  border-color: rgba(220,232,223,.13);
+}
 .ember-business-shell :is(button,a,input,textarea,select):focus-visible,
-.ember-ai-panel button:focus-visible, .ember-ai-panel textarea:focus-visible {
-  outline: 2px solid rgba(105,201,154,.55); outline-offset: 2px;
-  box-shadow: 0 0 0 2px rgba(105,201,154,.2);
+.ember-ai-panel button:focus-visible,
+.ember-ai-panel textarea:focus-visible {
+  outline: 2px solid rgba(139,180,147,.48);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px rgba(139,180,147,.15);
 }
 @media (max-width:640px) {
-  .ember-business-shell main .rounded-xl, .ember-business-shell main .rounded-2xl { border-radius: 10px; }
+  .ember-business-shell main .rounded-xl,
+  .ember-business-shell main .rounded-2xl { border-radius: 10px; }
 }
