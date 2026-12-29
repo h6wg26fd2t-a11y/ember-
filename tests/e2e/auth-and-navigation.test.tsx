@@ -298,6 +298,11 @@ describe('EMBER Business authentication', () => {
           status: 201, headers: { 'Content-Type': 'application/json' },
         });
       }
+      if (url === '/api/business/onboarding') {
+        return new Response(JSON.stringify({ completed: true, completedAt: new Date().toISOString(), projects: [], goals: [] }), {
+          status: 200, headers: { 'Content-Type': 'application/json' },
+        });
+      }
       if (url === '/api/auth/me') {
         return new Response(JSON.stringify({ user: makeAuthUser() }), {
           status: 200, headers: { 'Content-Type': 'application/json' },
