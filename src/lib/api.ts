@@ -116,7 +116,7 @@ export const api = {
   updateBusinessMemberRole: (userId: string, role: 'admin' | 'member') => request<{ member: unknown }>(`/api/business/workspace/members/${encodeURIComponent(userId)}`, { method: 'PATCH', body: JSON.stringify({ role }) }),
   removeBusinessMember: (userId: string) => request<{ ok: boolean }>(`/api/business/workspace/members/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
 
-  getBusinessWebsiteDraft: () => request<{ draft: Record<string, unknown> | null; updatedAt: string | null }>('/api/business/website/draft'),
+  getBusinessWebsiteDraft: () => request<{ draft: Record<string, unknown> | null; updatedAt: string | null; publishedUrl: string | null; publishedAt: string | null; needsRepublish: boolean }>('/api/business/website/draft'),
   publishBusinessWebsite: (draft: Record<string, unknown>) => request<{ ok: boolean; slug: string; url: string; publishedAt: string }>('/api/business/website/publish', { method: 'POST', body: JSON.stringify({ draft }) }),
   saveBusinessWebsiteDraft: (draft: Record<string, unknown>) => request<{ ok: boolean; updatedAt: string }>('/api/business/website/draft', {
     method: 'PUT',
