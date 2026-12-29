@@ -59,7 +59,7 @@ export default function FirstRunExperience({ onStartWebsite }: { onStartWebsite:
     <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[#050505]/95 px-4 py-8 text-[#f4f1eb] backdrop-blur-xl">
       <style>{`
         @keyframes emberMarkIn { 0% { opacity:0; transform:translateY(12px) scale(.92); filter:blur(8px); } 65% { opacity:1; filter:blur(0); } 100% { opacity:1; transform:translateY(0) scale(1); } }
-        @keyframes emberGoldLine { 0% { transform:scaleX(0); opacity:.2; } 100% { transform:scaleX(1); opacity:1; } }
+        @keyframes emberAuroraLine { 0% { transform:scaleX(0); opacity:.2; } 100% { transform:scaleX(1); opacity:1; } }
         @keyframes emberPanelIn { from { opacity:0; transform:translateY(18px); } to { opacity:1; transform:translateY(0); } }
         .ember-intro-mark { animation:emberMarkIn 1.15s cubic-bezier(.2,.8,.2,1) both; }
         .ember-intro-line { transform-origin:center; animation:emberGoldLine .8s .45s ease-out both; }
