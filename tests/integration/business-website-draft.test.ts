@@ -97,6 +97,27 @@ describe('Business website draft API', () => {
     expect(ctx.store.db.businessOrders).toHaveLength(0);
   });
 
+  it('rejects public orders with invalid customer details', async () => {
+    const { token } = await ctx.registerUser({ email: 'invalid-customer@ember.test', username: 'invalid_customer_owner' });
+    const auth = { Authorization: `Bearer ${token}` };
+    await request(ctx.app).get('/api/business/website/draft').set(auth).expect(200);
+    await request(ctx.app).post('/api/business/website/publish').set(auth).send({
+      draft: { brand: 'Customer Store', products: [{ name: 'Item', price: '10 €' }] },
+    }).expect(200);
+    const slug = ctx.store.db.businessWebsiteDrafts[0].publishedSlug;
+    const validCustomer = { name: 'Cliente Teste', email: 'cliente@example.com', address: 'Rua Central 12' };
+    for (const customer of [
+      { ...validCustomer, email: 'email-invalido' },
+      { ...validCustomer, name: 'A' },
+      { ...validCustomer, address: 'Rua' },
+    ]) {
+      await request(ctx.app).post(`/api/public/sites/${slug}/orders`).send({
+        customer, items: [{ productIndex: 0, quantity: 1 }],
+      }).expect(400);
+    }
+    expect(ctx.store.db.businessOrders).toHaveLength(0);
+  });
+
   it('rejects invalid order status updates without changing the order', async () => {
     const owner = await ctx.registerUser({ email: 'order-status-owner@ember.test', username: 'order_status_owner' });
     const auth = { Authorization: `Bearer ${owner.token}` };
