@@ -6,7 +6,6 @@ import AdsStudio from './AdsStudio.tsx';
 import BusinessAIChat from './BusinessAIChat.tsx';
 import FirstRunExperience from './FirstRunExperience.tsx';
 import RevenueChart from './RevenueChart.tsx';
-import GrowthTree from './GrowthTree.tsx';
 import OrdersManager from './OrdersManager.tsx';
 import OrdersInsights from './OrdersInsights.tsx';
 import LanguageAutoTranslate from './LanguageAutoTranslate.tsx';
