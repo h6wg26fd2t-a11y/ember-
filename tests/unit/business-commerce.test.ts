@@ -32,6 +32,8 @@ describe("EMBER Business commerce core", () => {
       currency: "EUR",
     });
     expect(calculateEmberCommission(19.99).commission).toBe(0.4);
+    expect(calculateEmberCommission(125, "USD")).toMatchObject({ currency: "USD", commission: 2.5 });
+    expect(() => calculateEmberCommission(125, "EURO")).toThrow(/3-letter code/);
     expect(() => calculateEmberCommission(-1)).toThrow(/non-negative/);
   });
 
