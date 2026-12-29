@@ -934,3 +934,84 @@
   .ember-dashboard-hero,.ember-dashboard-hero>div.relative.z-10 {min-height:360px !important}
   .ember-dashboard-hero h2 {font-size:39px !important}
 }
+
+
+/* EMBER — high-contrast accent system */
+.ember-business-shell {
+  --ember-red:#ff536b;
+  --ember-violet:#ad8cff;
+  --ember-blue:#62c9ee;
+  --ember-green:#55d6a0;
+  --ember-amber:#f2b866;
+  --ember-muted:#aaa5ad;
+}
+.ember-business-shell main .rounded-xl,
+.ember-business-shell main .rounded-2xl {
+  background:linear-gradient(145deg,#151519 0%,#0d0d11 100%) !important;
+  border-color:rgba(255,255,255,.115) !important;
+}
+.ember-business-shell main .rounded-xl:hover,
+.ember-business-shell main .rounded-2xl:hover {
+  border-color:rgba(255,83,107,.42) !important;
+  box-shadow:0 18px 48px rgba(0,0,0,.36),0 0 24px rgba(255,83,107,.075) !important;
+}
+.ember-business-shell aside nav button[class*="bg-"] {
+  background:linear-gradient(100deg,rgba(255,83,107,.22),rgba(255,83,107,.055)) !important;
+  color:#fff1f3 !important;
+  border-color:rgba(255,83,107,.34) !important;
+  box-shadow:inset 3px 0 var(--ember-red),0 5px 22px rgba(255,40,75,.08) !important;
+}
+/* Keep semantic accents visibly distinct instead of tinting everything red. */
+.ember-business-shell .text-\[\\#a78bfa\],
+.ember-business-shell .text-\[\\#8b7cff\],
+.ember-business-shell .text-violet-400,
+.ember-business-shell .text-purple-400 { color:var(--ember-violet) !important; }
+.ember-business-shell .text-\[\\#68e4f2\],
+.ember-business-shell .text-sky-400,
+.ember-business-shell .text-cyan-400,
+.ember-business-shell .text-blue-400 { color:var(--ember-blue) !important; }
+.ember-business-shell .text-emerald-400,
+.ember-business-shell .text-green-400 { color:var(--ember-green) !important; }
+.ember-business-shell .text-amber-400,
+.ember-business-shell .text-yellow-400 { color:var(--ember-amber) !important; }
+.ember-business-shell .text-rose-400,
+.ember-business-shell .text-red-400 { color:var(--ember-red) !important; }
+.ember-business-shell [class*="border-violet"],
+.ember-business-shell [class*="border-purple"] { border-color:rgba(173,140,255,.42) !important; }
+.ember-business-shell [class*="border-sky"],
+.ember-business-shell [class*="border-cyan"],
+.ember-business-shell [class*="border-blue"] { border-color:rgba(98,201,238,.4) !important; }
+.ember-business-shell [class*="border-emerald"],
+.ember-business-shell [class*="border-green"] { border-color:rgba(85,214,160,.38) !important; }
+.ember-business-shell [class*="border-rose"],
+.ember-business-shell [class*="border-red"] { border-color:rgba(255,83,107,.42) !important; }
+.ember-business-shell main button[class*="bg-"]:not([class*="bg-transparent"]) {
+  filter:saturate(1.12);
+}
+.ember-business-shell main button[class*="bg-[#68e4f2]"],
+.ember-business-shell main button[class*="bg-[#8b7cff]"],
+.ember-business-shell main button[class*="bg-[#7468ff]"] {
+  background:linear-gradient(135deg,#ff536b,#a92743) !important;
+  color:#fff !important;
+  box-shadow:0 9px 28px rgba(255,48,83,.24) !important;
+}
+.ember-dashboard-hero {
+  background:
+    radial-gradient(ellipse at 88% 12%,rgba(255,63,94,.22),transparent 38%),
+    linear-gradient(118deg,#19191e 0%,#0c0c10 58%,#1b0b12 100%) !important;
+  border-color:rgba(255,255,255,.16) !important;
+}
+.ember-ai-panel {
+  background:
+    radial-gradient(ellipse at 18% 82%,rgba(98,201,238,.13),transparent 38%),
+    radial-gradient(ellipse at 82% 12%,rgba(173,140,255,.18),transparent 42%),
+    radial-gradient(ellipse at 88% 82%,rgba(255,83,107,.2),transparent 40%),
+    linear-gradient(145deg,#14141a,#08080b 78%) !important;
+  border-color:rgba(255,255,255,.14) !important;
+}
+.ember-ai-panel .ember-aurora-orb {
+  background:radial-gradient(circle at 30% 28%,rgba(255,255,255,.58),rgba(98,201,238,.5) 22%,rgba(173,140,255,.58) 47%,rgba(255,83,107,.62) 72%,#09090d 88%) !important;
+  box-shadow:inset 0 0 44px rgba(255,255,255,.1),0 0 72px rgba(173,140,255,.2),0 0 110px rgba(255,83,107,.2) !important;
+}
+.ember-business-shell main p,
+.ember-business-shell main label { color:#bdb8c0; }
