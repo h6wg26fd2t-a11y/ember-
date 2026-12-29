@@ -129,6 +129,13 @@ export const api = {
       body: JSON.stringify({ brief }),
     }),
 
+  generateBusinessAdVideo: (payload: { prompt: string; duration: number; aspectRatio: '9:16' | '16:9'; imageDataUrl?: string }) =>
+    request<{ videoData: string; mimeType: 'video/mp4'; model: string }>('/api/business/ads/video/generate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(180_000),
+    }),
+
   chatWithBusinessAI: (messages: Array<{ role: 'user' | 'model'; content: string }>) =>
     request<{ reply: string; provider: 'gemini' }>('/api/business/ai/chat', {
       method: 'POST',
