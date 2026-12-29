@@ -1369,6 +1369,71 @@ app.post('/api/business/ads/video/generate', requireAuth, async (req: AuthedRequ
 });
 
 // ========================
+// EMBER BUSINESS AI IMAGE ADS
+// ========================
+const businessImageAdLimiter = limiters.create({ max: 3, windowMs: 10 * 60_000 });
+
+app.post('/api/business/ads/image/generate', requireAuth, async (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  if (req.body?.confirmCost !== true) return res.status(400).json({ error: 'Confirma primeiro que aceitas uma eventual cobrança da Google.' });
+  const limit = businessImageAdLimiter.check('business-image:' + req.user!.id);
+  setRateLimitHeaders(res, limit);
+  if (!limit.allowed) return res.status(429).json({ error: 'Já geraste imagens recentemente. Aguarda alguns minutos antes de tentar novamente.' });
+
+  const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim().slice(0, 4000) : '';
+  const aspectRatio = req.body?.aspectRatio;
+  if (!prompt || prompt.length < 20) return res.status(400).json({ error: 'A descrição da imagem é demasiado curta.' });
+  if (!['1:1', '4:5', '9:16', '16:9'].includes(aspectRatio)) return res.status(400).json({ error: 'Formato de imagem inválido.' });
+  const imageDataUrl = typeof req.body?.imageDataUrl === 'string' ? req.body.imageDataUrl : '';
+  const parts: Array<Record<string, unknown>> = [];
+  if (imageDataUrl) {
+    const match = imageDataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+    if (!match || match[2].length > 2_100_000) return res.status(400).json({ error: 'A imagem de referência é inválida ou demasiado grande (máximo 1,5 MB).' });
+    parts.push({ type: 'image', data: match[2], mime_type: match[1] });
+  }
+  parts.push({ type: 'text', text: prompt });
+  const apiKey = process.env.GEMINI_API_KEY?.trim() || process.env.Gemini_API_Key_2?.trim();
+  if (!apiKey) return res.status(503).json({ error: 'A ligação Gemini da EMBER não está configurada no servidor.' });
+  try {
+    const upstream = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      signal: AbortSignal.timeout(90_000),
+      body: JSON.stringify({
+        model: 'gemini-3.1-flash-image',
+        input: parts.length === 1 ? prompt : parts,
+        store: false,
+        response_format: { type: 'image', aspect_ratio: aspectRatio },
+      }),
+    });
+    const payload = await upstream.json().catch(() => ({})) as {
+      error?: { message?: string; status?: string };
+      steps?: Array<{ type?: string; content?: Array<{ type?: string; data?: string; mime_type?: string }> }>;
+    };
+    if (!upstream.ok) {
+      const providerMessage = String(payload.error?.message || payload.error?.status || 'Unknown provider error').slice(0, 240);
+      console.error('[EMBER image ads] Gemini request failed', { status: upstream.status, message: providerMessage });
+      if (upstream.status === 401 || upstream.status === 403) return res.status(502).json({ error: 'A Google rejeitou a chave Gemini configurada na EMBER. Confirma o acesso ao modelo de imagens.' });
+      if (upstream.status === 402 || upstream.status === 429) return res.status(503).json({ error: 'A Google não aceitou a geração: verifica os créditos, faturação e quota do projeto Gemini.' });
+      if (upstream.status === 404) return res.status(502).json({ error: 'O modelo de geração de imagens não está disponível para esta chave ou projeto.' });
+      return res.status(502).json({ error: 'A Google não conseguiu gerar a imagem. Tenta novamente mais tarde.' });
+    }
+    const imagePart = (payload.steps || []).flatMap(step => step.type === 'model_output' ? (step.content || []) : []).find(part => part.type === 'image' && typeof part.data === 'string');
+    if (!imagePart?.data || imagePart.data.length > 18_000_000) {
+      console.error('[EMBER image ads] Gemini returned no usable image');
+      return res.status(502).json({ error: 'A Google terminou o pedido sem devolver uma imagem utilizável.' });
+    }
+    return res.json({ imageDataUrl: 'data:' + (imagePart.mime_type || 'image/png') + ';base64,' + imagePart.data, mimeType: imagePart.mime_type || 'image/png', model: 'gemini-3.1-flash-image' });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    console.error('[EMBER image ads] Generation request failed', { message: message.slice(0, 200) });
+    if (/timeout|aborted/i.test(message)) return res.status(504).json({ error: 'A geração da imagem demorou demasiado tempo. Tenta novamente mais tarde.' });
+    return res.status(502).json({ error: 'Não foi possível contactar o serviço de geração de imagens da Google.' });
+  }
+});
+
+// ========================
 // EMBER BUSINESS WEBSITE PUBLISHING
 // ========================
 function websiteEscape(value: unknown): string {
