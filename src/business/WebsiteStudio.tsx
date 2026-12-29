@@ -28,13 +28,16 @@ export default function WebsiteStudio({workspaceId='local',initialBrief=null}:{w
  const [draft,setDraft]=useState<Draft>(()=>initialBrief?{...defaults,brand:initialBrief.projectName,category:initialBrief.projectType,offer:initialBrief.description||defaults.offer,audience:'Clientes que procuram '+initialBrief.projectType.toLowerCase()+'.'}:defaults);
  const [draftLoadedFor,setDraftLoadedFor]=useState('');
  const savedDraftRef=useRef('');
+ const saveAttemptRef=useRef(0);
+ const [saveStatus,setSaveStatus]=useState<'loading'|'saved'|'saving'|'error'|'local'>('loading');
  const [preview,setPreview]=useState<'desktop'|'mobile'>('desktop'),[notice,setNotice]=useState(''),[generating,setGenerating]=useState(false),[editingSection,setEditingSection]=useState(false),[editingHero,setEditingHero]=useState(false),[heroInstruction,setHeroInstruction]=useState(''),[selectedSection,setSelectedSection]=useState(0),[editInstruction,setEditInstruction]=useState(''),[publishing,setPublishing]=useState(false),[publishedUrl,setPublishedUrl]=useState(''),[publishedNeedsRepublish,setPublishedNeedsRepublish]=useState(false);
  useEffect(()=>{
   let cancelled=false;
   setDraftLoadedFor('');
+  setSaveStatus(workspaceId==='local'?'local':'loading');
   let cached:Draft=defaults;
   try{const value=localStorage.getItem(key);if(value)cached={...defaults,...JSON.parse(value)};}catch{/* Ignore an invalid local cache and recover from the server. */}
-  if(workspaceId==='local'){setDraft(cached);savedDraftRef.current=JSON.stringify(cached);setDraftLoadedFor(workspaceId);return()=>{cancelled=true;};}
+  if(workspaceId==='local'){setDraft(cached);savedDraftRef.current=JSON.stringify(cached);setSaveStatus('local');setDraftLoadedFor(workspaceId);return()=>{cancelled=true;};}
   api.getBusinessWebsiteDraft().then(({draft:saved,publishedUrl:siteUrl,needsRepublish})=>{
    if(cancelled)return;
    const loadedDraft=saved?{...defaults,...saved}:cached;
@@ -42,10 +45,12 @@ export default function WebsiteStudio({workspaceId='local',initialBrief=null}:{w
    savedDraftRef.current=JSON.stringify(loadedDraft);
    setPublishedUrl(siteUrl?new URL(siteUrl,window.location.origin).toString():'');
    setPublishedNeedsRepublish(Boolean(needsRepublish));
+   setSaveStatus('saved');
    setDraftLoadedFor(workspaceId);
   }).catch(()=>{
    if(cancelled)return;
    setDraft(cached);
+   setSaveStatus('error');
    setNotice('Não foi possível carregar o rascunho da cloud. As alterações não serão sincronizadas até recuperar a ligação.');
   });
   return()=>{cancelled=true;};
@@ -54,10 +59,16 @@ export default function WebsiteStudio({workspaceId='local',initialBrief=null}:{w
   if(draftLoadedFor!==workspaceId)return;
   const serialized=JSON.stringify(draft);
   try{localStorage.setItem(key,serialized);}catch{/* The server remains the source of truth for signed-in workspaces. */}
-  if(workspaceId==='local'||serialized===savedDraftRef.current)return;
+  if(workspaceId==='local'){setSaveStatus('local');return;}
+  if(serialized===savedDraftRef.current){setSaveStatus('saved');return;}
+  const attempt=++saveAttemptRef.current;
   const timer=setTimeout(()=>{
-   api.saveBusinessWebsiteDraft(draft).then(()=>{savedDraftRef.current=serialized;}).catch(()=>{
-    setNotice('Não foi possível sincronizar o rascunho. Verifica a ligação antes de sair desta página.');
+   setSaveStatus('saving');
+   api.saveBusinessWebsiteDraft(draft).then(()=>{
+    savedDraftRef.current=serialized;
+    if(saveAttemptRef.current===attempt)setSaveStatus('saved');
+   }).catch(()=>{
+    if(saveAttemptRef.current===attempt){setSaveStatus('error');setNotice('Não foi possível sincronizar o rascunho. Verifica a ligação antes de sair desta página.');}
    });
   },500);
   return()=>clearTimeout(timer);
@@ -109,7 +120,7 @@ export default function WebsiteStudio({workspaceId='local',initialBrief=null}:{w
  }
  function exportSite(){const blob=new Blob([html],{type:'text/html;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=(draft.brand.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'website')+'.html';document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);setNotice('Website exportado em HTML. Podes abrir o ficheiro no browser ou alojá-lo num serviço de hosting.');}
  return <div className="space-y-5">
- <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#55b88a]/15 bg-[radial-gradient(ellipse_at_80%_0%,rgba(61,169,130,.09),transparent_55%),#111112] p-5"><div><div className="flex items-center gap-2 text-sm font-medium"><WandSparkles size={16} className="text-[#55b88a]"/> Website Studio</div><p className="mt-1 text-xs text-neutral-500">Cria um website com IA, personaliza o design e publica uma versão responsiva. O rascunho sincroniza com o workspace.</p></div><div className="flex flex-wrap gap-2"><button onClick={publishSite} disabled={publishing||workspaceId==='local'} className="flex items-center gap-2 rounded-lg bg-[#326f4e] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50"><Globe size={14}/> {publishing?'A publicar…':'Publicar website'}</button><button onClick={exportSite} className="flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2.5 text-xs font-semibold text-neutral-300"><Download size={14}/> Exportar</button></div></div>
+ <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#55b88a]/15 bg-[radial-gradient(ellipse_at_80%_0%,rgba(61,169,130,.09),transparent_55%),#111112] p-5"><div><div className="flex flex-wrap items-center gap-2 text-sm font-medium"><WandSparkles size={16} className="text-[#55b88a]"/> Website Studio <span className={'rounded-full border px-2 py-1 text-[9px] font-medium '+(saveStatus==='saved'?'border-emerald-500/20 bg-emerald-500/10 text-emerald-300':saveStatus==='saving'?'border-amber-500/20 bg-amber-500/10 text-amber-300':saveStatus==='error'?'border-red-500/20 bg-red-500/10 text-red-300':'border-white/10 bg-white/[.04] text-neutral-400')}>{saveStatus==='saved'?'Rascunho guardado':saveStatus==='saving'?'A guardar…':saveStatus==='error'?'Erro ao guardar':saveStatus==='local'?'Guardado neste dispositivo':'A carregar…'}</span></div><p className="mt-1 text-xs text-neutral-500">Cria um website com IA, personaliza o design e publica uma versão responsiva. O rascunho sincroniza com o workspace.</p></div><div className="flex flex-wrap gap-2"><button onClick={publishSite} disabled={publishing||workspaceId==='local'} className="flex items-center gap-2 rounded-lg bg-[#326f4e] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50"><Globe size={14}/> {publishing?'A publicar…':'Publicar website'}</button><button onClick={exportSite} className="flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2.5 text-xs font-semibold text-neutral-300"><Download size={14}/> Exportar</button></div></div>
  <div className="grid gap-5 xl:grid-cols-[350px_minmax(0,1fr)]"><div className="space-y-4 rounded-xl border border-white/[.07] bg-[#111112] p-5"><div className="text-xs font-medium text-neutral-300">Identidade e conteúdo</div>
  <label className="block text-[11px] text-neutral-500">Nome da marca<input maxLength={50} value={draft.brand} onChange={e=>update({brand:e.target.value})} className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 p-3 text-xs text-white"/></label>
  <label className="block text-[11px] text-neutral-500">Tipo de negócio<input maxLength={70} value={draft.category} onChange={e=>update({category:e.target.value})} className="mt-2 w-full rounded-lg border border-white/10 bg-black/30 p-3 text-xs text-white"/></label>
