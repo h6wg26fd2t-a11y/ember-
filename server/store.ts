@@ -381,7 +381,7 @@ const REQUIRED_CORE_ARRAYS = [
   'notifications',
 ] as const;
 
-const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'businessWorkspaces', 'businessWorkspaceMembers', 'businessWorkspaceInvites', 'businessProjects', 'businessGoals', 'businessSales', 'businessAutomations', 'businessWebsiteDrafts'] as const;
+const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'businessWorkspaces', 'businessWorkspaceMembers', 'businessWorkspaceInvites', 'businessProjects', 'businessGoals', 'businessSales', 'businessAutomations', 'businessWebsiteDrafts', 'businessOrders'] as const;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
