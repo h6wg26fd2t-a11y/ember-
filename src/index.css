@@ -1378,3 +1378,91 @@
 .ember-business-shell aside nav button:hover {
   background:rgba(255,255,255,.045) !important;
 }
+
+
+/* EMBER Business — hard final palette lock (remove legacy aurora bleed) */
+.ember-business-shell {
+  --ember-accent:#3f8b62 !important;
+  --ember-accent-hover:#326f4e !important;
+  --ember-accent-text:#a7c2aa !important;
+  --ember-accent-soft:rgba(105,201,154,.12) !important;
+  --ember-accent-ring:rgba(105,201,154,.34) !important;
+  --ember-highlight:#a7c2aa !important;
+  --ember-red:#d98591 !important;
+  background:
+    radial-gradient(ellipse 42rem 25rem at 82% -12%,rgba(54,145,105,.09),transparent 72%),
+    linear-gradient(180deg,#070908 0%,#090c0a 58%,#070908 100%) !important;
+}
+.ember-business-shell::before,
+.ember-business-shell::after { background:none !important; }
+.ember-business-shell aside {
+  color:#e7ece8 !important;
+  background:#090e0b !important;
+  border-color:rgba(195,220,204,.075) !important;
+}
+.ember-business-shell aside > div:first-child .grid {
+  color:#dfe6e0 !important;
+  border-color:rgba(223,230,224,.18) !important;
+  background:rgba(255,255,255,.025) !important;
+}
+.ember-business-shell aside > div:first-child .grid svg,
+.ember-business-shell aside > div:first-child .grid svg path {
+  color:#dfe6e0 !important;
+  stroke:#dfe6e0 !important;
+}
+.ember-business-shell aside > div:first-child .text-sm {
+  color:#f1f4f1 !important;
+  -webkit-text-fill-color:#f1f4f1 !important;
+}
+.ember-business-shell aside nav button[class*="bg-"] {
+  background:rgba(255,255,255,.055) !important;
+  color:#edf2ee !important;
+  border-color:rgba(255,255,255,.09) !important;
+  box-shadow:inset 2px 0 #78927d !important;
+}
+.ember-business-shell main h1 {
+  background:none !important;
+  color:#edf4ef !important;
+  -webkit-text-fill-color:#edf4ef !important;
+}
+.ember-business-shell main .rounded-xl,
+.ember-business-shell main .rounded-2xl {
+  border-color:rgba(195,220,204,.075) !important;
+}
+.ember-business-shell main .rounded-xl:hover,
+.ember-business-shell main .rounded-2xl:hover {
+  border-color:rgba(105,201,154,.2) !important;
+  box-shadow:0 14px 36px rgba(0,0,0,.24) !important;
+}
+.ember-business-shell [class*="text-blue-"],
+.ember-business-shell [class*="text-sky-"],
+.ember-business-shell [class*="text-cyan-"],
+.ember-business-shell [class*="text-violet-"],
+.ember-business-shell [class*="text-purple-"],
+.ember-business-shell [class*="text-fuchsia-"],
+.ember-business-shell [class*="text-pink-"] { color:#8fb49a !important; }
+.ember-business-shell [class*="border-blue-"],
+.ember-business-shell [class*="border-sky-"],
+.ember-business-shell [class*="border-cyan-"],
+.ember-business-shell [class*="border-violet-"],
+.ember-business-shell [class*="border-purple-"],
+.ember-business-shell [class*="border-fuchsia-"],
+.ember-business-shell [class*="border-pink-"] { border-color:rgba(105,201,154,.22) !important; }
+.ember-business-shell [class*="bg-blue-"],
+.ember-business-shell [class*="bg-sky-"],
+.ember-business-shell [class*="bg-cyan-"],
+.ember-business-shell [class*="bg-violet-"],
+.ember-business-shell [class*="bg-purple-"],
+.ember-business-shell [class*="bg-fuchsia-"],
+.ember-business-shell [class*="bg-pink-"] { background-color:rgba(61,169,130,.13) !important; }
+.ember-business-shell [class*="ring-blue-"],
+.ember-business-shell [class*="ring-violet-"],
+.ember-business-shell [class*="ring-purple-"] { --tw-ring-color:rgba(105,201,154,.3) !important; }
+.ember-business-shell svg [class*="stroke-blue"],
+.ember-business-shell svg [class*="stroke-violet"],
+.ember-business-shell svg [class*="stroke-purple"],
+.ember-business-shell svg [class*="stroke-cyan"] { stroke:#69c99a !important; }
+.ember-business-shell svg [class*="fill-blue"],
+.ember-business-shell svg [class*="fill-violet"],
+.ember-business-shell svg [class*="fill-purple"],
+.ember-business-shell svg [class*="fill-cyan"] { fill:#69c99a !important; }
