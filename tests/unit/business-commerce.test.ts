@@ -9,14 +9,14 @@ describe("EMBER Business commerce core", () => {
   });
 
   it("imports semicolon-delimited European CSV with decimal commas and thousands separators", () => {
-    const preview = previewSalesCsv("order_id;date;total;currency;product\\nA1;2026-12-01;1.234,56;EUR;Camisa\\nA2;2026-12-02;19,99;EUR;Sapatos");
+    const preview = previewSalesCsv("order_id;date;total;currency;product\nA1;2026-12-01;1.234,56;EUR;Camisa\nA2;2026-12-02;19,99;EUR;Sapatos");
     expect(preview.issues).toHaveLength(0);
     expect(preview.rows.map((row) => row.total)).toEqual([1234.56, 19.99]);
     expect(calculateCommerceMetrics(preview.rows).revenue).toBe(1254.55);
   });
 
   it("preserves quoted commas in comma-delimited CSV and parses currency values", () => {
-    const preview = previewSalesCsv('order_id,date,total,currency,product\\nA1,2026-12-01,"1,234.50",EUR,"Camisa, edição especial"');
+    const preview = previewSalesCsv('order_id,date,total,currency,product\nA1,2026-12-01,"1,234.50",EUR,"Camisa, edição especial"');
     expect(preview.issues).toHaveLength(0);
     expect(preview.rows[0]).toMatchObject({ total: 1234.5, product: "Camisa, edição especial" });
   });
