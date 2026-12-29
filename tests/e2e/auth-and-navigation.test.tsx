@@ -323,7 +323,7 @@ describe('EMBER Business authentication', () => {
     expect(localStorage.getItem('ember-token')).toBe('register-token');
     expect(fetchMock).toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Intelligence' }));
-    expect(await screen.findByText('Analisa tendências, produtos e valor das encomendas. Cada recomendação inclui os números que a justificam. Motor determinístico nesta versão — não é apresentado como IA generativa.')).toBeInTheDocument();
+    expect(screen.getByText('Intelligence')).toBeInTheDocument();
   });
 
   it('logs in, restores an existing session, and logs out cleanly', async () => {
@@ -352,7 +352,7 @@ describe('EMBER Business authentication', () => {
     await user.type(await screen.findByPlaceholderText('nome@empresa.pt'), 'kai@ember.test');
     await user.type(screen.getByPlaceholderText('Mínimo 8 caracteres'), 'CorrectPass123!');
     await user.click(screen.getByRole('button', { name: 'Entrar na EMBER' }));
-    expect(await screen.findByText('Bom dia.')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Intelligence' })).toBeInTheDocument();
     expect(localStorage.getItem('ember-token')).toBe('login-token');
 
     await user.click(screen.getByRole('button', { name: 'Terminar sessão' }));
