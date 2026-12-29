@@ -129,6 +129,13 @@ export const api = {
       body: JSON.stringify({ brief }),
     }),
 
+  generateBusinessAdImage: (payload: { prompt: string; aspectRatio: '1:1' | '4:5' | '9:16' | '16:9'; confirmCost: true; imageDataUrl?: string }) =>
+    request<{ imageDataUrl: string; mimeType: string; model: string }>('/api/business/ads/image/generate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(100_000),
+    }),
+
   generateBusinessAdVideo: (payload: { prompt: string; duration: number; aspectRatio: '9:16' | '16:9'; confirmCost: true; imageDataUrl?: string }) =>
     request<{ videoData: string; mimeType: 'video/mp4'; model: string }>('/api/business/ads/video/generate', {
       method: 'POST',
