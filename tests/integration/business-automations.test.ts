@@ -34,6 +34,28 @@ describe('Business automation API', () => {
     expect(persisted.body.automation.lastRun.actions.length).toBeGreaterThan(0);
   });
 
+  it('does not aggregate different currencies in a manually run weekly report', async () => {
+    const { token, user } = await ctx.registerUser({ email: 'mixed-auto@ember.test', username: 'mixed_auto' });
+    const auth = { Authorization: `Bearer ${token}` };
+    const workspaceId = ctx.store.db.businessWorkspaces.find((workspace) => workspace.ownerId === user.id)!.id;
+    const today = new Date().toISOString();
+    ctx.store.db.businessSales.push({
+      workspaceId, importedBy: user.id, filename: 'mixed.csv', importedAt: today,
+      rows: [
+        { orderId: 'EUR-1', date: today, total: 80, currency: 'EUR', product: 'Camisa' },
+        { orderId: 'USD-1', date: today, total: 100, currency: 'USD', product: 'Sapatos' },
+      ],
+    });
+    await request(ctx.app).patch('/api/business/automations').set(auth).send({ weeklySummaryEnabled: true }).expect(200);
+    const run = await request(ctx.app).post('/api/business/automations/run').set(auth).expect(200);
+    expect(run.body.report.currency).toBe('MIXED');
+    expect(run.body.report.revenue).toBe(0);
+    expect(run.body.report.averageOrderValue).toBe(0);
+    expect(run.body.report.topProduct).toBeNull();
+    expect(run.body.report.actions).toHaveLength(1);
+    expect(run.body.report.actions[0].id).toBe('separate-currencies');
+  });
+
   it('keeps automation settings isolated between workspaces', async () => {
     const first = await ctx.registerUser({ email: 'first-auto@ember.test', username: 'first_auto' });
     const second = await ctx.registerUser({ email: 'second-auto@ember.test', username: 'second_auto' });
