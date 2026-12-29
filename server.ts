@@ -1249,7 +1249,7 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
     });
     if (code === 'AI_NOT_CONFIGURED') return res.status(503).json({ error: 'A EMBER AI ainda não está configurada. Define GEMINI_API_KEY nas variáveis de ambiente do servidor.' });
     if (code === 'AI_INVALID_RESPONSE') return res.status(502).json({ error: 'A EMBER AI devolveu uma resposta inválida. Tenta novamente.' });
-    if (providerStatus === 401 || providerStatus === 403) return res.status(502).json({ error: 'O Google Gemini recusou a chave da API. Confirma a chave e as permissões no Google AI Studio.' });
+    if (providerStatus === 401 || providerStatus === 403 || /API_KEY_INVALID|API key not valid|invalid api key/i.test(safeMessage)) return res.status(502).json({ error: 'O Google Gemini está a rejeitar todas as chaves configuradas no servidor. É necessário validar a chave Gemini nas variáveis do Render.' });
     if (providerStatus === 429) return res.status(503).json({ error: 'A EMBER AI atingiu o limite de utilização do Gemini. Verifica a quota e tenta novamente mais tarde.' });
     if (providerStatus === 503 || /UNAVAILABLE|high demand|temporarily unavailable/i.test(safeMessage)) return res.status(503).json({ error: 'O Gemini está temporariamente sobrecarregado. A EMBER tentou novamente automaticamente; espera um pouco e volta a enviar a mensagem.' });
     if (providerStatus === 404) return res.status(502).json({ error: 'O modelo Gemini configurado não está disponível para esta chave ou API.' });
