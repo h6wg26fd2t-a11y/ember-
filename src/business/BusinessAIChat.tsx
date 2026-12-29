@@ -55,6 +55,23 @@ export default function BusinessAIChat({ workspaceId, businessName }: { workspac
     } finally { setSending(false); }
   }
 
+  async function retryLastMessage() {
+    if (sending) return;
+    const history = messages.slice(-16);
+    if (!history.length || history[history.length - 1]?.role !== 'user') return;
+    setSending(true);
+    setError('');
+    try {
+      const result = await api.chatWithBusinessAI(history);
+      setMessages((current) => [...current, { role: 'model' as const, content: result.reply }].slice(-40));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '';
+      setError(/timeout|timed out|abort/i.test(message)
+        ? 'A resposta demorou demasiado. A tua mensagem continua guardada; tenta novamente.'
+        : message || 'Não foi possível contactar a EMBER AI. Tenta novamente.');
+    } finally { setSending(false); }
+  }
+
   function toggleVoice() {
     if (listening) {
       try { recognitionRef.current?.stop(); } catch { /* Ignore stop race. */ }
@@ -153,7 +170,7 @@ export default function BusinessAIChat({ workspaceId, businessName }: { workspac
       </div>)}</div>}
       {sending && <div className="mx-auto flex max-w-3xl items-center gap-3 text-xs text-neutral-500"><div className="grid h-8 w-8 place-items-center rounded-full border border-[#55b88a]/25 text-[#69c99a]"><Sparkles size={14}/></div>A preparar uma resposta…</div>}
       {diagnostic && <div role="status" className="mx-auto max-w-3xl rounded-lg border border-[#55b88a]/20 bg-[#55b88a]/[.06] p-3 text-xs leading-5 text-[#a7ddc1]">{diagnostic}</div>}
-      {error && <div role="alert" className="mx-auto max-w-3xl rounded-lg border border-red-500/20 bg-red-500/[.06] p-3 text-xs leading-5 text-red-200">{error} <button type="button" onClick={() => void send(messages[messages.length - 1]?.content || '')} className="ml-2 underline">Tentar novamente</button></div>}
+      {error && <div role="alert" className="mx-auto max-w-3xl rounded-lg border border-red-500/20 bg-red-500/[.06] p-3 text-xs leading-5 text-red-200">{error} <button type="button" onClick={() => void retryLastMessage()} disabled={sending} className="ml-2 underline disabled:opacity-50">Tentar novamente</button></div>}
       <div ref={bottomRef}/>
     </div>
 
