@@ -1466,3 +1466,27 @@
 .ember-business-shell svg [class*="fill-violet"],
 .ember-business-shell svg [class*="fill-purple"],
 .ember-business-shell svg [class*="fill-cyan"] { fill:#69c99a !important; }
+
+
+/* EMBER AI — accessible contrast on the dark chat surface */
+.ember-ai-panel .text-neutral-500 { color:#aab6ad !important; }
+.ember-ai-panel .text-neutral-600 { color:#8f9d92 !important; }
+.ember-ai-panel .placeholder\\:text-neutral-600::placeholder { color:#9aa79d !important; opacity:1 !important; }
+.ember-ai-panel textarea { color:#f3f7f3 !important; caret-color:#a7c2aa !important; }
+.ember-ai-panel textarea::placeholder { color:#9aa79d !important; opacity:1 !important; }
+.ember-ai-panel form { background:rgba(8,13,10,.97) !important; }
+.ember-ai-panel form > div { background:#151b17 !important; border-color:rgba(195,220,204,.2) !important; }
+.ember-ai-panel form button[aria-label="Enviar mensagem"] {
+  background:#3f8b62 !important;
+  color:#fff !important;
+  opacity:1 !important;
+}
+.ember-ai-panel form button[aria-label="Enviar mensagem"]:disabled {
+  background:#315b43 !important;
+  color:#e4eee6 !important;
+  opacity:.72 !important;
+}
+.ember-ai-panel form button[aria-label="Ditado por voz"] { color:#b7c9bb !important; }
+.ember-ai-panel form p { color:#8f9d92 !important; }
+.ember-ai-panel button:focus-visible,
+.ember-ai-panel textarea:focus-visible { outline:2px solid #8fb49a !important; outline-offset:2px !important; }
