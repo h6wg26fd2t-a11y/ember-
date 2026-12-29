@@ -45,11 +45,11 @@
   --text-primary: #f4f4f6;
   --text-secondary: #b2b2be;
   --text-muted: #7d7d8a;
-  --ember-accent: #c11d25;
-  --ember-accent-hover: #a3161d;
-  --ember-accent-text: #f06d73;
-  --ember-accent-soft: rgba(193, 29, 37, 0.14);
-  --ember-accent-ring: rgba(220, 46, 54, 0.45);
+  --ember-accent: #e32636;
+  --ember-accent-hover: #bd1726;
+  --ember-accent-text: #ff4655;
+  --ember-accent-soft: rgba(227, 38, 54, 0.20);
+  --ember-accent-ring: rgba(255, 55, 72, 0.62);
   --ember-avatar-bg: #201617;
   --ember-avatar-fg: #f3e8e9;
   --ember-danger-surface: rgba(127, 29, 29, 0.28);
@@ -246,4 +246,55 @@
   * {
     transition-duration: 0.01ms !important;
   }
+}
+
+
+/* EMBER visual pass: make crimson visible on controls and interface icons */
+.dark {
+  --ember-accent: #e32636;
+  --ember-accent-hover: #bd1726;
+  --ember-accent-text: #ff4655;
+  --ember-accent-soft: rgba(227, 38, 54, 0.20);
+  --ember-accent-ring: rgba(255, 55, 72, 0.62);
+}
+
+/* Lucide/interface symbols: red by default, brighter on interaction */
+button svg,
+a[role="button"] svg,
+[role="button"] svg,
+nav svg,
+[role="navigation"] svg {
+  color: var(--ember-accent-text);
+  transition: color 160ms ease, filter 160ms ease;
+}
+
+button:hover svg,
+a[role="button"]:hover svg,
+[role="button"]:hover svg,
+nav a:hover svg,
+[role="navigation"] a:hover svg {
+  color: #ff2638;
+  filter: drop-shadow(0 0 5px rgba(255, 38, 56, 0.42));
+}
+
+/* Selected navigation, active controls and primary actions */
+nav a[aria-current="page"],
+[role="navigation"] a[aria-current="page"],
+button[aria-pressed="true"],
+[role="tab"][aria-selected="true"] {
+  color: #ff4655;
+  background-color: rgba(227, 38, 54, 0.13);
+  border-color: rgba(255, 55, 72, 0.34);
+}
+
+button[class*="bg-"][class*="red"],
+button[class*="bg-"][class*="rose"],
+button[class*="bg-"][class*="primary"] {
+  box-shadow: 0 0 18px rgba(227, 38, 54, 0.18);
+}
+
+/* Focus rings and selection stay in the EMBER crimson palette */
+:where(input, textarea, select, button, a, [role="button"]):focus-visible {
+  outline-color: #ff4655;
+  box-shadow: 0 0 0 2px rgba(255, 55, 72, 0.38);
 }
