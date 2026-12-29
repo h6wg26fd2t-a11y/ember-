@@ -1299,6 +1299,7 @@ const businessVideoAdLimiter = limiters.create({ max: 2, windowMs: 10 * 60_000 }
 app.post('/api/business/ads/video/generate', requireAuth, async (req: AuthedRequest, res) => {
   const access = getBusinessWorkspaceForUser(req.user!);
   if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  if (req.body?.confirmCost !== true) return res.status(400).json({ error: 'Confirma primeiro que aceitas uma eventual cobrança da Google.' });
   const limit = businessVideoAdLimiter.check('business-video:' + req.user!.id);
   setRateLimitHeaders(res, limit);
   if (!limit.allowed) return res.status(429).json({ error: 'Já pediste vídeos recentemente. Aguarda alguns minutos antes de gerar outro.' });
