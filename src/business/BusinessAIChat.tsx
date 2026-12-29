@@ -159,11 +159,11 @@ export default function BusinessAIChat({ workspaceId, businessName }: { workspac
 
     <form onSubmit={(event) => { event.preventDefault(); void send(); }} className="border-t border-white/[.07] bg-[#0b0b0c]/90 p-3 backdrop-blur sm:p-5">
       <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border border-white/10 bg-[#151516] p-2 focus-within:border-[#55b88a]/40">
-        <button type="button" onClick={toggleVoice} aria-label={listening?'Parar microfone':'Ditado por voz'} className={'grid h-10 w-10 shrink-0 place-items-center rounded-xl transition '+(listening?'bg-[#55b88a] text-black':'text-neutral-400 hover:bg-white/[.06] hover:text-[#a7ddc1]')}>{listening?<MicOff size={17}/>:<Mic size={17}/>}</button>
-        <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} rows={1} maxLength={3000} placeholder={listening?'A ouvir…':'Escreve uma mensagem…'} className="max-h-32 min-h-10 flex-1 resize-y bg-transparent px-2 py-2 text-sm text-white outline-none placeholder:text-neutral-600" />
-        <button type="submit" disabled={sending || !input.trim()} aria-label="Enviar mensagem" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#55b88a] text-black transition hover:bg-[#69c99a] disabled:cursor-not-allowed disabled:opacity-40"><ArrowUp size={18}/></button>
+        <button type="button" onClick={toggleVoice} aria-label={listening?'Parar microfone':'Ditado por voz'} className={'grid h-10 w-10 shrink-0 place-items-center rounded-xl transition '+(listening?'bg-[#3f8b62] text-white':'text-[#a7c2aa] hover:bg-white/[.07] hover:text-white')}>{listening?<MicOff size={17}/>:<Mic size={17}/>}</button>
+        <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} rows={1} maxLength={3000} placeholder={listening?'A ouvir…':'Escreve uma mensagem…'} className="max-h-32 min-h-10 flex-1 resize-y bg-transparent px-2 py-2 text-sm text-[#f3f7f3] outline-none placeholder:text-[#9aa79d]" />
+        <button type="submit" disabled={sending || !input.trim()} aria-label="Enviar mensagem" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#3f8b62] text-white shadow-[0_3px_12px_rgba(63,139,98,.24)] transition hover:bg-[#4d9b70] disabled:cursor-not-allowed disabled:opacity-65"><ArrowUp size={18}/></button>
       </div>
-      <p className="mt-2 text-center text-[9px] text-neutral-600">As respostas podem conter erros. Confirma dados importantes antes de decidir.</p>
+      <p className="mt-2 text-center text-[10px] text-[#8f9c92]">As respostas podem conter erros. Confirma dados importantes antes de decidir.</p>
     </form>
   </section>;
 }
