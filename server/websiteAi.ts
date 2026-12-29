@@ -9,8 +9,6 @@ export type WebsiteBrief = {
   currentDescription?: string;
 };
 
-export type WebsiteGeneratedSection = { eyebrow: string; title: string; body: string };
-
 export type WebsiteCopy = {
   headline: string;
   description: string;
@@ -42,7 +40,7 @@ export async function generateWebsiteCopy(brief: WebsiteBrief): Promise<WebsiteC
     'Cria também exatamente 2 secções personalizadas em sections, cada uma com eyebrow (máx. 24 caracteres), title (máx. 70) e body (máx. 260). Escolhe conteúdos relevantes para a categoria (ex.: processo, benefícios, experiência, serviços ou valores). Não inventes moradas, números, certificações, testemunhos, resultados, preços ou factos que não estejam no briefing. Não repitas a secção Sobre.',
     'Escreve em português europeu. Evita promessas não verificadas, superlativos vazios, factos inventados, preços, testemunhos ou garantias.',
     'Headline: máximo 90 caracteres; description: máximo 280; cta: máximo 28; aboutHeadline: máximo 70; aboutDescription: máximo 240; productSectionHeadline: máximo 60; valueHeadline: máximo 65; valueDescription: máximo 220; closingHeadline: máximo 70; closingDescription: máximo 180.',
-    'Cria também uma secção de valor e uma chamada final à ação. Usa apenas informação do briefing, sem inventar características, resultados ou garantias.'
+    'Cria também uma secção de valor e uma chamada final à ação. Usa apenas informação do briefing, sem inventar características, resultados ou garantias.',
     'Brief do negócio:',
     JSON.stringify({
       brand: clean(brief.brand, 50),
@@ -101,6 +99,6 @@ export async function generateWebsiteCopy(brief: WebsiteBrief): Promise<WebsiteC
     closingHeadline: clean(parsed.closingHeadline, 70),
     closingDescription: clean(parsed.closingDescription, 180),
   };
-  if (Object.entries(result).some(([key, value]) => key !== 'sections' && !value) || result.sections.length !== 2) throw new Error('AI_INVALID_RESPONSE');
+  if (Object.values(result).some((value) => !value)) throw new Error('AI_INVALID_RESPONSE');
   return result;
 }
