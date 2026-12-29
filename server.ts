@@ -1538,7 +1538,7 @@ app.get('/site/:slug', (req, res) => {
   const published = store.db.businessWebsiteDrafts.find((item) => item.publishedSlug === slug && item.publishedHtml);
   if (!published?.publishedHtml) return res.status(404).type('text').send('Este website ainda não foi publicado ou não existe.');
   res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
-  return res.type('html').send(published.publishedHtml);
+  return res.type('html').send(renderPublishedBusinessWebsite(published.draft, slug));
 });
 app.post('/api/public/sites/:slug/orders', (req, res) => {
   const rate = publicOrderLimiter.check('public-order:' + clientIp(req));
