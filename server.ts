@@ -1150,15 +1150,16 @@ app.post('/api/business/ai/diagnostics', requireAuth, async (req: AuthedRequest,
       .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_API_KEY]')
       .replace(/AQ\.[0-9A-Za-z_-]{20,}/g, '[REDACTED_API_KEY]')
       .slice(0, 300);
-    const code = status === 401 || status === 403 ? 'GEMINI_AUTH_REJECTED'
+    const invalidKey = /API_KEY_INVALID|API key not valid|invalid api key/i.test(raw);
+    const code = invalidKey || status === 401 || status === 403 ? 'GEMINI_AUTH_REJECTED'
       : status === 429 ? 'GEMINI_QUOTA_OR_RATE_LIMIT'
       : status === 404 ? 'GEMINI_MODEL_UNAVAILABLE'
       : 'GEMINI_REQUEST_FAILED';
     console.error('[EMBER AI] Gemini diagnostics failed', { code, status, message: raw });
     return res.status(502).json({
       ok: false, configured: true, provider: 'Google Gemini', code, providerStatus: status || null,
-      error: status === 401 || status === 403
-        ? 'O servidor tem uma chave, mas o Google recusou a autenticação/permissão.'
+      error: invalidKey || status === 401 || status === 403
+        ? 'O Google está a rejeitar a chave configurada: API_KEY_INVALID. A variável existe, mas o valor não é uma chave Gemini válida.'
         : status === 429
           ? 'A autenticação chegou ao Gemini, mas a quota ou limite de pedidos foi atingido.'
           : status === 404
