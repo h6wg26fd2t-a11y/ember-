@@ -134,6 +134,10 @@ export interface StoredBusinessWebsiteDraft {
   updatedBy: string;
   updatedAt: string;
   draft: Record<string, unknown>;
+  publishedSlug?: string;
+  publishedHtml?: string;
+  publishedAt?: string;
+  publishedBy?: string;
 }
 
 export interface StoredBusinessAutomation {
