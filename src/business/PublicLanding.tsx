@@ -10,21 +10,21 @@ const features = [
 
 export default function PublicLanding({ onEnter }: Props) {
   return <div className="min-h-screen overflow-hidden bg-[#090d0a] text-[#edf2ed]">
-    <header className="sticky top-0 z-30 border-b border-white/[.07] bg-[#090d0a]/90 backdrop-blur-xl">
+    <header className="sticky top-0 z-30 border-b border-white/[.07] bg-[#090d0a]/90 pt-[env(safe-area-inset-top,0px)] backdrop-blur-xl">
       <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-5 sm:px-8">
         <a href="#inicio" className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-xl border border-[#789b80]/35 bg-[#789b80]/10 text-[#a9c5ad]"><TrendingUp size={19}/></span><span className="text-[12px] font-semibold tracking-[.22em]">EMBER <span className="text-[#9db6a1]">BUSINESS</span></span></a>
         <nav className="hidden items-center gap-8 text-[13px] text-[#aab5ac] md:flex"><a href="#como-funciona" className="hover:text-white">Como funciona</a><a href="#funcionalidades" className="hover:text-white">Funcionalidades</a><a href="#privacidade" className="hover:text-white">Privacidade</a></nav>
-        <div className="flex items-center gap-2"><button onClick={() => onEnter('login')} className="hidden rounded-lg px-4 py-2.5 text-sm text-[#c5cec6] hover:bg-white/[.06] sm:block">Entrar</button><button onClick={() => onEnter('register')} className="inline-flex items-center gap-2 rounded-lg bg-[#557b5d] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#668b70]">Começar <ArrowRight size={15}/></button></div>
+        <div className="flex items-center gap-2"><button onClick={() => onEnter('login')} className="hidden min-h-11 rounded-lg px-4 py-2.5 text-sm text-[#c5cec6] hover:bg-white/[.06] sm:block">Entrar</button><button onClick={() => onEnter('register')} className="inline-flex min-h-11 touch-manipulation items-center gap-2 rounded-lg bg-[#557b5d] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#668b70]">Começar <ArrowRight size={15}/></button></div>
       </div>
     </header>
     <main id="inicio">
-      <section className="relative mx-auto grid max-w-7xl items-center gap-14 px-5 pb-24 pt-20 sm:px-8 lg:grid-cols-[1.02fr_.98fr] lg:gap-16 lg:pb-32 lg:pt-28">
+      <section className="relative mx-auto grid max-w-7xl items-center gap-14 px-5 pb-24 pt-28 sm:px-8 lg:grid-cols-[1.02fr_.98fr] lg:gap-16 lg:pb-32 lg:pt-28">
         <div className="pointer-events-none absolute -left-40 top-10 h-96 w-96 rounded-full bg-[#416d50]/10 blur-[100px]"/>
-        <div className="relative">
+        <div className="relative z-10">
           <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-[#789b80]/25 bg-[#789b80]/[.08] px-3 py-1.5 text-[11px] font-medium tracking-wide text-[#b3cbb7]"><span className="h-1.5 w-1.5 rounded-full bg-[#8fb895]"/> INTELIGÊNCIA COMERCIAL PARA NEGÓCIOS ONLINE</div>
           <h1 className="max-w-[680px] text-[clamp(2.7rem,6vw,5.25rem)] font-semibold leading-[1.04] tracking-[-.055em] text-[#f0f4f0]">Percebe as tuas vendas. <span className="text-[#91b398]">Decide o próximo passo.</span></h1>
           <p className="mt-7 max-w-[570px] text-base leading-8 text-[#a9b4ab] sm:text-lg">A EMBER Business reúne os teus dados comerciais, ajuda-te a perceber o que está a acontecer e transforma números em decisões mais claras para a tua loja online.</p>
-          <div className="mt-9 flex flex-col gap-3 sm:flex-row"><button onClick={() => onEnter('register')} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#557b5d] px-6 text-sm font-semibold text-white hover:bg-[#668b70]">Criar conta gratuita <ArrowRight size={16}/></button><a href="#como-funciona" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/10 px-6 text-sm font-medium text-[#d3dbd4] hover:bg-white/[.04]">Ver como funciona <ChevronRight size={16}/></a></div>
+          <div className="relative z-20 mt-9 flex flex-col gap-3 sm:flex-row"><button onClick={() => onEnter('register')} className="inline-flex min-h-12 touch-manipulation items-center justify-center gap-2 rounded-xl bg-[#557b5d] px-6 text-sm font-semibold text-white hover:bg-[#668b70]">Criar conta gratuita <ArrowRight size={16}/></button><a href="#como-funciona" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/10 px-6 text-sm font-medium text-[#d3dbd4] hover:bg-white/[.04]">Ver como funciona <ChevronRight size={16}/></a></div>
           <p className="mt-4 text-[11px] text-[#77847a]">Acesso gratuito durante a fase atual de desenvolvimento. Sem cartão de pagamento.</p>
         </div>
         <div className="relative mx-auto w-full max-w-[570px]">
