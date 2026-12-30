@@ -79,9 +79,13 @@ export async function testStoreConnection(provider: StoreProvider, storeUrl: str
     if (!('accessToken' in credentials) || credentials.accessToken.length < 10 || credentials.accessToken.length > 500) {
       throw new Error('O token Shopify não é válido.');
     }
-    await fetchJson(`${storeUrl}/admin/api/${SHOPIFY_API_VERSION}/shop.json`, {
-      headers: { 'X-Shopify-Access-Token': credentials.accessToken, Accept: 'application/json' },
+    const result = await fetchJson(`${storeUrl}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`, {
+      method: 'POST',
+      headers: { 'X-Shopify-Access-Token': credentials.accessToken, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ query: 'query EmberConnectionCheck { shop { name } }' }),
     });
+    if (Array.isArray(result.data?.errors) && result.data.errors.length) throw new Error('A Shopify não autorizou o acesso à API. Confirma o token e os âmbitos da aplicação.');
+    if (!result.data?.data?.shop?.name) throw new Error('A Shopify não devolveu os dados da loja.');
     return;
   }
   if (!('consumerKey' in credentials) || !/^ck_[a-f0-9]{32,}$/i.test(credentials.consumerKey) ||
@@ -96,22 +100,36 @@ export async function syncStoreOrders(provider: StoreProvider, storeUrl: string,
   const rows: NormalizedStoreOrder[] = [];
   if (provider === 'shopify') {
     if (!('accessToken' in credentials)) throw new Error('Credenciais Shopify inválidas.');
-    let pageUrl: string | null = `${storeUrl}/admin/api/${SHOPIFY_API_VERSION}/orders.json?status=any&limit=100&order=created_at%20desc&fields=id,name,created_at,total_price,currency,financial_status,line_items`;
-    while (pageUrl && rows.length < MAX_SYNC_ORDERS) {
-      const result = await fetchJson(pageUrl, { headers: { 'X-Shopify-Access-Token': credentials.accessToken, Accept: 'application/json' } });
-      const orders = Array.isArray(result.data?.orders) ? result.data.orders : [];
-      for (const raw of orders) {
-        const order = safeJson(raw);
-        if (order.financial_status !== 'paid' || !Number.isFinite(Number(order.total_price)) || !order.created_at) continue;
-        const product = Array.isArray(order.line_items) ? order.line_items.map((item: unknown) => String(safeJson(item).title || '').trim()).filter(Boolean).join(', ').slice(0, 180) : '';
-        rows.push({ orderId: `shopify-${String(order.id)}`, date: new Date(order.created_at).toISOString(), total: Number(order.total_price), currency: String(order.currency || 'EUR').toUpperCase(), ...(product ? { product } : {}) });
+    let cursor: string | null = null;
+    let hasNextPage = true;
+    const query = `query EmberPaidOrders($after: String) {
+      orders(first: 100, after: $after, query: "financial_status:paid", sortKey: CREATED_AT, reverse: true) {
+        edges { cursor node { id name createdAt currentTotalPriceSet { shopMoney { amount currencyCode } } lineItems(first: 100) { edges { node { title } } } } }
+        pageInfo { hasNextPage endCursor }
+      }
+    }`;
+    while (hasNextPage && rows.length < MAX_SYNC_ORDERS) {
+      const result = await fetchJson(`${storeUrl}/admin/api/${SHOPIFY_API_VERSION}/graphql.json`, {
+        method: 'POST',
+        headers: { 'X-Shopify-Access-Token': credentials.accessToken, 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ query, variables: { after: cursor } }),
+      });
+      if (Array.isArray(result.data?.errors) && result.data.errors.length) throw new Error('A Shopify devolveu um erro ao ler encomendas. Confirma as permissões read_orders e read_products.');
+      const connection = result.data?.data?.orders;
+      const edges = Array.isArray(connection?.edges) ? connection.edges : [];
+      for (const edgeRaw of edges) {
+        const node = safeJson(safeJson(edgeRaw).node);
+        const money = safeJson(safeJson(node.currentTotalPriceSet).shopMoney);
+        const amount = Number(money.amount);
+        if (!node.id || !node.createdAt || !Number.isFinite(amount)) continue;
+        const lineItems = safeJson(node.lineItems).edges;
+        const product = Array.isArray(lineItems) ? lineItems.map((item: unknown) => String(safeJson(safeJson(item).node).title || '').trim()).filter(Boolean).join(', ').slice(0, 180) : '';
+        rows.push({ orderId: `shopify-${String(node.id).split('/').pop()}`, date: new Date(node.createdAt).toISOString(), total: amount, currency: String(money.currencyCode || 'EUR').toUpperCase(), ...(product ? { product } : {}) });
         if (rows.length >= MAX_SYNC_ORDERS) break;
       }
-      const link = result.headers.get('link') || '';
-      const next = link.split(',').map(part => part.trim()).find(part => /rel="next"/.test(part));
-      const match = next?.match(/<([^>]+)>/);
-      pageUrl = match?.[1] || null;
-      if (pageUrl && new URL(pageUrl).origin !== storeUrl) throw new Error('A paginação devolveu um endereço externo inesperado.');
+      hasNextPage = connection?.pageInfo?.hasNextPage === true;
+      cursor = typeof connection?.pageInfo?.endCursor === 'string' ? connection.pageInfo.endCursor : null;
+      if (hasNextPage && !cursor) throw new Error('A Shopify devolveu uma paginação inválida.');
     }
   } else {
     if (!('consumerKey' in credentials)) throw new Error('Credenciais WooCommerce inválidas.');
