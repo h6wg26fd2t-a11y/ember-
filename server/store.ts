@@ -140,6 +140,17 @@ export interface StoredBusinessWebsiteDraft {
   publishedBy?: string;
 }
 
+export interface StoredBusinessIntegration {
+  workspaceId: string;
+  provider: 'shopify' | 'woocommerce';
+  storeUrl: string;
+  encryptedCredentials: string;
+  connectedAt: string;
+  lastTestedAt: string | null;
+  lastSyncedAt: string | null;
+  lastSyncCount: number;
+}
+
 export interface StoredBusinessOrder {
   id: string;
   workspaceId: string;
@@ -188,6 +199,7 @@ export interface DatabaseSchema {
   businessAutomations: StoredBusinessAutomation[];
   businessWebsiteDrafts: StoredBusinessWebsiteDraft[];
   businessOrders: StoredBusinessOrder[];
+  businessIntegrations: StoredBusinessIntegration[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -258,6 +270,7 @@ function emptyDb(): DatabaseSchema {
     businessAutomations: [],
     businessWebsiteDrafts: [],
     businessOrders: [],
+    businessIntegrations: [],
   };
 }
 
@@ -382,7 +395,7 @@ const REQUIRED_CORE_ARRAYS = [
   'notifications',
 ] as const;
 
-const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'businessWorkspaces', 'businessWorkspaceMembers', 'businessWorkspaceInvites', 'businessProjects', 'businessGoals', 'businessSales', 'businessAutomations', 'businessWebsiteDrafts', 'businessOrders'] as const;
+const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'businessWorkspaces', 'businessWorkspaceMembers', 'businessWorkspaceInvites', 'businessProjects', 'businessGoals', 'businessSales', 'businessAutomations', 'businessWebsiteDrafts', 'businessOrders', 'businessIntegrations'] as const;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -433,6 +446,7 @@ function normalizeParsedDb(parsed: Record<string, unknown>): DatabaseSchema {
     businessAutomations: Array.isArray(parsed.businessAutomations) ? (parsed.businessAutomations as StoredBusinessAutomation[]) : [],
     businessWebsiteDrafts: Array.isArray(parsed.businessWebsiteDrafts) ? (parsed.businessWebsiteDrafts as StoredBusinessWebsiteDraft[]) : [],
     businessOrders: Array.isArray(parsed.businessOrders) ? (parsed.businessOrders as StoredBusinessOrder[]) : [],
+    businessIntegrations: Array.isArray(parsed.businessIntegrations) ? (parsed.businessIntegrations as StoredBusinessIntegration[]) : [],
   };
 }
 
