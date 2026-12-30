@@ -3539,6 +3539,22 @@ app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'API route not found.' });
 });
 
+// Keep unexpected server errors out of client responses and avoid exposing stack traces,
+// filesystem paths, database details, or provider responses.
+app.use((error: unknown, req: Request, res: Response, next: NextFunction) => {
+  if (res.headersSent) {
+    next(error);
+    return;
+  }
+  const message = error instanceof Error ? error.message : 'Unknown error';
+  console.error('[EMBER HTTP] Unhandled request error', {
+    method: req.method,
+    path: req.path,
+    message: message.slice(0, 300),
+  });
+  res.status(500).json({ error: 'Internal server error. Please try again later.' });
+});
+
 // ========================
 // HTTP + WEBSOCKET + WEBRTC SIGNALING
 // ========================
