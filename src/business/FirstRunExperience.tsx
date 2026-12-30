@@ -62,7 +62,7 @@ export default function FirstRunExperience({ onStartWebsite }: { onStartWebsite:
         @keyframes emberAuroraLine { 0% { transform:scaleX(0); opacity:.2; } 100% { transform:scaleX(1); opacity:1; } }
         @keyframes emberPanelIn { from { opacity:0; transform:translateY(18px); } to { opacity:1; transform:translateY(0); } }
         .ember-intro-mark { animation:emberMarkIn 1.15s cubic-bezier(.2,.8,.2,1) both; }
-        .ember-intro-line { transform-origin:center; animation:emberGoldLine .8s .45s ease-out both; }
+        .ember-intro-line { transform-origin:center; animation:emberAuroraLine .8s .45s ease-out both; }
         .ember-setup-panel { animation:emberPanelIn .55s cubic-bezier(.2,.8,.2,1) both; }
         @media (prefers-reduced-motion: reduce) { .ember-intro-mark,.ember-intro-line,.ember-setup-panel { animation:none !important; } }
       `}</style>
