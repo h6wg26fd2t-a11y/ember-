@@ -1243,6 +1243,7 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
       goal: goal ? goal.title + ' — ' + goal.target + ' ' + goal.currency : '',
     },
     sales: commerceContext,
+    recommendations: generateWeeklyActions(rows),
   }).then((reply) => res.json({ reply, provider: 'gemini' })).catch((error: unknown) => {
     const code = error instanceof Error ? error.message : '';
     const errorRecord = error && typeof error === 'object' ? error as { status?: unknown; code?: unknown; message?: unknown; name?: unknown } : {};
