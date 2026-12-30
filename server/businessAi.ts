@@ -39,7 +39,19 @@ function isRejectedGeminiKey(error: unknown): boolean {
 export async function replyAsBusinessAI(input: {
   messages: BusinessChatMessage[];
   business: { name: string; projectName: string; projectType: string; description: string; goal: string };
-  sales: { revenue: number; orders: number; averageOrderValue: number; currency: string; hasMixedCurrencies: boolean; topProducts: Array<{ name: string; revenue: number }> };
+  sales: {
+    revenue: number | null;
+    orders: number;
+    averageOrderValue: number | null;
+    currency: string;
+    hasMixedCurrencies: boolean;
+    periodStart: string | null;
+    periodEnd: string | null;
+    monthlyTrend: Array<{ month: string; revenue: number; orders: number }>;
+    topProducts: Array<{ name: string; revenue: number; orders: number }>;
+    websiteOrders: { total: number; byStatus: Record<string, number> };
+    dataWarnings: string[];
+  };
 }): Promise<string> {
   const apiKeys = configuredGeminiApiKeys();
   if (apiKeys.length === 0) throw new Error('AI_NOT_CONFIGURED');
