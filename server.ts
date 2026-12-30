@@ -1696,6 +1696,24 @@ app.get('/api/business/automations', requireAuth, (req: AuthedRequest, res) => {
   res.json({ automation });
 });
 
+app.patch('/api/business/actions/:actionId/decision', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace } = getBusinessWorkspaceForUser(req.user!);
+  const actionId = String(req.params.actionId || '').trim();
+  const status = req.body?.status;
+  if (!/^[a-z0-9-]{1,80}$/i.test(actionId)) return res.status(400).json({ error: 'Identificador de ação inválido.' });
+  if (status !== 'approved' && status !== 'dismissed') return res.status(400).json({ error: 'Decisão inválida.' });
+  let automation = store.db.businessAutomations.find((item) => item.workspaceId === workspace.id);
+  if (!automation) {
+    automation = { workspaceId: workspace.id, weeklySummaryEnabled: false, updatedAt: new Date().toISOString(), lastRun: null, actionDecisions: {} };
+    store.db.businessAutomations.push(automation);
+  }
+  const decision = { status, decidedBy: req.user!.id, decidedAt: new Date().toISOString() };
+  automation.actionDecisions = { ...(automation.actionDecisions || {}), [actionId]: decision };
+  automation.updatedAt = decision.decidedAt;
+  store.scheduleSave();
+  return res.json({ decision });
+});
+
 app.patch('/api/business/automations', requireAuth, (req: AuthedRequest, res) => {
   const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
   if (membership.role !== 'owner' && membership.role !== 'admin') {
