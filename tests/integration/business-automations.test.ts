@@ -73,6 +73,18 @@ describe('Business automation API', () => {
     expect(isolated.body.automation.actionDecisions || {}).toEqual({});
   });
 
+  it('clears decisions and the previous report when a new sales dataset is imported', async () => {
+    const { token } = await ctx.registerUser({ email: 'replace-sales@ember.test', username: 'replace_sales' });
+    const auth = { Authorization: `Bearer ${token}` };
+    await request(ctx.app).patch('/api/business/actions/weekly-trend/decision').set(auth).send({ status: 'approved' }).expect(200);
+    await request(ctx.app).post('/api/business/automations/run').set(auth).expect(409);
+    const csv = `order_id,date,total,currency,product\nNEW-1,${new Date().toISOString()},25,EUR,Produto novo`;
+    await request(ctx.app).post('/api/business/sales/import').set(auth).send({ csv, filename: 'new-sales.csv' }).expect(201);
+    const saved = await request(ctx.app).get('/api/business/automations').set(auth).expect(200);
+    expect(saved.body.automation.actionDecisions || {}).toEqual({});
+    expect(saved.body.automation.lastRun).toBeNull();
+  });
+
   it('keeps automation settings isolated between workspaces', async () => {
     const first = await ctx.registerUser({ email: 'first-auto@ember.test', username: 'first_auto' });
     const second = await ctx.registerUser({ email: 'second-auto@ember.test', username: 'second_auto' });
