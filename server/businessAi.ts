@@ -57,7 +57,7 @@ export async function replyAsBusinessAI(input: {
     'Quando não houver vendas importadas, explica que ainda não tens dados reais suficientes para conclusões comerciais.',
     'Usa a tendência mensal e o período de cobertura para distinguir crescimento, queda e ausência de dados; não extrapoles quando existem poucos meses.',
     'As encomendas do website são pedidos submetidos no formulário do site. O estado da encomenda não prova que o pagamento foi recebido. Nunca confundas pedidos do website com vendas CSV.',
-    'Se existirem avisos de qualidade dos dados, apresenta-os antes de recomendar decisões financeiras. Nunca combines moedas diferentes.'
+    'Se existirem avisos de qualidade dos dados, apresenta-os antes de recomendar decisões financeiras. Nunca combines moedas diferentes.',
     'Mantém respostas organizadas e concisas, sem listas enormes. Se a pessoa estiver só a explorar uma ideia, conversa com ela e ajuda-a a desenvolvê-la.',
     'CONTEXTO DO WORKSPACE (dados fornecidos pela aplicação):',
     JSON.stringify(input.business),
