@@ -165,6 +165,8 @@ export const api = {
 
   getBusinessAutomation: () => request<{ automation: { workspaceId: string; weeklySummaryEnabled: boolean; updatedAt: string; lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number; actions?: Array<{ id: string; title: string; evidence: string; recommendation: string; confidence: 'low' | 'medium' | 'high' }> } } }>('/api/business/automations'),
 
+  setBusinessActionDecision: (actionId: string, status: 'approved' | 'dismissed') => request<{ decision: { status: 'approved' | 'dismissed'; decidedBy: string; decidedAt: string } }>(`/api/business/actions/${encodeURIComponent(actionId)}/decision`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+
   updateBusinessAutomation: (weeklySummaryEnabled: boolean) => request<{ automation: { workspaceId: string; weeklySummaryEnabled: boolean; updatedAt: string; lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number; actions?: Array<{ id: string; title: string; evidence: string; recommendation: string; confidence: 'low' | 'medium' | 'high' }> } } }>('/api/business/automations', {
     method: 'PATCH',
     body: JSON.stringify({ weeklySummaryEnabled }),
