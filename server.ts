@@ -47,7 +47,7 @@ import type {
   UserReport,
 } from './src/types/ember.ts';
 import { DEFAULT_MEMBER_PERMISSIONS } from './src/types/ember.ts';
-import { previewSalesCsv, calculateCommerceMetrics, generateWeeklyActions } from './src/business/commerce.ts';
+import { previewSalesCsv, calculateCommerceMetrics, generateWeeklyActions, buildBusinessAICommerceContext } from './src/business/commerce.ts';
 import { runDueBusinessAutomations } from './server/businessAutomations.ts';
 import { Pool } from 'pg';
 import { createSnapshotSync, loadUpload, restoreSnapshot, saveUpload, type Queryable } from './server/pgPersistence.ts';
@@ -1216,20 +1216,11 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
     : undefined;
   const dataset = store.db.businessSales.find((item) => item.workspaceId === workspace.id);
   const rows = dataset?.rows ?? [];
-  const currencies = [...new Set(rows.map((row) => String(row.currency || 'EUR').toUpperCase()))];
-  const hasMixedCurrencies = currencies.length > 1;
-  // Never combine amounts from different currencies in the AI context.
-  const revenue = hasMixedCurrencies ? 0 : rows.reduce((sum, row) => sum + Number(row.total || 0), 0);
-  const orders = new Set(rows.map((row) => row.orderId)).size;
-  const currency = hasMixedCurrencies ? 'MIXED' : rows[0]?.currency || 'EUR';
-  const productTotals = new Map<string, number>();
-  if (!hasMixedCurrencies) {
-    for (const row of rows) {
-      const name = typeof row.product === 'string' && row.product.trim() ? row.product.trim().slice(0, 100) : 'Sem produto identificado';
-      productTotals.set(name, (productTotals.get(name) || 0) + Number(row.total || 0));
-    }
-  }
-  const topProducts = [...productTotals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, value]) => ({ name, revenue: Math.round(value * 100) / 100 }));
+  const websiteOrders = store.db.businessOrders.filter((order) => order.workspaceId === workspace.id);
+  const commerceContext = buildBusinessAICommerceContext(
+    rows.map((row) => ({ orderId: row.orderId, date: row.date, total: Number(row.total || 0), currency: row.currency || 'EUR', product: row.product })),
+    websiteOrders.map((order) => order.status)
+  );
 
   void replyAsBusinessAI({
     messages: messages as Array<{ role: 'user' | 'model'; content: string }>,
@@ -1240,14 +1231,7 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
       description: project?.description || '',
       goal: goal ? goal.title + ' — ' + goal.target + ' ' + goal.currency : '',
     },
-    sales: {
-      revenue: Math.round(revenue * 100) / 100,
-      orders,
-      averageOrderValue: orders && !hasMixedCurrencies ? Math.round((revenue / orders) * 100) / 100 : 0,
-      currency,
-      hasMixedCurrencies,
-      topProducts,
-    },
+    sales: commerceContext,
   }).then((reply) => res.json({ reply, provider: 'gemini' })).catch((error: unknown) => {
     const code = error instanceof Error ? error.message : '';
     const errorRecord = error && typeof error === 'object' ? error as { status?: unknown; code?: unknown; message?: unknown; name?: unknown } : {};

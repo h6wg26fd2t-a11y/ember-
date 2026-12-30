@@ -239,3 +239,93 @@ export function calculateEmberCommission(revenue: number, currency = "EUR") {
     currency,
   };
 }
+
+
+export type BusinessAICommerceContext = {
+  dataSource: "csv" | "none";
+  currency: string;
+  hasMixedCurrencies: boolean;
+  revenue: number | null;
+  orders: number;
+  averageOrderValue: number | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  monthlyTrend: Array<{ month: string; revenue: number; orders: number }>;
+  topProducts: Array<{ name: string; revenue: number; orders: number }>;
+  websiteOrders: { total: number; byStatus: Record<string, number> };
+  dataWarnings: string[];
+};
+
+/** Build a privacy-safe, evidence-based summary for EMBER AI; never combines currencies. */
+export function buildBusinessAICommerceContext(
+  sales: SalesOrder[],
+  websiteOrderStatuses: string[] = []
+): BusinessAICommerceContext {
+  const currencies = [...new Set(sales.map((row) => (row.currency || "EUR").toUpperCase()))];
+  const hasMixedCurrencies = currencies.length > 1;
+  const currency = hasMixedCurrencies ? "MIXED" : currencies[0] ?? "EUR";
+  const dated = sales
+    .map((row) => ({ ...row, timestamp: Date.parse(row.date) }))
+    .filter((row) => Number.isFinite(row.timestamp))
+    .sort((a, b) => a.timestamp - b.timestamp);
+  const monthly = new Map<string, { revenue: number; orderIds: Set<string> }>();
+  const products = new Map<string, { revenue: number; orderIds: Set<string> }>();
+
+  if (!hasMixedCurrencies) {
+    for (const row of sales) {
+      const month = row.date.slice(0, 7);
+      if (/^\d{4}-\d{2}$/.test(month)) {
+        const bucket = monthly.get(month) ?? { revenue: 0, orderIds: new Set<string>() };
+        bucket.revenue += row.total;
+        bucket.orderIds.add(row.orderId);
+        monthly.set(month, bucket);
+      }
+      const product = row.product?.trim();
+      if (product && product !== "Sem produto") {
+        const bucket = products.get(product) ?? { revenue: 0, orderIds: new Set<string>() };
+        bucket.revenue += row.total;
+        bucket.orderIds.add(row.orderId);
+        products.set(product, bucket);
+      }
+    }
+  }
+
+  const orderCount = new Set(sales.map((row) => row.orderId)).size;
+  const revenue = hasMixedCurrencies ? null : Math.round(sales.reduce((sum, row) => sum + row.total, 0) * 100) / 100;
+  const websiteOrderCounts: Record<string, number> = {
+    pending: 0, confirmed: 0, processing: 0, shipped: 0, completed: 0, cancelled: 0,
+  };
+  for (const status of websiteOrderStatuses) {
+    if (Object.prototype.hasOwnProperty.call(websiteOrderCounts, status)) websiteOrderCounts[status]++;
+  }
+  const dataWarnings: string[] = [];
+  if (!sales.length) dataWarnings.push("Não existem vendas CSV importadas; não tirar conclusões de receita.");
+  if (hasMixedCurrencies) dataWarnings.push("Existem várias moedas; não somar nem comparar valores monetários entre moedas.");
+  if (sales.length && sales.filter((row) => !row.product || row.product === "Sem produto").length / sales.length > 0.2) {
+    dataWarnings.push("Mais de 20% das linhas não identificam produto; análise por produto é incompleta.");
+  }
+  if (websiteOrderStatuses.length) {
+    dataWarnings.push("As encomendas do website são pedidos submetidos no site; o estado não confirma pagamento.");
+  }
+
+  return {
+    dataSource: sales.length ? "csv" : "none",
+    currency,
+    hasMixedCurrencies,
+    revenue,
+    orders: orderCount,
+    averageOrderValue: revenue !== null && orderCount ? Math.round((revenue / orderCount) * 100) / 100 : null,
+    periodStart: dated[0]?.date.slice(0, 10) ?? null,
+    periodEnd: dated[dated.length - 1]?.date.slice(0, 10) ?? null,
+    monthlyTrend: hasMixedCurrencies ? [] : [...monthly.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-6)
+      .map(([month, value]) => ({ month, revenue: Math.round(value.revenue * 100) / 100, orders: value.orderIds.size })),
+    topProducts: hasMixedCurrencies ? [] : [...products.entries()]
+      .sort((a, b) => b[1].revenue - a[1].revenue)
+      .slice(0, 5)
+      .map(([name, value]) => ({ name, revenue: Math.round(value.revenue * 100) / 100, orders: value.orderIds.size })),
+    websiteOrders: { total: websiteOrderStatuses.length, byStatus: websiteOrderCounts },
+    dataWarnings,
+  };
+}
