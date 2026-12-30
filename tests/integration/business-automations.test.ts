@@ -63,12 +63,14 @@ describe('Business automation API', () => {
     const firstAuth = { Authorization: `Bearer ${first.token}` };
     const secondAuth = { Authorization: `Bearer ${second.token}` };
 
-    await request(ctx.app).patch('/api/business/actions/weekly-trend/decision').set(firstAuth).send({ status: 'approved' }).expect(200);
+    const csv = `order_id,date,total,currency,product\nDECISION-1,${new Date().toISOString()},25,EUR,Produto`;
+    await request(ctx.app).post('/api/business/sales/import').set(firstAuth).send({ csv, filename: 'decision.csv' }).expect(201);
+    await request(ctx.app).patch('/api/business/actions/product-concentration/decision').set(firstAuth).send({ status: 'approved' }).expect(200);
     const saved = await request(ctx.app).get('/api/business/automations').set(firstAuth).expect(200);
-    expect(saved.body.automation.actionDecisions['weekly-trend'].status).toBe('approved');
-    expect(saved.body.automation.actionDecisions['weekly-trend'].decidedBy).toBe(first.user.id);
+    expect(saved.body.automation.actionDecisions['product-concentration'].status).toBe('approved');
+    expect(saved.body.automation.actionDecisions['product-concentration'].decidedBy).toBe(first.user.id);
 
-    await request(ctx.app).patch('/api/business/actions/weekly-trend/decision').set(firstAuth).send({ status: 'maybe' }).expect(400);
+    await request(ctx.app).patch('/api/business/actions/product-concentration/decision').set(firstAuth).send({ status: 'maybe' }).expect(400);
     const isolated = await request(ctx.app).get('/api/business/automations').set(secondAuth).expect(200);
     expect(isolated.body.automation.actionDecisions || {}).toEqual({});
   });
@@ -76,7 +78,7 @@ describe('Business automation API', () => {
   it('clears decisions and the previous report when a new sales dataset is imported', async () => {
     const { token } = await ctx.registerUser({ email: 'replace-sales@ember.test', username: 'replace_sales' });
     const auth = { Authorization: `Bearer ${token}` };
-    await request(ctx.app).patch('/api/business/actions/weekly-trend/decision').set(auth).send({ status: 'approved' }).expect(200);
+    await request(ctx.app).patch('/api/business/actions/import-sales/decision').set(auth).send({ status: 'approved' }).expect(200);
     await request(ctx.app).post('/api/business/automations/run').set(auth).expect(409);
     const csv = `order_id,date,total,currency,product\nNEW-1,${new Date().toISOString()},25,EUR,Produto novo`;
     await request(ctx.app).post('/api/business/sales/import').set(auth).send({ csv, filename: 'new-sales.csv' }).expect(201);
