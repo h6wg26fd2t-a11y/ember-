@@ -69,6 +69,8 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
     try {
       const result = await api.chatWithBusinessAI(history);
       setMessages((current) => [...current, { role: 'model' as const, content: result.reply }].slice(-40));
+      const lastUserMessage = history[history.length - 1]?.content || '';
+      if (onOpenWebsite && shouldOpenWebsiteStudio(lastUserMessage)) onOpenWebsite(lastUserMessage);
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
       setError(/timeout|timed out|abort/i.test(message)
