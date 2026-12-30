@@ -28,6 +28,19 @@ function parseCSV(raw:string):Sale[]{
  if(di<0||oi<0||ai<0)throw Error('Cabeçalhos obrigatórios: date, order_id e amount. product e currency são opcionais.');
  const seen=new Set<string>();return lines.slice(1).filter(x=>x.trim()).map((line,i)=>{const r=split(line),amount=Number((r[ai]||'').replace(',','.'));const id=r[oi]||'';if(!id||seen.has(id))throw Error('ID de encomenda vazio ou duplicado na linha '+(i+2));seen.add(id);if(!Number.isFinite(amount)||amount<0)throw Error('Valor inválido na linha '+(i+2));const date=r[di];if(!date||Number.isNaN(Date.parse(date)))throw Error('Data inválida na linha '+(i+2));return {date,orderId:id,product:pi>=0?r[pi]||'Sem produto':'Sem produto',amount,currency:ci>=0?(r[ci]||'EUR').toUpperCase():'EUR'}});
 }
+function makeDemoSales():Sale[]{
+ const products=[{name:'Essential Hoodie',price:68},{name:'Everyday T-shirt',price:32},{name:'Studio Tote',price:24},{name:'Relaxed Trousers',price:84},{name:'Core Cap',price:28}];
+ const rows:Sale[]=[];
+ for(let i=0;i<42;i++){
+  const dayOffset=(i*7)%30;
+  const date=new Date();date.setHours(12,0,0,0);date.setDate(date.getDate()-dayOffset);
+  const product=products[(i*3+Math.floor(i/4))%products.length];
+  const quantity=1+(i%5===0?1:0);
+  const amount=product.price*quantity;
+  rows.push({date:date.toISOString(),orderId:'DEMO-'+String(1001+i),product:product.name,amount,currency:'EUR'});
+ }
+ return rows.sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
+}
 export default function BusinessApp(){
  const saved=readState();
  const [showAuth,setShowAuth]=useState(()=>['login','register'].includes(new URLSearchParams(window.location.search).get('mode')||''));
@@ -156,6 +169,7 @@ export default function BusinessApp(){
    <div className="flex items-center gap-2 rounded-full border border-[#8ab596]/20 bg-black/20 px-3 py-2 text-[10px] text-[#b8cdbb]"><ShoppingBag size={13}/> {orders} encomendas registadas</div>
   </div>
  </section>
+ {isDemo?<div className="flex flex-col gap-3 rounded-xl border border-amber-500/20 bg-amber-500/[.05] p-4 sm:flex-row sm:items-center sm:justify-between"><div><div className="text-xs font-medium text-amber-200">Loja de demonstração ativa</div><p className="mt-1 text-[11px] leading-5 text-amber-100/60">Estes dados são fictícios e existem apenas nesta sessão. Não representam vendas reais nem são enviados para integrações.</p></div><button type="button" onClick={()=>{setSales([]);setIsDemo(false);setActionDecisions({});setAutomationReport(null);setNotice('Dados de demonstração removidos. Podes importar vendas reais quando quiseres.')}} className="shrink-0 rounded-lg border border-amber-400/20 px-3 py-2 text-[10px] text-amber-100 hover:bg-amber-400/10">Remover demonstração</button></div>:sales.length===0?<div className="flex flex-col gap-4 rounded-xl border border-[#789b80]/20 bg-[#101713] p-5 sm:flex-row sm:items-center sm:justify-between"><div><div className="text-xs font-medium text-[#dce9de]">Ainda não tens vendas para analisar?</div><p className="mt-1 max-w-xl text-[11px] leading-5 text-[#91a095]">Experimenta uma loja fictícia com 42 encomendas, cinco produtos e um histórico de 30 dias. Não precisas de Shopify, WooCommerce nem de introduzir dados reais.</p></div><button type="button" onClick={()=>{setSales(makeDemoSales());setIsDemo(true);setActionDecisions({});setAutomationReport(null);setNotice('Loja de demonstração carregada. Explora os indicadores, produtos e recomendações da EMBER.') }} className="shrink-0 rounded-lg border border-[#789b80]/35 bg-[#789b80]/10 px-4 py-2.5 text-[10px] font-semibold text-[#d5e5d8] transition hover:bg-[#789b80]/20">Carregar loja de demonstração</button></div>:null}
  {hasMixedCurrencies&&<div role="alert" className="rounded-xl border border-amber-500/20 bg-amber-500/[.06] p-4 text-xs leading-5 text-amber-200">Existem várias moedas nos dados. Os totais agregados estão ocultos para evitar somas incorretas. Separa os dados por moeda antes de comparar receitas.</div>}
  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
   {[['Receita registada',hasMixedCurrencies?'—':money(revenue,currency),'Total das vendas importadas'],['Encomendas',String(orders),'IDs de encomenda únicos'],['Valor médio',hasMixedCurrencies?'—':money(aov,currency),'Receita por encomenda'],['Comissão estimada',hasMixedCurrencies?'—':money(emberCommission.commission,currency),'2% · apenas estimativa']].map(([label,value,detail])=><div key={label} className="rounded-xl border border-white/[.07] bg-[#111713] p-5"><div className="text-[11px] text-neutral-500">{label}</div><div className="mt-3 text-2xl font-semibold tracking-tight text-[#edf3ed]">{value}</div><div className="mt-2 text-[10px] text-neutral-600">{detail}</div></div>)}
