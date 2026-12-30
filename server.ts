@@ -1605,7 +1605,7 @@ app.patch('/api/business/orders/:orderId/status', requireAuth, (req: AuthedReque
 
 app.get('/robots.txt', (_req, res) => {
   res.type('text/plain').setHeader('Cache-Control', 'public, max-age=3600');
-  return res.send(`User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: https://ember-business-app.onrender.com/sitemap.xml\n`);
+  return res.send(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /uploads/\nSitemap: https://ember-business-app.onrender.com/sitemap.xml\n`);
 });
 
 app.get('/sitemap.xml', (_req, res) => {
