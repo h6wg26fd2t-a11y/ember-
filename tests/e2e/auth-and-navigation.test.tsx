@@ -312,7 +312,8 @@ describe('EMBER Business authentication', () => {
     });
 
     render(<App />);
-    await user.click(await screen.findByRole('button', { name: 'Criar conta' }));
+    await user.click(await screen.findByRole('button', { name: 'Começar' }));
+    await user.click(screen.getByRole('button', { name: 'Criar conta' }));
     await user.type(screen.getByPlaceholderText('ex.: northstudio'), 'northstudio');
     await user.type(screen.getByPlaceholderText('O teu nome'), 'North Studio');
     await user.type(screen.getByPlaceholderText('nome@empresa.pt'), 'owner@north.test');
@@ -350,6 +351,7 @@ describe('EMBER Business authentication', () => {
     });
 
     render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Entrar' }));
     await user.type(await screen.findByPlaceholderText('nome@empresa.pt'), 'kai@ember.test');
     await user.type(screen.getByPlaceholderText('Mínimo 8 caracteres'), 'CorrectPass123!');
     await user.click(screen.getByRole('button', { name: 'Entrar na EMBER' }));
@@ -357,7 +359,7 @@ describe('EMBER Business authentication', () => {
     expect(localStorage.getItem('ember-token')).toBe('login-token');
 
     await user.click(screen.getByRole('button', { name: 'Terminar sessão' }));
-    expect(await screen.findByRole('heading', { name: 'A tua conta EMBER' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Percebe as tuas vendas/ })).toBeInTheDocument();
     expect(localStorage.getItem('ember-token')).toBeNull();
   });
 });
