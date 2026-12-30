@@ -10,7 +10,7 @@ const starters = [
   'Quero criar o website da minha marca.',
 ];
 
-export default function BusinessAIChat({ workspaceId, businessName }: { workspaceId: string; businessName: string }) {
+export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsite }: { workspaceId: string; businessName: string; onOpenWebsite?: (instruction: string) => void }) {
   const storageKey = 'ember-ai-chat-' + workspaceId;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
@@ -50,6 +50,7 @@ export default function BusinessAIChat({ workspaceId, businessName }: { workspac
     try {
       const result = await api.chatWithBusinessAI(next.slice(-16));
       setMessages((current) => [...current, { role: 'model' as const, content: result.reply }].slice(-40));
+      if (onOpenWebsite && /\b(website|site|p[aá]gina|loja online|criar site|cria um site|construir site)\b/i.test(content)) onOpenWebsite(content);
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
       setError(/timeout|timed out|abort/i.test(message)
@@ -163,6 +164,7 @@ export default function BusinessAIChat({ workspaceId, businessName }: { workspac
         <p className="mt-3 max-w-md text-sm leading-6 text-neutral-400">Fala ou escreve. Podemos trabalhar ideias, clientes, vendas e o website do teu negócio.</p>
         <button type="button" onClick={toggleVoice} disabled={sending} className={'mt-6 flex items-center gap-3 rounded-full px-6 py-3 text-sm font-medium transition '+(listening?'bg-[#a7ddc1] text-[#0b120e] shadow-[0_0_35px_rgba(61,169,130,.22)]':'border border-[#55b88a]/35 bg-[#55b88a]/[.08] text-[#a7ddc1] hover:bg-[#55b88a]/[.15]')}><span className="grid h-7 w-7 place-items-center rounded-full bg-black/15">{listening?<MicOff size={15}/>:<Mic size={15}/>}</span>{listening?'Parar de ouvir':'Conversar por voz'}</button>
         <div className="mt-9 grid w-full gap-2 text-left sm:grid-cols-2">{starters.map((item) => <button key={item} type="button" onClick={() => void send(item)} disabled={sending} className="group rounded-xl border border-white/[.07] bg-white/[.025] p-4 text-xs leading-5 text-neutral-300 transition hover:-translate-y-0.5 hover:border-[#55b88a]/35 hover:bg-[#55b88a]/[.06] disabled:opacity-50">{item}<span className="ml-2 text-[#55b88a] opacity-0 transition group-hover:opacity-100">↗</span></button>)}</div>
+        {onOpenWebsite && <button type="button" onClick={() => onOpenWebsite('Cria um website completo para o meu negócio. Usa a informação do meu workspace e prepara uma primeira versão premium, responsiva e editável.')} className="mt-3 rounded-xl border border-[#55b88a]/35 bg-[#55b88a]/10 px-5 py-3 text-xs font-medium text-[#a7ddc1] hover:bg-[#55b88a]/15">Criar website com a EMBER AI ↗</button>}
       </div> : <div className="mx-auto max-w-3xl space-y-5 py-3">{messages.map((message, index) => <div key={index} className={'flex gap-3 '+(message.role === 'user' ? 'justify-end' : 'justify-start')}>
         {message.role === 'model' && <div className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[#55b88a]/25 bg-[#55b88a]/[.07] text-[#69c99a]"><Sparkles size={14}/></div>}
         <div style={{ color: message.role === 'user' ? '#ffffff' : '#e5e7eb' }} className={'max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-6 '+(message.role === 'user' ? 'bg-[#24583d] text-white ring-1 ring-[#8fb49a]/20' : 'border border-white/[.07] bg-[#171718] text-neutral-200')}>
