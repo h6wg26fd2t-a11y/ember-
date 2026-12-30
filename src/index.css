@@ -287,6 +287,29 @@
   border-color: rgba(220,232,223,.075);
   backdrop-filter: blur(14px);
 }
+
+/* Keep the mobile navigation below the iPhone status bar and inside a reliable touch target. */
+@media (max-width: 767px) {
+  .ember-business-shell main > header {
+    height: calc(4rem + env(safe-area-inset-top, 0px));
+    min-height: calc(4rem + env(safe-area-inset-top, 0px));
+    padding-top: env(safe-area-inset-top, 0px);
+    box-sizing: border-box;
+  }
+
+  .ember-business-shell main > header > div:first-child > button[aria-label="Abrir navegação"] {
+    display: inline-flex;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
 .ember-business-shell main h1 {
   color: #edf1ee;
   letter-spacing: -.035em;
