@@ -19,6 +19,8 @@ export function runDueBusinessAutomations(store: EmberStore, now = new Date()): 
 
     const dataset = store.db.businessSales.find((item) => item.workspaceId === automation.workspaceId);
     const rows = (dataset?.rows ?? []).filter((row) => { const day = row.date.slice(0, 10); return day >= periodStart && day <= periodEnd; });
+    // Do not consume a weekly run when there is no recent sales data to summarize.
+    if (rows.length === 0) continue;
     const orderIds = new Set(rows.map((row) => row.orderId));
     const currencies = [...new Set(rows.map((row) => String(row.currency || 'EUR').toUpperCase()))];
     const hasMixedCurrencies = currencies.length > 1;
