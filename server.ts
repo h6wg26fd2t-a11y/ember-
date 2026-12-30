@@ -1104,8 +1104,8 @@ app.post('/api/business/integrations/:provider/connect', requireAuth, async (req
           consumerKey: typeof req.body?.consumerKey === 'string' ? req.body.consumerKey.trim() : '',
           consumerSecret: typeof req.body?.consumerSecret === 'string' ? req.body.consumerSecret.trim() : '',
         };
-    await testStoreConnection(provider, storeUrl, credentials);
     const encryptedCredentials = encryptStoreCredentials(credentials);
+    await testStoreConnection(provider, storeUrl, credentials);
     const connectedAt = new Date().toISOString();
     const existing = store.db.businessIntegrations.find((item) => item.workspaceId === workspace.id && item.provider === provider);
     const record = {
@@ -1145,20 +1145,22 @@ app.post('/api/business/integrations/:provider/sync', requireAuth, async (req: A
     const credentials = decryptStoreCredentials(integration.encryptedCredentials);
     const rows = await syncStoreOrders(provider, integration.storeUrl, credentials);
     const now = new Date().toISOString();
-    const dataset = {
-      workspaceId: workspace.id, importedBy: req.user!.id,
-      filename: provider + '-sync.csv', importedAt: now, rows,
-    };
-    const existingIndex = store.db.businessSales.findIndex((item) => item.workspaceId === workspace.id);
-    if (existingIndex >= 0) store.db.businessSales[existingIndex] = dataset;
-    else store.db.businessSales.push(dataset);
+    if (rows.length > 0) {
+      const dataset = {
+        workspaceId: workspace.id, importedBy: req.user!.id,
+        filename: provider + '-sync.csv', importedAt: now, rows,
+      };
+      const existingIndex = store.db.businessSales.findIndex((item) => item.workspaceId === workspace.id);
+      if (existingIndex >= 0) store.db.businessSales[existingIndex] = dataset;
+      else store.db.businessSales.push(dataset);
+      const automation = store.db.businessAutomations.find((item) => item.workspaceId === workspace.id);
+      if (automation) { automation.actionDecisions = {}; automation.lastRun = null; automation.updatedAt = now; }
+    }
     integration.lastSyncedAt = now;
     integration.lastSyncCount = rows.length;
-    const automation = store.db.businessAutomations.find((item) => item.workspaceId === workspace.id);
-    if (automation) { automation.actionDecisions = {}; automation.lastRun = null; automation.updatedAt = now; }
     store.scheduleSave();
     res.setHeader('Cache-Control', 'no-store');
-    return res.json({ imported: rows.length, importedAt: now, source: provider });
+    return res.json({ imported: rows.length, importedAt: now, source: provider, preservedPreviousDataset: rows.length === 0 });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Não foi possível sincronizar a loja.';
     const status = message.includes('not configured') ? 503 : 502;
