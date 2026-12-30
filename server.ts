@@ -49,6 +49,7 @@ import type {
 import { DEFAULT_MEMBER_PERMISSIONS } from './src/types/ember.ts';
 import { previewSalesCsv, calculateCommerceMetrics, generateWeeklyActions, buildBusinessAICommerceContext } from './src/business/commerce.ts';
 import { runDueBusinessAutomations } from './server/businessAutomations.ts';
+import { normalizeStoreUrl, encryptStoreCredentials, decryptStoreCredentials, testStoreConnection, syncStoreOrders, type StoreProvider, type StoreCredentials } from './server/businessIntegrations.ts';
 import { Pool } from 'pg';
 import { createSnapshotSync, loadUpload, restoreSnapshot, saveUpload, type Queryable } from './server/pgPersistence.ts';
 import { generateWebsiteCopy } from './server/websiteAi.ts';
@@ -1065,6 +1066,106 @@ app.post('/api/business/onboarding', requireAuth, (req: AuthedRequest, res) => {
 function getBusinessWorkspaceForUser(user: StoredUser) {
   return getOrCreateBusinessWorkspace(user);
 }
+
+function getStoreProvider(value: unknown): StoreProvider | null {
+  return value === 'shopify' || value === 'woocommerce' ? value : null;
+}
+
+function publicStoreIntegration(item: import('./server/store.ts').StoredBusinessIntegration) {
+  return {
+    provider: item.provider,
+    storeUrl: item.storeUrl,
+    connectedAt: item.connectedAt,
+    lastTestedAt: item.lastTestedAt,
+    lastSyncedAt: item.lastSyncedAt,
+    lastSyncCount: item.lastSyncCount,
+  };
+}
+
+app.get('/api/business/integrations', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace } = getBusinessWorkspaceForUser(req.user!);
+  const integrations = store.db.businessIntegrations
+    .filter((item) => item.workspaceId === workspace.id)
+    .map(publicStoreIntegration);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ integrations, encryptionConfigured: /^[a-f0-9]{64}$/i.test(process.env.EMBER_INTEGRATION_ENCRYPTION_KEY || '') });
+});
+
+app.post('/api/business/integrations/:provider/connect', requireAuth, async (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (membership.role !== 'owner' && membership.role !== 'admin') return res.status(403).json({ error: 'Só o proprietário ou um administrador pode ligar uma loja.' });
+  const provider = getStoreProvider(req.params.provider);
+  if (!provider) return res.status(404).json({ error: 'Fornecedor de loja não suportado.' });
+  try {
+    const storeUrl = normalizeStoreUrl(provider, req.body?.storeUrl);
+    const credentials: StoreCredentials = provider === 'shopify'
+      ? { accessToken: typeof req.body?.accessToken === 'string' ? req.body.accessToken.trim() : '' }
+      : {
+          consumerKey: typeof req.body?.consumerKey === 'string' ? req.body.consumerKey.trim() : '',
+          consumerSecret: typeof req.body?.consumerSecret === 'string' ? req.body.consumerSecret.trim() : '',
+        };
+    await testStoreConnection(provider, storeUrl, credentials);
+    const encryptedCredentials = encryptStoreCredentials(credentials);
+    const connectedAt = new Date().toISOString();
+    const existing = store.db.businessIntegrations.find((item) => item.workspaceId === workspace.id && item.provider === provider);
+    const record = {
+      workspaceId: workspace.id, provider, storeUrl, encryptedCredentials, connectedAt,
+      lastTestedAt: connectedAt, lastSyncedAt: existing?.lastSyncedAt ?? null, lastSyncCount: existing?.lastSyncCount ?? 0,
+    };
+    if (existing) Object.assign(existing, record);
+    else store.db.businessIntegrations.push(record);
+    store.scheduleSave();
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(200).json({ integration: publicStoreIntegration(record) });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Não foi possível ligar a loja.';
+    const status = message.includes('not configured') ? 503 : 400;
+    return res.status(status).json({ error: status === 503 ? 'A integração ainda não está configurada no servidor. É necessária uma chave de encriptação.' : message });
+  }
+});
+
+app.delete('/api/business/integrations/:provider', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (membership.role !== 'owner' && membership.role !== 'admin') return res.status(403).json({ error: 'Só o proprietário ou um administrador pode desligar uma loja.' });
+  const provider = getStoreProvider(req.params.provider);
+  if (!provider) return res.status(404).json({ error: 'Fornecedor de loja não suportado.' });
+  store.db.businessIntegrations = store.db.businessIntegrations.filter((item) => !(item.workspaceId === workspace.id && item.provider === provider));
+  store.scheduleSave();
+  res.json({ ok: true });
+});
+
+app.post('/api/business/integrations/:provider/sync', requireAuth, async (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (membership.role !== 'owner' && membership.role !== 'admin') return res.status(403).json({ error: 'Só o proprietário ou um administrador pode sincronizar a loja.' });
+  const provider = getStoreProvider(req.params.provider);
+  if (!provider) return res.status(404).json({ error: 'Fornecedor de loja não suportado.' });
+  const integration = store.db.businessIntegrations.find((item) => item.workspaceId === workspace.id && item.provider === provider);
+  if (!integration) return res.status(404).json({ error: 'Esta loja ainda não está ligada.' });
+  try {
+    const credentials = decryptStoreCredentials(integration.encryptedCredentials);
+    const rows = await syncStoreOrders(provider, integration.storeUrl, credentials);
+    const now = new Date().toISOString();
+    const dataset = {
+      workspaceId: workspace.id, importedBy: req.user!.id,
+      filename: provider + '-sync.csv', importedAt: now, rows,
+    };
+    const existingIndex = store.db.businessSales.findIndex((item) => item.workspaceId === workspace.id);
+    if (existingIndex >= 0) store.db.businessSales[existingIndex] = dataset;
+    else store.db.businessSales.push(dataset);
+    integration.lastSyncedAt = now;
+    integration.lastSyncCount = rows.length;
+    const automation = store.db.businessAutomations.find((item) => item.workspaceId === workspace.id);
+    if (automation) { automation.actionDecisions = {}; automation.lastRun = null; automation.updatedAt = now; }
+    store.scheduleSave();
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ imported: rows.length, importedAt: now, source: provider });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Não foi possível sincronizar a loja.';
+    const status = message.includes('not configured') ? 503 : 502;
+    return res.status(status).json({ error: status === 503 ? 'A chave de encriptação da integração não está configurada no servidor.' : message });
+  }
+});
+
 
 app.get('/api/business/sales', requireAuth, (req: AuthedRequest, res) => {
   const access = getBusinessWorkspaceForUser(req.user!);
