@@ -41,6 +41,8 @@ EMBER should:
 - Empty, loading, error, and success states.
 
 ### 4. EMBER Intelligence
+- Give the AI a privacy-safe commerce context with sales coverage dates, monthly trend, product ranking, data-quality warnings, and website order-status counts.
+- Never aggregate mixed currencies or interpret website order status as proof of payment.
 - Start with deterministic, testable recommendations from imported data; do not pretend rule-based output is a live AI model.
 - Generate up to three prioritized weekly actions.
 - Each action must show: observation, supporting figures, why it matters, recommended next step, confidence/limitations, and a draft execution.
