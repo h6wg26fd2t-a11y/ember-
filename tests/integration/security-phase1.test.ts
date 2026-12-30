@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestEmberServer, type TestEmberContext } from '../helpers/testServer.ts';
 
 async function uploadTextFile(ctx: TestEmberContext, token: string, name = 'secret.txt', body = 'top secret') {
@@ -439,6 +439,19 @@ describe('Phase 1 Security Hardening Regression Tests', () => {
       .set('Origin', 'https://127.0.0.1')
       .send({ name: 'Cross Scheme', description: '', template: 'blank' })
       .expect(403);
+  });
+
+  it('returns a generic server error without exposing internal exception details', async () => {
+    vi.spyOn(ctx.store, 'getUserByEmail').mockImplementationOnce(() => {
+      throw new Error('private database path /srv/ember/data/secret.json');
+    });
+    const response = await request(ctx.app)
+      .post('/api/auth/login')
+      .send({ email: 'error@ember.test', password: 'StrongPass123!' })
+      .expect(500);
+    expect(response.body.error).toBe('Internal server error. Please try again later.');
+    expect(JSON.stringify(response.body)).not.toContain('/srv/ember');
+    expect(response.headers['content-type']).toContain('application/json');
   });
 
   it('rejects malformed base64 uploads instead of silently accepting truncated bytes', async () => {
