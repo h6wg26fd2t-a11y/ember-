@@ -1709,6 +1709,10 @@ app.patch('/api/business/actions/:actionId/decision', requireAuth, (req: AuthedR
   const status = req.body?.status;
   if (!/^[a-z0-9-]{1,80}$/i.test(actionId)) return res.status(400).json({ error: 'Identificador de ação inválido.' });
   if (status !== 'approved' && status !== 'dismissed') return res.status(400).json({ error: 'Decisão inválida.' });
+  const dataset = store.db.businessSales.find((item) => item.workspaceId === workspace.id);
+  const currencies = [...new Set((dataset?.rows || []).map((row) => String(row.currency || 'EUR').toUpperCase()))];
+  const validActionIds = currencies.length > 1 ? ['separate-currencies'] : generateWeeklyActions(dataset?.rows || []).map((action) => action.id);
+  if (!validActionIds.includes(actionId)) return res.status(404).json({ error: 'Esta recomendação já não está disponível. Atualiza a análise do negócio.' });
   let automation = store.db.businessAutomations.find((item) => item.workspaceId === workspace.id);
   if (!automation) {
     automation = { workspaceId: workspace.id, weeklySummaryEnabled: false, updatedAt: new Date().toISOString(), lastRun: null, actionDecisions: {} };
