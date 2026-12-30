@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Mic, MicOff, Plus, Sparkles, User, Volume2 } from 'lucide-react';
 import { api } from '../lib/api.ts';
+import { shouldOpenWebsiteStudio } from './businessAiIntent.ts';
 
 type ChatMessage = { role: 'user' | 'model'; content: string };
 const starters = [
@@ -50,7 +51,7 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
     try {
       const result = await api.chatWithBusinessAI(next.slice(-16));
       setMessages((current) => [...current, { role: 'model' as const, content: result.reply }].slice(-40));
-      if (onOpenWebsite && /\b(website|site|p[aá]gina|loja online|criar site|cria um site|construir site)\b/i.test(content)) onOpenWebsite(content);
+      if (onOpenWebsite && shouldOpenWebsiteStudio(content)) onOpenWebsite(content);
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
       setError(/timeout|timed out|abort/i.test(message)
