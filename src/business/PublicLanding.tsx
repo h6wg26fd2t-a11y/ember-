@@ -1,4 +1,3 @@
-import React from 'react';
 import { ArrowRight, BarChart3, Bot, ChevronRight, FileSpreadsheet, Globe2, LockKeyhole, ShieldCheck, Sparkles, TrendingUp, Workflow } from 'lucide-react';
 
 type Props = { onEnter: (mode: 'login' | 'register') => void };
