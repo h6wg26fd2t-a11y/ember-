@@ -51,8 +51,8 @@ export default function StoreIntegrations({ canManage, onSynced }: { canManage: 
     try {
       const result = await api.syncBusinessStore(name);
       await refresh();
-      await onSynced();
-      setNotice(`Sincronização concluída: ${result.imported} encomendas pagas importadas para a análise comercial.`);
+      if (result.imported > 0) await onSynced();
+      setNotice(result.imported > 0 ? `Sincronização concluída: ${result.imported} encomendas importadas para a análise comercial.` : 'Não foram encontradas encomendas elegíveis. Os dados anteriores foram preservados.');
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Não foi possível sincronizar a loja.');
     } finally { setBusy(null); }
