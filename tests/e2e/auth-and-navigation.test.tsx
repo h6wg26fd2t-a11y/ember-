@@ -312,7 +312,6 @@ describe('EMBER Business authentication', () => {
     });
 
     render(<App />);
-    await user.click(await screen.findByRole('button', { name: 'Começar' }));
     await user.click(screen.getAllByRole('button', { name: 'Criar conta' })[0]);
     await user.type(screen.getByPlaceholderText('ex.: northstudio'), 'northstudio');
     await user.type(screen.getByPlaceholderText('O teu nome'), 'North Studio');
@@ -359,7 +358,7 @@ describe('EMBER Business authentication', () => {
     expect(localStorage.getItem('ember-token')).toBe('login-token');
 
     await user.click(screen.getByRole('button', { name: 'Terminar sessão' }));
-    expect(await screen.findByRole('heading', { name: /Percebe as tuas vendas/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'O teu negócio, num só lugar.' })).toBeInTheDocument();
     expect(localStorage.getItem('ember-token')).toBeNull();
   });
 });
