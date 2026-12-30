@@ -73,6 +73,10 @@ describe('Business ecommerce integrations', () => {
   it('requires owner or admin permissions to connect or sync a store', async () => {
     const owner = await ctx.registerUser({ email: 'integration-owner@ember.test', username: 'integration_owner' });
     const member = await ctx.registerUser({ email: 'integration-member@ember.test', username: 'integration_member' });
+    const invitation = await request(ctx.app).post('/api/business/workspace/invites').set({ Authorization: `Bearer ${owner.token}` })
+      .send({ email: 'integration-member@ember.test', role: 'member' }).expect(201);
+    await request(ctx.app).post('/api/business/workspace/invites/accept').set({ Authorization: `Bearer ${member.token}` })
+      .send({ token: invitation.body.token }).expect(201);
     await request(ctx.app).post('/api/business/integrations/shopify/connect').set({ Authorization: `Bearer ${member.token}` })
       .send({ storeUrl: 'ember-demo.myshopify.com', accessToken: 'shpat_test_token_12345' }).expect(403);
     await request(ctx.app).post('/api/business/integrations/shopify/sync').set({ Authorization: `Bearer ${owner.token}` }).send({}).expect(404);
