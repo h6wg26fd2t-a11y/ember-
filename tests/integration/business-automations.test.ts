@@ -57,6 +57,22 @@ describe('Business automation API', () => {
     expect(run.body.report.actions[0].id).toBe('separate-currencies');
   });
 
+  it('persists action decisions per workspace and rejects invalid decisions', async () => {
+    const first = await ctx.registerUser({ email: 'decision-owner@ember.test', username: 'decision_owner' });
+    const second = await ctx.registerUser({ email: 'decision-other@ember.test', username: 'decision_other' });
+    const firstAuth = { Authorization: `Bearer ${first.token}` };
+    const secondAuth = { Authorization: `Bearer ${second.token}` };
+
+    await request(ctx.app).patch('/api/business/actions/weekly-trend/decision').set(firstAuth).send({ status: 'approved' }).expect(200);
+    const saved = await request(ctx.app).get('/api/business/automations').set(firstAuth).expect(200);
+    expect(saved.body.automation.actionDecisions['weekly-trend'].status).toBe('approved');
+    expect(saved.body.automation.actionDecisions['weekly-trend'].decidedBy).toBe(first.user.id);
+
+    await request(ctx.app).patch('/api/business/actions/weekly-trend/decision').set(firstAuth).send({ status: 'maybe' }).expect(400);
+    const isolated = await request(ctx.app).get('/api/business/automations').set(secondAuth).expect(200);
+    expect(isolated.body.automation.actionDecisions || {}).toEqual({});
+  });
+
   it('keeps automation settings isolated between workspaces', async () => {
     const first = await ctx.registerUser({ email: 'first-auto@ember.test', username: 'first_auto' });
     const second = await ctx.registerUser({ email: 'second-auto@ember.test', username: 'second_auto' });
