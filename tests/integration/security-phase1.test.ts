@@ -420,9 +420,41 @@ describe('Phase 1 Security Hardening Regression Tests', () => {
       .expect(429);
   });
 
+  it('rejects malformed session cookies and cross-scheme cookie requests without throwing', async () => {
+    const account = await ctx.registerUser({ username: 'cookie_hardening' });
+
+    await request(ctx.app)
+      .get('/api/auth/me')
+      .set('Cookie', 'ember_session=%E0%A4%A')
+      .expect(401);
+
+    await request(ctx.app)
+      .get('/api/auth/me')
+      .set('Authorization', 'Bearer not-a-session-token')
+      .expect(401);
+
+    await request(ctx.app)
+      .post('/api/servers')
+      .set('Cookie', `ember_session=${encodeURIComponent(account.token)}`)
+      .set('Origin', 'https://127.0.0.1')
+      .send({ name: 'Cross Scheme', description: '', template: 'blank' })
+      .expect(403);
+  });
+
+  it('rejects malformed base64 uploads instead of silently accepting truncated bytes', async () => {
+    const account = await ctx.registerUser({ username: 'bad_base64' });
+    await request(ctx.app)
+      .post('/api/upload')
+      .set('Authorization', `Bearer ${account.token}`)
+      .send({ name: 'bad.txt', mimeType: 'text/plain', dataBase64: 'aGVsbG8!!' })
+      .expect(400);
+  });
+
   it('applies baseline browser security headers to API and health responses', async () => {
     const health = await request(ctx.app).get('/healthz').expect(200);
     expect(health.headers['x-powered-by']).toBeUndefined();
+    expect(health.headers['content-security-policy']).toContain("object-src 'none'");
+    expect(health.headers['content-security-policy']).toContain("frame-ancestors 'none'");
     expect(health.headers['x-content-type-options']).toBe('nosniff');
     expect(health.headers['x-frame-options']).toBe('DENY');
     expect(health.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
