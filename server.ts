@@ -370,12 +370,14 @@ function isAllowedWsOrigin(req: http.IncomingMessage): boolean {
   const normalized = normalizeHttpOrigin(rawOrigin);
   if (!normalized) return false;
   if (explicitAllowedWsOrigins.has(normalized)) return true;
+  const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim();
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const expectedProtocol = forwardedProto === 'https' ? 'https:' : 'http:';
   try {
-    const originHost = new URL(normalized).host;
-    const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
-      .split(',')[0]
-      .trim();
-    return Boolean(expectedHost && originHost === expectedHost);
+    const parsedOrigin = new URL(normalized);
+    return Boolean(expectedHost && parsedOrigin.host === expectedHost && parsedOrigin.protocol === expectedProtocol);
   } catch {
     return false;
   }
@@ -486,7 +488,13 @@ function parseCookies(header: string | undefined): Record<string, string> {
   for (const pair of header.split(';')) {
     const idx = pair.indexOf('=');
     if (idx === -1) continue;
-    out[pair.slice(0, idx).trim()] = decodeURIComponent(pair.slice(idx + 1).trim());
+    const key = pair.slice(0, idx).trim();
+    if (!key) continue;
+    try {
+      out[key] = decodeURIComponent(pair.slice(idx + 1).trim());
+    } catch {
+      // Ignore malformed cookie values instead of allowing a URIError to become a 500.
+    }
   }
   return out;
 }
@@ -523,9 +531,11 @@ function isTrustedOrigin(req: Request): boolean {
   const origin = req.headers.origin;
   if (!origin) return false;
   try {
-    const originHost = new URL(origin).host;
+    const parsedOrigin = new URL(origin);
     const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
-    return Boolean(expectedHost && originHost === expectedHost);
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+    const expectedProtocol = req.secure || forwardedProto === 'https' ? 'https:' : 'http:';
+    return Boolean(expectedHost && parsedOrigin.host === expectedHost && parsedOrigin.protocol === expectedProtocol);
   } catch {
     return false;
   }
@@ -538,7 +548,7 @@ interface AuthedRequest extends Request {
 
 function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
   const { token, fromCookie } = extractToken(req);
-  if (!token) {
+  if (!token || !/^[a-f0-9]{64}$/i.test(token)) {
     res.status(401).json({ error: 'Authentication required.' });
     return;
   }
@@ -590,6 +600,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(), display-capture=(self)');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
+  res.setHeader('Content-Security-Policy', "base-uri 'self'; object-src 'none'; frame-ancestors 'none'");
   res.setHeader('Cache-Control', 'no-store');
   if (req.secure || req.get('x-forwarded-proto')?.split(',')[0].trim() === 'https') {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
@@ -1945,13 +1956,12 @@ app.post('/api/upload', requireAuth, uploadWriteIpLimit, uploadWriteUserLimit, a
     return;
   }
   const stripped = dataBase64.includes(',') ? dataBase64.slice(dataBase64.indexOf(',') + 1) : dataBase64;
-  let buffer: Buffer;
-  try {
-    buffer = Buffer.from(stripped, 'base64');
-  } catch {
+  const validBase64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+  if (!stripped || stripped.length % 4 !== 0 || !validBase64.test(stripped)) {
     res.status(400).json({ error: 'Invalid file encoding.' });
     return;
   }
+  const buffer = Buffer.from(stripped, 'base64');
   if (buffer.length === 0 || buffer.length > MAX_UPLOAD_BYTES) {
     res.status(400).json({ error: 'File must be between 1 byte and 10 MB.' });
     return;
