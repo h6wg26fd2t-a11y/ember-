@@ -214,6 +214,7 @@ export function createEmberServer(options: CreateEmberServerOptions = {}) {
   const messageSendLimiter = limiters.create({ max: 45, windowMs: 60_000 });
   const friendRequestLimiter = limiters.create({ max: 15, windowMs: 60_000 });
   const reportCreateLimiter = limiters.create({ max: 10, windowMs: 15 * 60_000 });
+  const businessIntegrationLimiter = limiters.create({ max: 8, windowMs: 60_000 });
   const serverCreateLimiter = limiters.create({ max: 10, windowMs: 15 * 60_000 });
   const inviteCreateLimiter = limiters.create({ max: 15, windowMs: 60_000 });
   const inviteJoinLimiter = limiters.create({ max: 15, windowMs: 60_000 });
@@ -1091,7 +1092,7 @@ app.get('/api/business/integrations', requireAuth, (req: AuthedRequest, res) => 
   res.json({ integrations, encryptionConfigured: /^[a-f0-9]{64}$/i.test(process.env.EMBER_INTEGRATION_ENCRYPTION_KEY || '') });
 });
 
-app.post('/api/business/integrations/:provider/connect', requireAuth, async (req: AuthedRequest, res) => {
+app.post('/api/business/integrations/:provider/connect', requireAuth, makeRateLimitMiddleware(businessIntegrationLimiter, (req) => req.user!.id + ':' + req.params.provider), async (req: AuthedRequest, res) => {
   const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
   if (membership.role !== 'owner' && membership.role !== 'admin') return res.status(403).json({ error: 'Só o proprietário ou um administrador pode ligar uma loja.' });
   const provider = getStoreProvider(req.params.provider);
@@ -1134,7 +1135,7 @@ app.delete('/api/business/integrations/:provider', requireAuth, (req: AuthedRequ
   res.json({ ok: true });
 });
 
-app.post('/api/business/integrations/:provider/sync', requireAuth, async (req: AuthedRequest, res) => {
+app.post('/api/business/integrations/:provider/sync', requireAuth, makeRateLimitMiddleware(businessIntegrationLimiter, (req) => req.user!.id + ':' + req.params.provider), async (req: AuthedRequest, res) => {
   const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
   if (membership.role !== 'owner' && membership.role !== 'admin') return res.status(403).json({ error: 'Só o proprietário ou um administrador pode sincronizar a loja.' });
   const provider = getStoreProvider(req.params.provider);
