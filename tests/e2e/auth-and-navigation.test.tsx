@@ -358,7 +358,7 @@ describe('EMBER Business authentication', () => {
     expect(localStorage.getItem('ember-token')).toBe('login-token');
 
     await user.click(screen.getByRole('button', { name: 'Terminar sessão' }));
-    expect(await screen.findByRole('heading', { name: 'O teu negócio, num só lugar.' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Percebe as tuas vendas. Decide o próximo passo.' })).toBeInTheDocument();
     expect(localStorage.getItem('ember-token')).toBeNull();
   });
 });
