@@ -54,8 +54,7 @@ export default function PublicLanding({ onEnter }: Props) {
             <div className="mt-4 grid gap-4 xl:grid-cols-[1.45fr_.85fr]">
               <div className="rounded-xl border border-white/[.07] bg-[#111a13] p-4 sm:p-5">
                 <div className="flex items-center justify-between"><div><p className="text-sm font-medium">Desempenho de vendas</p><p className="mt-1 text-[10px] text-[#718075]">A evolução dos teus resultados aparece aqui.</p></div><span className="rounded-md border border-white/[.07] px-2 py-1 text-[10px] text-[#78877a]">Período <ChevronDown className="ml-1 inline" size={11}/></span></div>
-                <div className="mt-7 flex h-36 items-end gap-2 border-b border-l border-white/[.07] px-3 pb-0 pt-3 sm:h-44">{[24,38,31,49,43,58,51,70,62,78,67,88,73,96].map((h,i)=><div key={i} className="flex-1 rounded-t-[3px] bg-[#557b5d]" style={{height:h+'%',opacity:.35+i*.045}}/>)}</div>
-                <div className="mt-2 flex justify-between text-[9px] text-[#657367]"><span>Início</span><span>Agora</span></div>
+                <div className="mt-7 flex h-36 flex-col items-center justify-center rounded-lg border border-dashed border-white/[.08] bg-black/[.08] sm:h-44"><BarChart3 size={22} className="text-[#607764]"/><p className="mt-3 text-xs text-[#9aa89c]">Ainda não existem dados</p><p className="mt-1 text-[10px] text-[#68776b]">Importa as vendas para gerar a tua análise.</p></div>
               </div>
               <div className="rounded-xl border border-[#789b80]/15 bg-[#142019] p-4 sm:p-5">
                 <div className="flex items-center gap-2 text-[#a9c5ad]"><Sparkles size={15}/><p className="text-xs font-semibold">EMBER AI</p></div>
