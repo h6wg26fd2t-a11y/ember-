@@ -313,7 +313,7 @@ describe('EMBER Business authentication', () => {
 
     render(<App />);
     await user.click(await screen.findByRole('button', { name: 'Começar' }));
-    await user.click(screen.getByRole('button', { name: 'Criar conta' }));
+    await user.click(screen.getAllByRole('button', { name: 'Criar conta' })[0]);
     await user.type(screen.getByPlaceholderText('ex.: northstudio'), 'northstudio');
     await user.type(screen.getByPlaceholderText('O teu nome'), 'North Studio');
     await user.type(screen.getByPlaceholderText('nome@empresa.pt'), 'owner@north.test');
