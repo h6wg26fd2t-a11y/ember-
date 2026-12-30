@@ -3982,15 +3982,27 @@ async function start(): Promise<void> {
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(process.cwd(), 'dist');
     app.use(express.static(distDir, {
+      index: false,
+      etag: true,
+      lastModified: true,
       setHeaders(res, filePath) {
         const fileName = path.basename(filePath);
-        // HTML and service-worker scripts must always be revalidated so browsers
-        // and installed PWAs cannot keep an older application shell after deploy.
+        // The HTML shell and service worker must be revalidated after every deploy.
         if (fileName === 'index.html' || fileName === 'sw.js' || fileName.startsWith('workbox-')) {
           res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
           res.setHeader('Pragma', 'no-cache');
           res.setHeader('Expires', '0');
+          return;
         }
+
+        // Vite's fingerprinted bundles are immutable and safe to cache for a year.
+        if (/[.-][a-f0-9]{8,}\\.(?:js|css|woff2?|png|svg|webp)$/i.test(fileName)) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          return;
+        }
+
+        // Other public assets can be cached briefly without risking stale app HTML.
+        res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
       },
     }));
     app.get('*', (_req, res) => {
