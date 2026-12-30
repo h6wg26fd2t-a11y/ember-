@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createTestEmberServer, type TestEmberContext } from '../helpers/testServer.ts';
+import { runDueBusinessAutomations } from '../../server/businessAutomations.ts';
 
 describe('Business automation API', () => {
   let ctx: TestEmberContext;
@@ -32,6 +33,19 @@ describe('Business automation API', () => {
 
     const persisted = await request(ctx.app).get('/api/business/automations').set(auth).expect(200);
     expect(persisted.body.automation.lastRun.actions.length).toBeGreaterThan(0);
+  });
+
+  it('does not consume a scheduled weekly run when there are no recent sales', async () => {
+    const { token, user } = await ctx.registerUser({ email: 'empty-schedule@ember.test', username: 'empty_schedule' });
+    const auth = { Authorization: `Bearer ${token}` };
+    await request(ctx.app).patch('/api/business/automations').set(auth).send({ weeklySummaryEnabled: true }).expect(200);
+    const automation = ctx.store.db.businessAutomations.find((item) => item.workspaceId === ctx.store.db.businessWorkspaces.find((workspace) => workspace.ownerId === user.id)!.id)!;
+    automation.updatedAt = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
+
+    const completed = runDueBusinessAutomations(ctx.store, new Date());
+    expect(completed).toBe(0);
+    expect(automation.lastRun).toBeNull();
+    expect(automation.weeklySummaryEnabled).toBe(true);
   });
 
   it('does not aggregate different currencies in a manually run weekly report', async () => {
