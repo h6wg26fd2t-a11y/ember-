@@ -1,4 +1,4 @@
-import { ArrowRight, BarChart3, Bot, ChevronDown, Command, LayoutDashboard, LockKeyhole, Plus, Search, ShoppingBag, Sparkles, TrendingUp } from 'lucide-react';
+import { ArrowRight, BarChart3, Bot, ChevronDown, Command, LayoutDashboard, LockKeyhole, Plus, ShoppingBag, Sparkles, TrendingUp } from 'lucide-react';
 
 type Props = { onEnter: (mode: 'login' | 'register') => void };
 
@@ -74,7 +74,7 @@ export default function PublicLanding({ onEnter }: Props) {
         </div>
         <p className="mt-5 text-center text-[10px] text-[#59665b]">Pré-visualização da interface. Os dados reais aparecem depois de entrares no teu workspace.</p>
       </main>
-      <footer className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 border-t border-white/[.06] px-5 py-5 text-[10px] text-[#657367] sm:px-8"><span>© {new Date().getFullYear()} EMBER</span><div className="flex gap-5"><a href="#privacidade" className="hover:text-white">Privacidade</a><a href="#termos" className="hover:text-white">Termos</a></div></footer>
+      <footer className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 border-t border-white/[.06] px-5 py-5 text-[10px] text-[#657367] sm:px-8"><span>© {new Date().getFullYear()} EMBER</span><span>Workspace de negócios</span></footer>
     </div>
   );
 }
