@@ -1118,6 +1118,13 @@ app.post('/api/business/sales/import', requireAuth, (req: AuthedRequest, res) =>
   const existingIndex = store.db.businessSales.findIndex((item) => item.workspaceId === access.workspace.id);
   if (existingIndex >= 0) store.db.businessSales[existingIndex] = dataset;
   else store.db.businessSales.push(dataset);
+  // Decisions and reports describe a specific imported dataset; never carry them into a replacement import.
+  const automation = store.db.businessAutomations.find((item) => item.workspaceId === access.workspace.id);
+  if (automation) {
+    automation.actionDecisions = {};
+    automation.lastRun = null;
+    automation.updatedAt = dataset.importedAt;
+  }
   store.scheduleSave();
   res.status(201).json({ dataset, metrics });
 });
