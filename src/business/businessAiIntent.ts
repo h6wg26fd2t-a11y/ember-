@@ -11,7 +11,7 @@ export function shouldOpenWebsiteStudio(message: string): boolean {
   if (negativeIntent.test(value)) return false;
 
   const target = '(?:website|web\\s+site|site|p[aá]gina|loja\\s+online)';
-  const action = '(?:cria(?:r)?|faz(?:er)?|constr[oó]i(?:r)?|gera(?:r)?|desenha(?:r)?|edita(?:r)?|abre(?:r)?|transforma(?:r)?)';
+  const action = '(?:cria(?:r)?|faz(?:er)?|constr(?:ói|uir)|gera(?:r)?|desenha(?:r)?|edita(?:r)?|abre(?:r)?|transforma(?:r)?)';
   const explicitAction = new RegExp('\\b' + action + '\\b.{0,45}\\b' + target + '\\b');
   const directNeed = new RegExp('\\b(?:quero|preciso de|necessito de)\\s+(?:(?:um|uma|o|a)\\s+)?' + target + '\\b');
   const request = new RegExp('\\b(?:podes|pode|consegues|consegue|ajuda-me a|ajuda a)\\s+' + action + '\\b.{0,45}\\b' + target + '\\b');
