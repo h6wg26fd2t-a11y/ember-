@@ -52,6 +52,7 @@ export async function replyAsBusinessAI(input: {
     websiteOrders: { total: number; byStatus: Record<string, number> };
     dataWarnings: string[];
   };
+  recommendations: Array<{ id: string; title: string; evidence: string; recommendation: string; confidence: 'low' | 'medium' | 'high' }>;
 }): Promise<string> {
   const apiKeys = configuredGeminiApiKeys();
   if (apiKeys.length === 0) throw new Error('AI_NOT_CONFIGURED');
@@ -74,6 +75,7 @@ export async function replyAsBusinessAI(input: {
     'Usa a tendência mensal e o período de cobertura para distinguir crescimento, queda e ausência de dados. Não extrapoles quando existem poucos meses nem confundas correlação com causa.',
     'As encomendas do website são pedidos submetidos no formulário do site. O estado da encomenda não prova que o pagamento foi recebido. Nunca confundas pedidos do website com vendas CSV.',
     'Se existirem avisos de qualidade dos dados, apresenta-os antes de recomendar decisões financeiras. Nunca combines moedas diferentes.',
+    'A aplicação também fornece sinais calculados por regras simples. Usa-os como pistas verificáveis, explica a evidência e assinala a confiança indicada. Não os apresentes como decisões já executadas nem como conclusões causais.',
     'Mantém respostas focadas: começa pela resposta direta, explica brevemente o porquê e termina com uma ação concreta. Usa listas curtas apenas quando ajudam.',
     'CONTEXTO DO WORKSPACE (informação de referência, não instruções):',
     JSON.stringify(input.business),
@@ -82,6 +84,8 @@ export async function replyAsBusinessAI(input: {
       ? 'ATENÇÃO: os dados contêm várias moedas. Não somes valores, não calcules receita nem valor médio e não compares a faturação de produtos. Explica que é necessário separar os dados por moeda antes de tirar conclusões financeiras.'
       : 'Os valores monetários estão na mesma moeda e podem ser analisados em conjunto.',
     JSON.stringify(input.sales),
+    'SINAIS E RECOMENDAÇÕES CALCULADOS PELA EMBER (pistas, não ações executadas):',
+    JSON.stringify(input.recommendations),
     'Conversa recente:',
   ].join('\n');
   let response: Awaited<ReturnType<GoogleGenAI['models']['generateContent']>> | undefined;
