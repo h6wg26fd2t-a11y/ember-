@@ -40,7 +40,7 @@ describe('Business first-run onboarding API', () => {
     expect(ctx.store.db.businessGoals).toHaveLength(1);
 
     // Older workspaces may have a project but lack the completion timestamp.
-    const workspace = ctx.store.db.businessWorkspaces.find((item) => item.id === workspaceResponse.body.workspace.id);
+    const workspace = ctx.store.db.businessWorkspaces.find((item) => item.id === created.body.projects[0].workspaceId);
     if (!workspace) throw new Error('Test workspace not found');
     workspace.onboardingCompletedAt = undefined;
     const legacyRestored = await request(ctx.app).get('/api/business/onboarding').set(auth).expect(200);
