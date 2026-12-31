@@ -132,11 +132,13 @@ export interface StoredBusinessSalesDataset {
 
 export interface StoredBusinessWebsiteDraft {
   workspaceId: string;
+  projectId?: string;
   updatedBy: string;
   updatedAt: string;
   draft: Record<string, unknown>;
   publishedSlug?: string;
   publishedHtml?: string;
+  publishedDraft?: Record<string, unknown>;
   publishedAt?: string;
   publishedBy?: string;
 }

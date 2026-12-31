@@ -126,11 +126,11 @@ export const api = {
   updateBusinessOrderStatus: (orderId: string, status: 'pending'|'confirmed'|'processing'|'shipped'|'completed'|'cancelled') => request<{ order: { id: string; status: string; updatedAt: string } }>(`/api/business/orders/${encodeURIComponent(orderId)}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
   submitPublicBusinessOrder: (slug: string, payload: { customer: { name: string; email: string; phone?: string; address: string; note?: string }; items: Array<{ productIndex: number; quantity: number }> }) => request<{ ok: boolean; orderId: string; reference: string }>(`/api/public/sites/${encodeURIComponent(slug)}/orders`, { method: 'POST', body: JSON.stringify(payload) }),
 
-  getBusinessWebsiteDraft: () => request<{ draft: Record<string, unknown> | null; updatedAt: string | null; publishedUrl: string | null; publishedAt: string | null; needsRepublish: boolean }>('/api/business/website/draft'),
-  publishBusinessWebsite: (draft: Record<string, unknown>) => request<{ ok: boolean; slug: string; url: string; publishedAt: string }>('/api/business/website/publish', { method: 'POST', body: JSON.stringify({ draft }) }),
-  saveBusinessWebsiteDraft: (draft: Record<string, unknown>) => request<{ ok: boolean; updatedAt: string }>('/api/business/website/draft', {
+  getBusinessWebsiteDraft: (projectId?: string) => request<{ draft: Record<string, unknown> | null; updatedAt: string | null; publishedUrl: string | null; publishedAt: string | null; needsRepublish: boolean }>('/api/business/website/draft' + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : '')),
+  publishBusinessWebsite: (draft: Record<string, unknown>, projectId?: string) => request<{ ok: boolean; slug: string; url: string; publishedAt: string }>('/api/business/website/publish', { method: 'POST', body: JSON.stringify({ draft, projectId }) }),
+  saveBusinessWebsiteDraft: (draft: Record<string, unknown>, projectId?: string) => request<{ ok: boolean; updatedAt: string }>('/api/business/website/draft', {
     method: 'PUT',
-    body: JSON.stringify({ draft }),
+    body: JSON.stringify({ draft, projectId }),
   }),
 
   generateBusinessWebsiteCopy: (brief: { brand: string; category: string; audience: string; offer: string; currentHeadline?: string; currentDescription?: string; editInstruction?: string }) =>

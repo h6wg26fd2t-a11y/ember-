@@ -1101,6 +1101,13 @@ function getProjectAutomation(workspaceId:string,projectId:string|null){
  const records=store.db.businessAutomations.filter(x=>x.workspaceId===workspaceId);
  return records.find(x=>x.projectId===projectId&&Boolean(x.projectId)) ?? (primary===projectId ? records.find(x=>!x.projectId) : undefined);
 }
+function getProjectWebsiteDraft(workspaceId:string,projectId:string|null){
+ const primary=store.db.businessProjects.filter(x=>x.workspaceId===workspaceId).sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt))[0]?.id??null;
+ const records=store.db.businessWebsiteDrafts.filter(x=>x.workspaceId===workspaceId);
+ return records.find(x=>Boolean(x.projectId)&&x.projectId===projectId)
+   ?? (projectId===primary ? records.find(x=>!x.projectId) : undefined)
+   ?? (projectId===null ? records.find(x=>!x.projectId) : undefined);
+}
 
 function getStoreProvider(value: unknown): StoreProvider | null {
   return value === 'shopify' || value === 'woocommerce' ? value : null;
@@ -1662,7 +1669,28 @@ app.post('/api/business/ads/image/generate', requireAuth, async (req: AuthedRequ
 function websiteEscape(value: unknown): string {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
 }
-function renderPublishedBusinessWebsite(draft: Record<string, unknown>, siteSlug = ''): string {
+function collectPublishedUploadFilenames(value: unknown, found = new Set<string>(), depth = 0): Set<string> {
+  if (depth > 20 || found.size >= 100) return found;
+  if (typeof value === 'string') {
+    const filename = extractUploadFilename(value);
+    if (filename) found.add(filename);
+    return found;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value.slice(0, 500)) collectPublishedUploadFilenames(item, found, depth + 1);
+    return found;
+  }
+  if (value && typeof value === 'object') {
+    for (const item of Object.values(value as Record<string, unknown>).slice(0, 500)) collectPublishedUploadFilenames(item, found, depth + 1);
+  }
+  return found;
+}
+function getPublicAppOrigin(): string {
+  const configured = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || 'https://ember-business-app.onrender.com';
+  try { const parsed = new URL(configured); return parsed.protocol === 'https:' ? parsed.origin : 'https://ember-business-app.onrender.com'; }
+  catch { return 'https://ember-business-app.onrender.com'; }
+}
+function renderPublishedBusinessWebsite(draft: Record<string, unknown>, siteSlug = '', publicOrigin = getPublicAppOrigin()): string {
   const brand = websiteEscape(draft.brand || 'O meu negócio');
   const category = websiteEscape(draft.category);
   const headline = websiteEscape(draft.headline);
@@ -1679,8 +1707,15 @@ function renderPublishedBusinessWebsite(draft: Record<string, unknown>, siteSlug
   const valueDescription = websiteEscape(draft.valueDescription || draft.offer || 'Uma experiência simples, com atenção ao que realmente importa.');
   const closingHeadline = websiteEscape(draft.closingHeadline || 'Vamos começar?');
   const closingDescription = websiteEscape(draft.closingDescription || 'Descobre o que preparámos para ti.');
-  const safeImageUrl = (value: unknown): string => { if (typeof value !== 'string' || value.length > 500) return ''; try { const parsed = new URL(value); return parsed.protocol === 'https:' ? parsed.href : ''; } catch { return ''; } };
+  const safeImageUrl = (value: unknown): string => {
+    if (typeof value !== 'string' || value.length > 500) return '';
+    const uploadFilename = extractUploadFilename(value);
+    if (uploadFilename && siteSlug) return `/site/${encodeURIComponent(siteSlug)}/assets/${encodeURIComponent(uploadFilename)}`;
+    try { const parsed = new URL(value); return parsed.protocol === 'https:' ? parsed.href : ''; } catch { return ''; }
+  };
   const heroImage = safeImageUrl(draft.heroImageUrl);
+  const canonicalUrl = siteSlug ? publicOrigin + '/site/' + encodeURIComponent(siteSlug) : publicOrigin + '/';
+  const socialImageUrl = new URL(heroImage || 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1400&q=85', publicOrigin).href;
   const heroLayout = ['split', 'centered', 'image-first'].includes(String(draft.heroLayout)) ? String(draft.heroLayout) : 'split';
   const heroImagePosition = ['center', 'top', 'bottom'].includes(String(draft.heroImagePosition)) ? String(draft.heroImagePosition) : 'center';
   const accent = /^#[0-9a-fA-F]{6}$/.test(String(draft.accent || '')) ? String(draft.accent) : '#287b59';
@@ -1702,11 +1737,14 @@ function renderPublishedBusinessWebsite(draft: Record<string, unknown>, siteSlug
   const about = draft.showAbout === false ? '' : '<section class="section" id="sobre"><small>SOBRE O NEGÓCIO</small><h2>' + aboutHeadline + '</h2><p>' + aboutDescription + '</p></section>';
   const contact = draft.showContact === false ? '' : '<section class="section" id="contacto"><small>CONTACTOS</small><h2>Estamos por aqui.</h2><p><a href="mailto:' + email + '">' + email + '</a></p></section>';
   const ctaTarget = products ? '#colecao' : draft.showContact === false ? (draft.showAbout === false ? '#topo' : '#sobre') : '#contacto';
-  return '<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="' + seoDescription + '"><meta name="theme-color" content="' + accent + '"><meta property="og:type" content="website"><meta property="og:site_name" content="' + brand + '"><meta property="og:title" content="' + seoTitle + '"><meta property="og:description" content="' + seoDescription + '"><meta property="og:image" content="' + websiteEscape(heroImage || imageUrls[0]) + '"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="' + seoTitle + '"><meta name="twitter:description" content="' + seoDescription + '"><title>' + seoTitle + '</title><style>*{box-sizing:border-box}body{margin:0;background:#f4f1eb;color:#171613;font-family:Inter,Arial,sans-serif}header{height:76px;padding:0 7vw;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #dedbd4}header strong{letter-spacing:.18em;font-size:13px}nav{display:flex;gap:26px;font-size:11px;letter-spacing:.12em}nav a{color:#68645d;text-decoration:none}main{max-width:1180px;margin:auto;padding:80px 7vw}.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:8vw;align-items:center;min-height:440px}.hero.layout-centered{grid-template-columns:1fr;text-align:center;gap:30px}.hero.layout-centered .hero-copy{max-width:760px;margin:auto}.hero.layout-centered .hero p{margin-left:auto;margin-right:auto}.hero.layout-centered>.visual{width:min(100%,900px);margin:auto}.hero.layout-image-first{grid-template-columns:.9fr 1.1fr}.hero.layout-image-first>.visual{grid-column:1;grid-row:1}.hero.layout-image-first>.hero-copy{grid-column:2;grid-row:1}.eyebrow,small{font-size:10px;letter-spacing:.28em;color:#777168}.hero h1{font-size:clamp(42px,6vw,76px);line-height:1.02;letter-spacing:-.055em;font-weight:500;max-width:680px;margin:24px 0}.hero p,.section p{color:#68645d;line-height:1.8;max-width:440px}.cta{display:inline-block;margin-top:24px;background:' + accent + ';color:white;padding:16px 25px;text-decoration:none;font-size:11px;letter-spacing:.12em}.visual{background:linear-gradient(145deg,rgba(20,18,15,.08),rgba(20,18,15,.28)),url(&quot;' + websiteEscape(heroImage || imageUrls[0]) + '&quot;) center/cover;min-height:390px;box-shadow:0 25px 70px rgba(0,0,0,.12)}.section{padding:60px 0;border-top:1px solid #dedbd4}.generated-section.style-editorial{padding:76px 5vw;background:#ebe6dc}.generated-section.style-highlight{padding:64px 5vw;background:#171613;color:#fff;border-radius:4px}.generated-section.style-highlight p,.generated-section.style-highlight small{color:#d1c9bb}.generated-section.style-minimal{max-width:760px;margin:0 auto}.section h2{font-size:28px;font-weight:500}.products{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}.product-image{aspect-ratio:4/3;background-position:center;background-size:cover;margin-bottom:18px}.product h3{font-size:15px;font-weight:500}.product p{font-size:12px;line-height:1.6;color:#777}.product strong{font-size:12px}.add-cart{display:block;width:100%;margin-top:14px;padding:12px 14px;border:0;background:'+accent+';color:#fff;font-size:10px;letter-spacing:.08em;cursor:pointer}.cart-panel{display:none;margin-top:30px;padding:24px;background:#fff;border:1px solid #dedbd4}.cart-panel.open{display:block}.cart-row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #eee;font-size:12px}.cart-actions{display:flex;align-items:center;gap:10px;margin-top:18px;flex-wrap:wrap}.cart-actions button{padding:10px 14px;background:#dedbd4;color:#171613;border:0;font-size:10px;cursor:pointer}.order-form{display:grid;gap:12px;margin-top:24px;padding-top:20px;border-top:1px solid #dedbd4}.order-form h3{font-size:14px;font-weight:500}.order-form label{display:grid;gap:6px;font-size:11px;color:#68645d}.order-form input,.order-form textarea{width:100%;padding:12px;border:1px solid #dedbd4;background:#faf9f6;color:#171613;font:inherit;font-size:12px}.order-form textarea{min-height:72px;resize:vertical}.order-form>button{padding:14px 18px;border:0;background:'+accent+';color:#fff;border:0;text-decoration:none;font-size:10px;cursor:pointer}.buy-link{display:inline-block;margin-top:14px;padding:10px 14px;background:'+accent+';color:#fff;text-decoration:none;font-size:10px;letter-spacing:.08em}.order-form>button{color:#fff;cursor:pointer}footer{padding:32px 7vw;border-top:1px solid #dedbd4;color:#777;font-size:11px}@media(max-width:700px){.hero.layout-image-first{grid-template-columns:1fr}.hero.layout-image-first>.visual,.hero.layout-image-first>.hero-copy{grid-column:1;grid-row:auto}header{padding:0 22px}nav{gap:12px;font-size:9px}.hero{grid-template-columns:1fr;padding-top:35px;gap:35px}.products{grid-template-columns:1fr 1fr}main{padding:45px 22px}}@media(max-width:430px){.products{grid-template-columns:1fr}}'+animationCss+motionSafety+'</style></head><body><header><strong>' + brand.toUpperCase() + '</strong><nav>' + (products ? '<a href="#colecao">COLEÇÃO</a>' : '') + (draft.showAbout === false ? '' : '<a href="#sobre">SOBRE</a>') + (draft.showContact === false ? '' : '<a href="#contacto">CONTACTO</a>') + '</nav></header><main id="topo"><section class="hero layout-' + heroLayout + '"><div class="hero-copy"><div class="eyebrow">' + category.toUpperCase() + '</div><h1>' + headline + '</h1><p>' + description + '</p><a class="cta" href="' + ctaTarget + '">' + cta + '</a></div><div class="visual" role="img" aria-label="Imagem editorial da marca"' + (heroImage ? ' style="background-image:url(&quot;' + websiteEscape(heroImage) + '&quot;);background-position:' + heroImagePosition + '"' : '') + '></div></section>' + (products ? '<section class="section" id="colecao"><small>SELEÇÃO</small><h2>' + productSectionHeadline + '</h2><div class="products">' + products + '</div><div class="cart-panel" id="ember-cart" aria-live="polite"><h2>O teu carrinho</h2><p id="cart-empty">Ainda não adicionaste produtos.</p><div id="cart-items"></div><div class="cart-actions"><span id="cart-count">0 artigos</span><button type="button" id="cart-clear">Limpar carrinho</button></div><form id="cart-order" data-order-endpoint="/api/public/sites/' + websiteEscape(siteSlug) + '/orders" class="order-form"><h3>Dados para a encomenda</h3><label>Nome completo<input name="customerName" autocomplete="name" required maxlength="100" placeholder="O teu nome"></label><label>Email<input name="customerEmail" type="email" autocomplete="email" required maxlength="160" placeholder="nome@email.com"></label><label>Telefone (opcional)<input name="customerPhone" type="tel" autocomplete="tel" maxlength="40" placeholder="+351…"></label><label>Morada de entrega<textarea name="customerAddress" autocomplete="street-address" required maxlength="500" placeholder="Rua, código postal e localidade"></textarea></label><label>Observações (opcional)<textarea name="customerNote" maxlength="500" placeholder="Detalhes adicionais"></textarea></label><button type="submit">Enviar encomenda</button><p id="order-feedback" role="status">O pedido ficará registado na loja. O pagamento e a entrega são combinados diretamente com o negócio.</p></form></div></section>' : '') + generatedSections + (draft.valueHeadline || draft.closingHeadline ? '<section class="section" id="experiencia"><small>A EXPERIÊNCIA</small><h2>' + valueHeadline + '</h2><p>' + valueDescription + '</p><div style="margin-top:32px;padding:32px;background:' + accent + ';color:#fff"><h2 style="color:#fff">' + closingHeadline + '</h2><p style="color:rgba(255,255,255,.82)">' + closingDescription + '</p></div></section>' : '') + about + contact + '</main><footer>© ' + new Date().getFullYear() + ' ' + brand + ' · Todos os direitos reservados.</footer>' + (products ? '<script>(function(){const cart={};const panel=document.getElementById("ember-cart"),items=document.getElementById("cart-items"),empty=document.getElementById("cart-empty"),count=document.getElementById("cart-count"),order=document.getElementById("cart-order");function render(){items.textContent="";let total=0;Object.keys(cart).forEach(function(key){const card=document.querySelector("[data-product-index=\\\""+key+"\\\"]");if(!card)return;const row=document.createElement("div");row.className="cart-row";const label=document.createElement("span");label.textContent=card.querySelector("h3").textContent+" × "+cart[key];const remove=document.createElement("button");remove.type="button";remove.textContent="−";remove.setAttribute("aria-label","Remover uma unidade");remove.addEventListener("click",function(){cart[key]--;if(cart[key]<=0)delete cart[key];render();});const add=document.createElement("button");add.type="button";add.textContent="+";add.setAttribute("aria-label","Adicionar uma unidade");add.addEventListener("click",function(){if(cart[key]>=20){const feedback=document.getElementById("order-feedback");feedback.textContent="O limite é de 20 unidades por produto.";return;}cart[key]++;render();});row.append(label,remove,add);items.appendChild(row);total+=cart[key];});empty.hidden=total>0;count.textContent=total+(total===1?" artigo":" artigos");const lines=Object.keys(cart).map(function(key){const card=document.querySelector("[data-product-index=\\\""+key+"\\\"]");return card.querySelector("h3").textContent+" — quantidade: "+cart[key]+" — preço indicado: "+card.querySelector("strong").textContent;});order.dataset.items=lines.join("\\n");panel.classList.toggle("open",total>0);}document.querySelectorAll("[data-add-cart]").forEach(function(button){button.addEventListener("click",function(){const key=button.closest("[data-product-index]").getAttribute("data-product-index");if((cart[key]||0)>=20){document.getElementById("order-feedback").textContent="O limite é de 20 unidades por produto.";return;}cart[key]=(cart[key]||0)+1;render();panel.scrollIntoView({behavior:"smooth",block:"nearest"});});});order.addEventListener("submit",async function(event){event.preventDefault();if(!Object.keys(cart).length)return;const data=new FormData(order),button=order.querySelector("button[type=submit]"),feedback=document.getElementById("order-feedback");button.disabled=true;button.textContent="A enviar…";feedback.textContent="A registar a tua encomenda…";try{const response=await fetch(order.dataset.orderEndpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({customer:{name:data.get("customerName"),email:data.get("customerEmail"),phone:data.get("customerPhone"),address:data.get("customerAddress"),note:data.get("customerNote")},items:Object.keys(cart).map(function(key){return {productIndex:Number(key),quantity:cart[key]};})})});const result=await response.json().catch(function(){return {};});if(!response.ok)throw new Error(result.error||"Não foi possível registar a encomenda.");feedback.textContent="Encomenda registada com sucesso. Referência: "+result.reference+". A loja irá tratar do teu pedido.";order.reset();Object.keys(cart).forEach(function(key){delete cart[key];});render();}catch(error){feedback.textContent=error instanceof Error?error.message:"Não foi possível registar a encomenda. Tenta novamente.";}finally{button.disabled=false;button.textContent="Enviar encomenda";}});document.getElementById("cart-clear").addEventListener("click",function(){Object.keys(cart).forEach(function(key){delete cart[key];});render();});})();</script>' : '') + '<div id="ember-public-translate" style="display:none"></div><script>(function(){var supported=["en","es","fr","de","it","nl","pl","sv","da","no","fi","ro","el","tr","uk","ru","ar","hi","ja","ko","zh-CN","id","th","vi","cs","hu","he","hr","sk","bg"];var prefs=navigator.languages||[navigator.language||"pt"];var target="pt";for(var i=0;i<prefs.length;i++){var raw=String(prefs[i]||"").toLowerCase();var code=raw.indexOf("zh")===0?"zh-CN":raw.split("-")[0];if(code==="pt"){target="pt";break;}if(supported.indexOf(code)>=0){target=code;break;}}if(target==="pt")return;document.cookie="googtrans=/pt/"+target+";path=/;max-age=31536000;SameSite=Lax";window.emberPublicTranslateInit=function(){if(window.google&&window.google.translate){new window.google.translate.TranslateElement({pageLanguage:"pt",includedLanguages:supported.join(","),autoDisplay:false}, "ember-public-translate");}};var script=document.createElement("script");script.src="https://translate.google.com/translate_a/element.js?cb=emberPublicTranslateInit";script.async=true;document.head.appendChild(script);})();</script>' + '</body></html>';
+  return '<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="' + seoDescription + '"><meta name="theme-color" content="' + accent + '"><link rel="canonical" href="' + websiteEscape(canonicalUrl) + '"><meta property="og:type" content="website"><meta property="og:url" content="' + websiteEscape(canonicalUrl) + '"><meta property="og:site_name" content="' + brand + '"><meta property="og:title" content="' + seoTitle + '"><meta property="og:description" content="' + seoDescription + '"><meta property="og:image" content="' + websiteEscape(socialImageUrl) + '"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="' + seoTitle + '"><meta name="twitter:description" content="' + seoDescription + '"><title>' + seoTitle + '</title><style>*{box-sizing:border-box}body{margin:0;background:#f4f1eb;color:#171613;font-family:Inter,Arial,sans-serif}header{height:76px;padding:0 7vw;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #dedbd4}header strong{letter-spacing:.18em;font-size:13px}nav{display:flex;gap:26px;font-size:11px;letter-spacing:.12em}nav a{color:#68645d;text-decoration:none}main{max-width:1180px;margin:auto;padding:80px 7vw}.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:8vw;align-items:center;min-height:440px}.hero.layout-centered{grid-template-columns:1fr;text-align:center;gap:30px}.hero.layout-centered .hero-copy{max-width:760px;margin:auto}.hero.layout-centered .hero p{margin-left:auto;margin-right:auto}.hero.layout-centered>.visual{width:min(100%,900px);margin:auto}.hero.layout-image-first{grid-template-columns:.9fr 1.1fr}.hero.layout-image-first>.visual{grid-column:1;grid-row:1}.hero.layout-image-first>.hero-copy{grid-column:2;grid-row:1}.eyebrow,small{font-size:10px;letter-spacing:.28em;color:#777168}.hero h1{font-size:clamp(42px,6vw,76px);line-height:1.02;letter-spacing:-.055em;font-weight:500;max-width:680px;margin:24px 0}.hero p,.section p{color:#68645d;line-height:1.8;max-width:440px}.cta{display:inline-block;margin-top:24px;background:' + accent + ';color:white;padding:16px 25px;text-decoration:none;font-size:11px;letter-spacing:.12em}.visual{background:linear-gradient(145deg,rgba(20,18,15,.08),rgba(20,18,15,.28)),url(&quot;' + websiteEscape(heroImage || imageUrls[0]) + '&quot;) center/cover;min-height:390px;box-shadow:0 25px 70px rgba(0,0,0,.12)}.section{padding:60px 0;border-top:1px solid #dedbd4}.generated-section.style-editorial{padding:76px 5vw;background:#ebe6dc}.generated-section.style-highlight{padding:64px 5vw;background:#171613;color:#fff;border-radius:4px}.generated-section.style-highlight p,.generated-section.style-highlight small{color:#d1c9bb}.generated-section.style-minimal{max-width:760px;margin:0 auto}.section h2{font-size:28px;font-weight:500}.products{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}.product-image{aspect-ratio:4/3;background-position:center;background-size:cover;margin-bottom:18px}.product h3{font-size:15px;font-weight:500}.product p{font-size:12px;line-height:1.6;color:#777}.product strong{font-size:12px}.add-cart{display:block;width:100%;margin-top:14px;padding:12px 14px;border:0;background:'+accent+';color:#fff;font-size:10px;letter-spacing:.08em;cursor:pointer}.cart-panel{display:none;margin-top:30px;padding:24px;background:#fff;border:1px solid #dedbd4}.cart-panel.open{display:block}.cart-row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #eee;font-size:12px}.cart-actions{display:flex;align-items:center;gap:10px;margin-top:18px;flex-wrap:wrap}.cart-actions button{padding:10px 14px;background:#dedbd4;color:#171613;border:0;font-size:10px;cursor:pointer}.order-form{display:grid;gap:12px;margin-top:24px;padding-top:20px;border-top:1px solid #dedbd4}.order-form h3{font-size:14px;font-weight:500}.order-form label{display:grid;gap:6px;font-size:11px;color:#68645d}.order-form input,.order-form textarea{width:100%;padding:12px;border:1px solid #dedbd4;background:#faf9f6;color:#171613;font:inherit;font-size:12px}.order-form textarea{min-height:72px;resize:vertical}.order-form>button{padding:14px 18px;border:0;background:'+accent+';color:#fff;border:0;text-decoration:none;font-size:10px;cursor:pointer}.buy-link{display:inline-block;margin-top:14px;padding:10px 14px;background:'+accent+';color:#fff;text-decoration:none;font-size:10px;letter-spacing:.08em}.order-form>button{color:#fff;cursor:pointer}footer{padding:32px 7vw;border-top:1px solid #dedbd4;color:#777;font-size:11px}@media(max-width:700px){.hero.layout-image-first{grid-template-columns:1fr}.hero.layout-image-first>.visual,.hero.layout-image-first>.hero-copy{grid-column:1;grid-row:auto}header{padding:0 22px}nav{gap:12px;font-size:9px}.hero{grid-template-columns:1fr;padding-top:35px;gap:35px}.products{grid-template-columns:1fr 1fr}main{padding:45px 22px}}@media(max-width:430px){.products{grid-template-columns:1fr}}'+animationCss+motionSafety+'</style></head><body><header><strong>' + brand.toUpperCase() + '</strong><nav>' + (products ? '<a href="#colecao">COLEÇÃO</a>' : '') + (draft.showAbout === false ? '' : '<a href="#sobre">SOBRE</a>') + (draft.showContact === false ? '' : '<a href="#contacto">CONTACTO</a>') + '</nav></header><main id="topo"><section class="hero layout-' + heroLayout + '"><div class="hero-copy"><div class="eyebrow">' + category.toUpperCase() + '</div><h1>' + headline + '</h1><p>' + description + '</p><a class="cta" href="' + ctaTarget + '">' + cta + '</a></div><div class="visual" role="img" aria-label="Imagem editorial da marca"' + (heroImage ? ' style="background-image:url(&quot;' + websiteEscape(heroImage) + '&quot;);background-position:' + heroImagePosition + '"' : '') + '></div></section>' + (products ? '<section class="section" id="colecao"><small>SELEÇÃO</small><h2>' + productSectionHeadline + '</h2><div class="products">' + products + '</div><div class="cart-panel" id="ember-cart" aria-live="polite"><h2>O teu carrinho</h2><p id="cart-empty">Ainda não adicionaste produtos.</p><div id="cart-items"></div><div class="cart-actions"><span id="cart-count">0 artigos</span><button type="button" id="cart-clear">Limpar carrinho</button></div><form id="cart-order" data-order-endpoint="/api/public/sites/' + websiteEscape(siteSlug) + '/orders" class="order-form"><h3>Dados para a encomenda</h3><label>Nome completo<input name="customerName" autocomplete="name" required maxlength="100" placeholder="O teu nome"></label><label>Email<input name="customerEmail" type="email" autocomplete="email" required maxlength="160" placeholder="nome@email.com"></label><label>Telefone (opcional)<input name="customerPhone" type="tel" autocomplete="tel" maxlength="40" placeholder="+351…"></label><label>Morada de entrega<textarea name="customerAddress" autocomplete="street-address" required maxlength="500" placeholder="Rua, código postal e localidade"></textarea></label><label>Observações (opcional)<textarea name="customerNote" maxlength="500" placeholder="Detalhes adicionais"></textarea></label><button type="submit">Enviar encomenda</button><p id="order-feedback" role="status">O pedido ficará registado na loja. O pagamento e a entrega são combinados diretamente com o negócio.</p></form></div></section>' : '') + generatedSections + (draft.valueHeadline || draft.closingHeadline ? '<section class="section" id="experiencia"><small>A EXPERIÊNCIA</small><h2>' + valueHeadline + '</h2><p>' + valueDescription + '</p><div style="margin-top:32px;padding:32px;background:' + accent + ';color:#fff"><h2 style="color:#fff">' + closingHeadline + '</h2><p style="color:rgba(255,255,255,.82)">' + closingDescription + '</p></div></section>' : '') + about + contact + '</main><footer>© ' + new Date().getFullYear() + ' ' + brand + ' · Todos os direitos reservados.</footer>' + (products ? '<script>(function(){const cart={};const panel=document.getElementById("ember-cart"),items=document.getElementById("cart-items"),empty=document.getElementById("cart-empty"),count=document.getElementById("cart-count"),order=document.getElementById("cart-order");function render(){items.textContent="";let total=0;Object.keys(cart).forEach(function(key){const card=document.querySelector("[data-product-index=\\\""+key+"\\\"]");if(!card)return;const row=document.createElement("div");row.className="cart-row";const label=document.createElement("span");label.textContent=card.querySelector("h3").textContent+" × "+cart[key];const remove=document.createElement("button");remove.type="button";remove.textContent="−";remove.setAttribute("aria-label","Remover uma unidade");remove.addEventListener("click",function(){cart[key]--;if(cart[key]<=0)delete cart[key];render();});const add=document.createElement("button");add.type="button";add.textContent="+";add.setAttribute("aria-label","Adicionar uma unidade");add.addEventListener("click",function(){if(cart[key]>=20){const feedback=document.getElementById("order-feedback");feedback.textContent="O limite é de 20 unidades por produto.";return;}cart[key]++;render();});row.append(label,remove,add);items.appendChild(row);total+=cart[key];});empty.hidden=total>0;count.textContent=total+(total===1?" artigo":" artigos");const lines=Object.keys(cart).map(function(key){const card=document.querySelector("[data-product-index=\\\""+key+"\\\"]");return card.querySelector("h3").textContent+" — quantidade: "+cart[key]+" — preço indicado: "+card.querySelector("strong").textContent;});order.dataset.items=lines.join("\\n");panel.classList.toggle("open",total>0);}document.querySelectorAll("[data-add-cart]").forEach(function(button){button.addEventListener("click",function(){const key=button.closest("[data-product-index]").getAttribute("data-product-index");if((cart[key]||0)>=20){document.getElementById("order-feedback").textContent="O limite é de 20 unidades por produto.";return;}cart[key]=(cart[key]||0)+1;render();panel.scrollIntoView({behavior:"smooth",block:"nearest"});});});order.addEventListener("submit",async function(event){event.preventDefault();if(!Object.keys(cart).length)return;const data=new FormData(order),button=order.querySelector("button[type=submit]"),feedback=document.getElementById("order-feedback");button.disabled=true;button.textContent="A enviar…";feedback.textContent="A registar a tua encomenda…";try{const response=await fetch(order.dataset.orderEndpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({customer:{name:data.get("customerName"),email:data.get("customerEmail"),phone:data.get("customerPhone"),address:data.get("customerAddress"),note:data.get("customerNote")},items:Object.keys(cart).map(function(key){return {productIndex:Number(key),quantity:cart[key]};})})});const result=await response.json().catch(function(){return {};});if(!response.ok)throw new Error(result.error||"Não foi possível registar a encomenda.");feedback.textContent="Encomenda registada com sucesso. Referência: "+result.reference+". A loja irá tratar do teu pedido.";order.reset();Object.keys(cart).forEach(function(key){delete cart[key];});render();}catch(error){feedback.textContent=error instanceof Error?error.message:"Não foi possível registar a encomenda. Tenta novamente.";}finally{button.disabled=false;button.textContent="Enviar encomenda";}});document.getElementById("cart-clear").addEventListener("click",function(){Object.keys(cart).forEach(function(key){delete cart[key];});render();});})();</script>' : '') + '<div id="ember-public-translate" style="display:none"></div><script>(function(){var supported=["en","es","fr","de","it","nl","pl","sv","da","no","fi","ro","el","tr","uk","ru","ar","hi","ja","ko","zh-CN","id","th","vi","cs","hu","he","hr","sk","bg"];var prefs=navigator.languages||[navigator.language||"pt"];var target="pt";for(var i=0;i<prefs.length;i++){var raw=String(prefs[i]||"").toLowerCase();var code=raw.indexOf("zh")===0?"zh-CN":raw.split("-")[0];if(code==="pt"){target="pt";break;}if(supported.indexOf(code)>=0){target=code;break;}}if(target==="pt")return;document.cookie="googtrans=/pt/"+target+";path=/;max-age=31536000;SameSite=Lax";window.emberPublicTranslateInit=function(){if(window.google&&window.google.translate){new window.google.translate.TranslateElement({pageLanguage:"pt",includedLanguages:supported.join(","),autoDisplay:false}, "ember-public-translate");}};var script=document.createElement("script");script.src="https://translate.google.com/translate_a/element.js?cb=emberPublicTranslateInit";script.async=true;document.head.appendChild(script);})();</script>' + '</body></html>';
 }
 app.post('/api/business/website/publish', requireAuth, (req: AuthedRequest, res) => {
   const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
   if (!membership || !['owner', 'admin'].includes(membership.role)) return res.status(403).json({ error: 'Só o proprietário ou um administrador pode publicar o website.' });
+  const resolvedProject = resolveBusinessProject(workspace.id, req.body?.projectId);
+  if (resolvedProject.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const projectId = resolvedProject.project?.id ?? null;
   const publishLimit = websitePublishLimiter.check('website-publish:' + req.user!.id);
   setRateLimitHeaders(res, publishLimit);
   if (!publishLimit.allowed) return res.status(429).json({ error: 'Atingiste o limite de publicações. Aguarda 15 minutos antes de tentar novamente.' });
@@ -1716,23 +1754,62 @@ app.post('/api/business/website/publish', requireAuth, (req: AuthedRequest, res)
   if (brand.length < 2) return res.status(400).json({ error: 'Indica o nome da marca antes de publicar.' });
   const serialized = JSON.stringify(draft);
   if (Buffer.byteLength(serialized, 'utf8') > 50_000) return res.status(413).json({ error: 'O website excede o limite permitido.' });
+  for (const filename of collectPublishedUploadFilenames(draft)) {
+    const upload = store.db.uploads.find((item) => item.filename === filename);
+    const belongsToWorkspace = Boolean(upload && (workspace.ownerId === upload.uploaderId || store.db.businessWorkspaceMembers.some((member) => member.workspaceId === workspace.id && member.userId === upload.uploaderId)));
+    if (!upload || !upload.mimeType.startsWith('image/') || !belongsToWorkspace) {
+      return res.status(400).json({ error: 'Uma das imagens do website não está disponível neste negócio. Volta a carregar a imagem antes de publicar.' });
+    }
+  }
   const slugBase = brand.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 35) || 'negocio';
-  const slug = slugBase + '-' + workspace.id.replace(/[^a-zA-Z0-9]/g, '').slice(-6).toLowerCase();
+  const existing = getProjectWebsiteDraft(workspace.id, projectId);
+  const suffix = (projectId || workspace.id).replace(/[^a-zA-Z0-9]/g, '').slice(-6).toLowerCase();
+  const slug = existing?.publishedSlug || (slugBase + '-' + suffix);
   const publishedAt = new Date().toISOString();
-  const index = store.db.businessWebsiteDrafts.findIndex((item) => item.workspaceId === workspace.id);
-  const record = { workspaceId: workspace.id, updatedBy: req.user!.id, updatedAt: publishedAt, draft: JSON.parse(serialized) as Record<string, unknown>, publishedSlug: slug, publishedHtml: renderPublishedBusinessWebsite(draft as Record<string, unknown>, slug), publishedAt, publishedBy: req.user!.id };
-  if (index >= 0) store.db.businessWebsiteDrafts[index] = record;
+  const publishedDraft = JSON.parse(serialized) as Record<string, unknown>;
+  const record = { workspaceId: workspace.id, ...(projectId ? { projectId } : {}), updatedBy: req.user!.id, updatedAt: publishedAt, draft: publishedDraft, publishedDraft, publishedSlug: slug, publishedHtml: renderPublishedBusinessWebsite(publishedDraft, slug, getPublicAppOrigin()), publishedAt, publishedBy: req.user!.id };
+  if (existing) Object.assign(existing, record);
   else store.db.businessWebsiteDrafts.push(record);
   store.scheduleSave();
   res.setHeader('Cache-Control', 'no-store');
   return res.json({ ok: true, slug, url: '/site/' + slug, publishedAt });
 });
+app.get('/site/:slug/assets/:filename', async (req, res) => {
+  const slug = String(req.params.slug || '').toLowerCase();
+  const filename = String(req.params.filename || '');
+  if (!/^[a-f0-9-]{36}\.(?:png|jpg|webp|gif)$/i.test(filename)) return res.status(404).end();
+  const published = store.db.businessWebsiteDrafts.find((item) => item.publishedSlug === slug && item.publishedHtml);
+  const publishedDraft = published?.publishedDraft;
+  if (!published || !publishedDraft || !collectPublishedUploadFilenames(publishedDraft).has(filename)) return res.status(404).end();
+  const upload = store.db.uploads.find((item) => item.filename === filename);
+  const mime = EXT_TO_MIME[path.extname(filename).toLowerCase()];
+  if (!upload || !mime?.startsWith('image/')) return res.status(404).end();
+  const workspace = store.db.businessWorkspaces.find((item) => item.id === published.workspaceId);
+  const uploaderBelongsToWorkspace = Boolean(workspace && (workspace.ownerId === upload.uploaderId || store.db.businessWorkspaceMembers.some((member) => member.workspaceId === workspace.id && member.userId === upload.uploaderId)));
+  if (!uploaderBelongsToWorkspace) return res.status(404).end();
+  const resolved = path.resolve(store.uploadsDir, filename);
+  if (!resolved.startsWith(store.uploadsDir + path.sep)) return res.status(404).end();
+  res.setHeader('Content-Type', mime);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  if (fs.existsSync(resolved)) return fs.createReadStream(resolved).pipe(res);
+  try {
+    const stored = await store.loadUploadBlob(filename);
+    if (!stored) return res.status(404).end();
+    res.setHeader('Content-Length', String(stored.byteLength));
+    return res.send(Buffer.from(stored));
+  } catch (error) {
+    console.error('[EMBER websites] Published image read failed:', error instanceof Error ? error.message : 'Unknown error');
+    return res.status(503).end();
+  }
+});
+
 app.get('/site/:slug', (req, res) => {
   const slug = String(req.params.slug || '').toLowerCase();
   const published = store.db.businessWebsiteDrafts.find((item) => item.publishedSlug === slug && item.publishedHtml);
   if (!published?.publishedHtml) return res.status(404).type('text').send('Este website ainda não foi publicado ou não existe.');
   res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
-  return res.type('html').send(renderPublishedBusinessWebsite(published.draft, slug));
+  return res.type('html').send(published.publishedDraft ? renderPublishedBusinessWebsite(published.publishedDraft, slug) : published.publishedHtml);
 });
 app.post('/api/public/sites/:slug/orders', (req, res) => {
   const rate = publicOrderLimiter.check('public-order:' + clientIp(req));
@@ -1792,12 +1869,13 @@ app.patch('/api/business/orders/:orderId/status', requireAuth, (req: AuthedReque
 
 
 app.get('/robots.txt', (_req, res) => {
+  const origin = getPublicAppOrigin();
   res.type('text/plain').setHeader('Cache-Control', 'public, max-age=3600');
-  return res.send(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /uploads/\nSitemap: https://ember-business-app.onrender.com/sitemap.xml\n`);
+  return res.send(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /uploads/\nSitemap: ${origin}/sitemap.xml\n`);
 });
 
 app.get('/sitemap.xml', (_req, res) => {
-  const origin = 'https://ember-business-app.onrender.com';
+  const origin = getPublicAppOrigin();
   const urls = store.db.businessWebsiteDrafts
     .filter((item) => item.publishedSlug && item.publishedHtml)
     .map((item) => origin + '/site/' + encodeURIComponent(item.publishedSlug!));
@@ -1811,9 +1889,12 @@ app.get('/sitemap.xml', (_req, res) => {
 // ========================
 app.get('/api/business/website/draft', requireAuth, (req: AuthedRequest, res) => {
   const { workspace } = getBusinessWorkspaceForUser(req.user!);
-  const saved = store.db.businessWebsiteDrafts.find((item) => item.workspaceId === workspace.id);
+  const resolvedProject = resolveBusinessProject(workspace.id, req.query.projectId);
+  if (resolvedProject.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const saved = getProjectWebsiteDraft(workspace.id, resolvedProject.project?.id ?? null);
   res.setHeader('Cache-Control', 'no-store');
   res.json({
+    projectId: resolvedProject.project?.id ?? null,
     draft: saved?.draft ?? null,
     updatedAt: saved?.updatedAt ?? null,
     publishedUrl: saved?.publishedSlug ? '/site/' + saved.publishedSlug : null,
@@ -1824,6 +1905,9 @@ app.get('/api/business/website/draft', requireAuth, (req: AuthedRequest, res) =>
 
 app.put('/api/business/website/draft', requireAuth, (req: AuthedRequest, res) => {
   const { workspace } = getBusinessWorkspaceForUser(req.user!);
+  const resolvedProject = resolveBusinessProject(workspace.id, req.body?.projectId);
+  if (resolvedProject.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const projectId = resolvedProject.project?.id ?? null;
   const draft = req.body?.draft;
   if (!draft || typeof draft !== 'object' || Array.isArray(draft)) {
     return res.status(400).json({ error: 'O rascunho do website é inválido.' });
@@ -1854,14 +1938,16 @@ app.put('/api/business/website/draft', requireAuth, (req: AuthedRequest, res) =>
     return res.status(413).json({ error: 'O rascunho excede o limite de 64 KB.' });
   }
   const updatedAt = new Date().toISOString();
-  const existing = store.db.businessWebsiteDrafts.find((item) => item.workspaceId === workspace.id);
+  const existing = getProjectWebsiteDraft(workspace.id, projectId);
   if (existing) {
     existing.draft = JSON.parse(serialized) as Record<string, unknown>;
+    if (projectId) existing.projectId = projectId;
     existing.updatedBy = req.user!.id;
     existing.updatedAt = updatedAt;
   } else {
     store.db.businessWebsiteDrafts.push({
       workspaceId: workspace.id,
+      ...(projectId ? { projectId } : {}),
       updatedBy: req.user!.id,
       updatedAt,
       draft: JSON.parse(serialized) as Record<string, unknown>,
