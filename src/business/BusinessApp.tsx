@@ -100,7 +100,7 @@ export default function BusinessApp(){
  async function decideAction(actionId:string,status:'approved'|'dismissed'){try{await api.setBusinessActionDecision(actionId,status);setActionDecisions(current=>({...current,[actionId]:status}));setNotice(status==='approved'?'Ação aprovada e guardada no workspace.':'Ação recusada e guardada no workspace.')}catch(error){setNotice(error instanceof Error?error.message:'Não foi possível guardar a decisão.')}}
  function exportSalesCsv(){
   if(!sales.length)return;
-  const safe=(value:unknown)=>{let text=String(value??'');const first=text.charAt(0);if('=+-@'.includes(first)||first.charCodeAt(0)===9||first.charCodeAt(0)===13)text="'"+text;return '"'+text.replace(/"/g,'""')+'"'};
+  const safe=(value:unknown)=>{let text=String(value??'');const first=text.charAt(0);if((first&&'=+-@'.includes(first))||first.charCodeAt(0)===9||first.charCodeAt(0)===13)text="'"+text;return '"'+text.replace(/"/g,'""')+'"'};
   const rows=[['date','order_id','product','amount','currency'],...sales.map(s=>[s.date,s.orderId,s.product,s.amount.toFixed(2),s.currency])];
   const csv=String.fromCharCode(0xfeff)+rows.map(row=>row.map(safe).join(',')).join(String.fromCharCode(13,10));
   const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);
