@@ -60,26 +60,15 @@ describe('Business ecommerce integrations', () => {
       .send({ storeUrl: 'ember-demo.myshopify.com', accessToken: 'shpat_test_token_12345' }).expect(503);
   });
 
-  it('connects WooCommerce and preserves existing sales when no paid orders are returned', async () => {
+  it('blocks WooCommerce connections until outbound destination validation is hardened', async () => {
     const { token } = await ctx.registerUser({ email: 'woo-owner@ember.test', username: 'woo_owner' });
     const auth = { Authorization: `Bearer ${token}` };
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes('/system_status')) {
-        return new Response(JSON.stringify({ environment: { site_url: 'https://store.example' } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-      }
-      return new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } });
-    }));
+    const mockFetch = vi.fn();
+    vi.stubGlobal('fetch', mockFetch);
     await request(ctx.app).post('/api/business/integrations/woocommerce/connect').set(auth)
-      .send({ storeUrl: 'https://store.example', consumerKey: 'ck_' + 'a'.repeat(40), consumerSecret: 'cs_' + 'b'.repeat(40) }).expect(200);
-    const csv = `order_id,date,total,currency,product\nOLD-CSV-1,${new Date().toISOString()},20,EUR,Produto CSV`;
-    await request(ctx.app).post('/api/business/sales/import').set(auth).send({ csv, filename: 'existing.csv' }).expect(201);
-    const sync = await request(ctx.app).post('/api/business/integrations/woocommerce/sync').set(auth).send({}).expect(200);
-    expect(sync.body.imported).toBe(0);
-    expect(sync.body.preservedPreviousDataset).toBe(true);
-    const sales = await request(ctx.app).get('/api/business/sales').set(auth).expect(200);
-    expect(sales.body.dataset.filename).toBe('existing.csv');
-    expect(sales.body.dataset.rows).toHaveLength(1);
+      .send({ storeUrl: 'https://store.example', consumerKey: 'ck_' + 'a'.repeat(40), consumerSecret: 'cs_' + 'b'.repeat(40) })
+      .expect(400, { error: 'A ligação WooCommerce está temporariamente desativada enquanto reforçamos a proteção contra destinos de rede internos.' });
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   it('keeps store integrations isolated between business workspaces', async () => {
