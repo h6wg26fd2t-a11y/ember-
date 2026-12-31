@@ -1772,7 +1772,7 @@ app.get('/site/:slug/assets/:filename', async (req, res) => {
   const filename = String(req.params.filename || '');
   if (!/^[a-f0-9-]{36}\.(?:png|jpg|webp|gif)$/i.test(filename)) return res.status(404).end();
   const published = store.db.businessWebsiteDrafts.find((item) => item.publishedSlug === slug && item.publishedHtml);
-  const publishedDraft = published?.publishedDraft ?? published?.draft;
+  const publishedDraft = published?.publishedDraft;
   if (!published || !publishedDraft || !collectPublishedUploadFilenames(publishedDraft).has(filename)) return res.status(404).end();
   const upload = store.db.uploads.find((item) => item.filename === filename);
   const mime = EXT_TO_MIME[path.extname(filename).toLowerCase()];
@@ -1802,7 +1802,7 @@ app.get('/site/:slug', (req, res) => {
   const published = store.db.businessWebsiteDrafts.find((item) => item.publishedSlug === slug && item.publishedHtml);
   if (!published?.publishedHtml) return res.status(404).type('text').send('Este website ainda não foi publicado ou não existe.');
   res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
-  return res.type('html').send(renderPublishedBusinessWebsite(published.publishedDraft ?? published.draft, slug));
+  return res.type('html').send(published.publishedDraft ? renderPublishedBusinessWebsite(published.publishedDraft, slug) : published.publishedHtml);
 });
 app.post('/api/public/sites/:slug/orders', (req, res) => {
   const rate = publicOrderLimiter.check('public-order:' + clientIp(req));
