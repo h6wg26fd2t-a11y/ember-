@@ -25,19 +25,19 @@ afterEach(() => { for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: 
 describe('PostgreSQL backup safety', () => {
   it('creates a manifest with a checksum but no connection secrets', () => {
     const file = tempFile();
-    const manifest = createPostgresBackupManifest(file, 'ember_business_db', 'pg_dump 18.1', '2026-12-31T12:00:00.000Z');
+    const manifest = await createPostgresBackupManifest(file, 'ember_business_db', 'pg_dump 18.1', '2026-12-31T12:00:00.000Z');
     expect(manifest.sha256).toBe(crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'));
     expect(manifest.includedTables).toEqual(['ember_state', 'ember_uploads']);
     expect(JSON.stringify(manifest)).not.toContain('password');
     expect(JSON.stringify(manifest)).not.toContain('host');
-    expect(() => verifyPostgresBackupManifest(file, manifest)).not.toThrow();
+    await expect(verifyPostgresBackupManifest(file, manifest)).resolves.toBeUndefined();
   });
 
-  it('rejects a changed or truncated archive', () => {
+  it('rejects a changed or truncated archive', async () => {
     const file = tempFile();
-    const manifest = createPostgresBackupManifest(file, 'ember_business_db', 'pg_dump 18.1');
+    const manifest = await createPostgresBackupManifest(file, 'ember_business_db', 'pg_dump 18.1');
     fs.appendFileSync(file, 'tampered');
-    expect(() => verifyPostgresBackupManifest(file, manifest)).toThrow(/checksum|size/i);
+    await expect(verifyPostgresBackupManifest(file, manifest)).rejects.toThrow(/checksum|size/i);
   });
 
   it('parses encoded credentials and database names without exposing them', () => {
