@@ -54,9 +54,6 @@ export function normalizeStoreUrl(provider: StoreProvider, raw: unknown): string
   if (provider === 'shopify' && !/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(host)) {
     throw new Error('Para Shopify, usa o domínio da loja terminado em .myshopify.com.');
   }
-  if (provider === 'woocommerce' && (host === 'myshopify.com' || !host.includes('.'))) {
-    throw new Error('Indica o domínio HTTPS da tua loja WooCommerce.');
-  }
   return 'https://' + host;
 }
 
