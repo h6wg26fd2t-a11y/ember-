@@ -41,14 +41,16 @@ export function parsePostgresUrl(raw: string): ParsedPostgresUrl {
   };
 }
 
-\nexport function assertBackupArchiveContents(listing: string): void {
+export function assertBackupArchiveContents(listing: string): void {
   for (const table of ['ember_state', 'ember_uploads']) {
-    const escaped = table.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\export function samePostgresDatabase');
-    const hasTableData = new RegExp('^\\\\s*\\\\d+;\\\\s*\\\\d+\\\\s+TABLE DATA\\\\s+public\\\\s+' + escaped + '\\\\s', 'm').test(listing);
-    if (!hasTableData) throw new Error(`Backup archive is incomplete: TABLE DATA for public.${table} is missing.`);
+    const requiredEntry = 'TABLE DATA public ' + table;
+    if (!listing.split(/\r?\n/).some((line) => line.includes(requiredEntry))) {
+      throw new Error(`Backup archive is incomplete: TABLE DATA for public.${table} is missing.`);
+    }
   }
 }
-\nexport function samePostgresDatabase(left: ParsedPostgresUrl, right: ParsedPostgresUrl): boolean {
+
+export function samePostgresDatabase(left: ParsedPostgresUrl, right: ParsedPostgresUrl): boolean {
   return left.host.toLowerCase() === right.host.toLowerCase()
     && left.port === right.port
     && left.database === right.database;
