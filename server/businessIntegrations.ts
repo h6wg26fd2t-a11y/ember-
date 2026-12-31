@@ -1,4 +1,7 @@
 import crypto from 'node:crypto';
+import { lookup as dnsLookup } from 'node:dns/promises';
+import https from 'node:https';
+import { isIP } from 'node:net';
 
 export type StoreProvider = 'shopify' | 'woocommerce';
 export type StoreCredentials = { accessToken: string } | { consumerKey: string; consumerSecret: string };
@@ -37,7 +40,6 @@ export function decryptStoreCredentials(value: string): StoreCredentials {
 }
 
 export function normalizeStoreUrl(provider: StoreProvider, raw: unknown): string {
-  if (provider === 'woocommerce') throw new Error('A ligação WooCommerce está temporariamente desativada enquanto reforçamos a proteção contra destinos de rede internos.');
   if (typeof raw !== 'string' || raw.trim().length > 255) throw new Error('Indica o endereço da loja.');
   let url: URL;
   try { url = new URL(raw.trim().includes('://') ? raw.trim() : 'https://' + raw.trim()); }
@@ -46,15 +48,86 @@ export function normalizeStoreUrl(provider: StoreProvider, raw: unknown): string
     throw new Error('A loja tem de usar HTTPS e um domínio válido.');
   }
   const host = url.hostname.toLowerCase();
-  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') ||
-      /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host === '::1') {
+  if (!host || isIP(host) || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') ||
+      host.endsWith('.internal') || host.endsWith('.test') || host.endsWith('.invalid')) {
     throw new Error('Este endereço de loja não é permitido.');
   }
-  if (provider === 'shopify' && !/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(host)) {
-    throw new Error('Para Shopify, usa o domínio da loja terminado em .myshopify.com.');
+  if (provider === 'shopify') {
+    if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(host) || url.pathname !== '/') {
+      throw new Error('Para Shopify, usa o domínio da loja terminado em .myshopify.com.');
+    }
+    return 'https://' + host;
   }
-  return 'https://' + host;
+  const pathname = url.pathname.replace(/\/+$/, '');
+  return 'https://' + host + pathname;
+}
+
+export function isPublicIntegrationIp(address: string): boolean {
+  const family = isIP(address);
+  if (family === 4) {
+    const [a,b,c] = address.split('.').map(Number);
+    return !(a === 0 || a === 10 || a === 127 || a >= 224 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && (b === 168 || (b === 0 && (c === 0 || c === 2)))) ||
+      (a === 198 && (b === 18 || b === 19 || b === 51)) ||
+      (a === 203 && b === 0 && c === 113));
+  }
+  if (family === 6) {
+    const value = address.toLowerCase();
+    if (value.startsWith('::ffff:')) return isPublicIntegrationIp(value.slice(7));
+    return /^[23]/.test(value) && !value.startsWith('2001:db8:');
+  }
+  return false;
+}
+
+async function fetchPublicHttpsJson(url: string, init: RequestInit): Promise<{ data: any; headers: Headers }> {
+  const parsed = new URL(url);
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port) {
+    throw new Error('O destino da integração não é permitido.');
+  }
+  const resolved = await dnsLookup(parsed.hostname, { all: true, verbatim: true });
+  if (!resolved.length || resolved.some(item => !isPublicIntegrationIp(item.address))) {
+    throw new Error('O domínio da loja resolve para um endereço de rede não permitido.');
+  }
+  const pinned = resolved[0];
+  const headers: Record<string, string> = {};
+  if (init.headers instanceof Headers) init.headers.forEach((value, key) => { headers[key] = value; });
+  else if (Array.isArray(init.headers)) for (const [key,value] of init.headers) headers[key] = value;
+  else if (init.headers) Object.assign(headers, init.headers);
+  const body = typeof init.body === 'string' ? init.body : undefined;
+  return new Promise((resolve, reject) => {
+    const request = https.request(parsed, {
+      method: init.method || 'GET',
+      headers,
+      servername: parsed.hostname,
+      lookup: (_hostname, _options, callback) => callback(null, pinned.address, pinned.family),
+    }, response => {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      response.on('data', chunk => {
+        size += Buffer.byteLength(chunk);
+        if (size > 2 * 1024 * 1024) request.destroy(new Error('A resposta da loja excede o limite permitido.'));
+        else chunks.push(Buffer.from(chunk));
+      });
+      response.on('end', () => {
+        const status = response.statusCode || 0;
+        if (status === 401 || status === 403) return reject(new Error('A loja recusou as credenciais ou as permissões da integração.'));
+        if (status === 404) return reject(new Error('Não foi encontrada a API da loja. Confirma o endereço e se a API está ativa.'));
+        if (status === 429) return reject(new Error('A loja limitou temporariamente os pedidos. Tenta novamente mais tarde.'));
+        if (status < 200 || status >= 300) return reject(new Error('A loja não respondeu corretamente. Tenta novamente mais tarde.'));
+        try {
+          const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          resolve({ data, headers: new Headers() });
+        } catch { reject(new Error('A loja devolveu uma resposta inválida.')); }
+      });
+    });
+    request.setTimeout(15_000, () => request.destroy(new Error('A ligação à loja excedeu o tempo limite.')));
+    request.on('error', reject);
+    if (body) request.write(body);
+    request.end();
+  });
 }
 
 function safeJson(value: unknown): Record<string, any> {
@@ -73,7 +146,18 @@ async function fetchJson(url: string, init: RequestInit): Promise<{ data: any; h
 }
 
 export async function testStoreConnection(provider: StoreProvider, storeUrl: string, credentials: StoreCredentials): Promise<void> {
-  if (provider === 'woocommerce') throw new Error('A ligação WooCommerce está temporariamente desativada enquanto reforçamos a proteção contra destinos de rede internos.');
+  if (provider === 'woocommerce') {
+    if (!('consumerKey' in credentials) || !/^ck_[a-f0-9]{32,}$/i.test(credentials.consumerKey) ||
+        !/^cs_[a-f0-9]{32,}$/i.test(credentials.consumerSecret)) {
+      throw new Error('As chaves WooCommerce não têm um formato válido.');
+    }
+    const auth = Buffer.from(`${credentials.consumerKey}:${credentials.consumerSecret}`).toString('base64');
+    const result = await fetchPublicHttpsJson(`${storeUrl}/wp-json/wc/v3/orders?per_page=1&status=processing,completed&_fields=id`, {
+      headers: { Authorization: `Basic ${auth}`, Accept: 'application/json' },
+    });
+    if (!Array.isArray(result.data)) throw new Error('A API WooCommerce não devolveu uma lista de encomendas.');
+    return;
+  }
   if (provider === 'shopify') {
     if (!('accessToken' in credentials) || credentials.accessToken.length < 10 || credentials.accessToken.length > 500) {
       throw new Error('O token Shopify não é válido.');
@@ -96,7 +180,6 @@ export async function testStoreConnection(provider: StoreProvider, storeUrl: str
 }
 
 export async function syncStoreOrders(provider: StoreProvider, storeUrl: string, credentials: StoreCredentials): Promise<NormalizedStoreOrder[]> {
-  if (provider === 'woocommerce') throw new Error('A sincronização WooCommerce está temporariamente desativada enquanto reforçamos a proteção contra destinos de rede internos.');
   const rows: NormalizedStoreOrder[] = [];
   if (provider === 'shopify') {
     if (!('accessToken' in credentials)) throw new Error('Credenciais Shopify inválidas.');
@@ -136,7 +219,7 @@ export async function syncStoreOrders(provider: StoreProvider, storeUrl: string,
     const auth = Buffer.from(`${credentials.consumerKey}:${credentials.consumerSecret}`).toString('base64');
     for (let page = 1; page <= 5 && rows.length < MAX_SYNC_ORDERS; page++) {
       const url = `${storeUrl}/wp-json/wc/v3/orders?per_page=100&page=${page}&orderby=date&order=desc&status=processing,completed`;
-      const result = await fetchJson(url, { headers: { Authorization: `Basic ${auth}`, Accept: 'application/json' } });
+      const result = await fetchPublicHttpsJson(url, { headers: { Authorization: `Basic ${auth}`, Accept: 'application/json' } });
       const orders = Array.isArray(result.data) ? result.data : [];
       for (const raw of orders) {
         const order = safeJson(raw);
