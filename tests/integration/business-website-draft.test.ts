@@ -92,6 +92,7 @@ describe('Business website draft API', () => {
     const legacyDraft = { brand: 'Marca antiga', headline: 'Website legado' };
     ctx.store.db.businessWebsiteDrafts.push({
       workspaceId, updatedBy: user.id, updatedAt: new Date().toISOString(), draft: legacyDraft,
+      publishedSlug: 'legacy-website', publishedHtml: '<!doctype html><html><body>Versão publicada antiga</body></html>', publishedAt: new Date().toISOString(),
     });
 
     const primary = await request(ctx.app).get('/api/business/website/draft').query({ projectId: projectA }).set(auth).expect(200);
@@ -104,6 +105,9 @@ describe('Business website draft API', () => {
     expect(ctx.store.db.businessWebsiteDrafts).toHaveLength(1);
     expect(ctx.store.db.businessWebsiteDrafts[0].projectId).toBe(projectA);
     expect(ctx.store.db.businessWebsiteDrafts[0].draft).toEqual(updatedDraft);
+    const oldPublishedSite = await request(ctx.app).get('/site/legacy-website').expect(200);
+    expect(oldPublishedSite.text).toContain('Versão publicada antiga');
+    expect(oldPublishedSite.text).not.toContain('Website atualizado');
   });
 
   it('records public orders using product details from the published catalogue', async () => {
