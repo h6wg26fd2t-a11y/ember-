@@ -1186,7 +1186,9 @@ app.post('/api/business/integrations/:provider/sync', requireAuth, makeRateLimit
         workspaceId: workspace.id, ...(resolved.project ? { projectId: resolved.project.id } : {}), importedBy: req.user!.id,
         filename: provider + '-sync.csv', importedAt: now, rows,
       };
-      const existingIndex = store.db.businessSales.findIndex((item) => item.workspaceId === workspace.id && (item.projectId ?? null) === (resolved.project?.id ?? null));
+      const primaryProjectId = store.db.businessProjects.filter((item) => item.workspaceId === workspace.id).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))[0]?.id ?? null;
+      const targetProjectId = resolved.project?.id ?? null;
+      const existingIndex = store.db.businessSales.findIndex((item) => item.workspaceId === workspace.id && (item.projectId === targetProjectId || (!item.projectId && targetProjectId === primaryProjectId)));
       if (existingIndex >= 0) store.db.businessSales[existingIndex] = dataset;
       else store.db.businessSales.push(dataset);
       const automation = getProjectAutomation(workspace.id, resolved.project?.id ?? null);
