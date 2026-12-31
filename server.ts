@@ -1181,7 +1181,8 @@ app.post('/api/business/integrations/:provider/sync', requireAuth, makeRateLimit
     const rows = await syncStoreOrders(provider, integration.storeUrl, credentials);
     const now = new Date().toISOString();
     if (rows.length > 0) {
-      const resolved = resolveBusinessProject(workspace.id, undefined);
+      const resolved = resolveBusinessProject(workspace.id, req.body?.projectId);
+      if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
       const dataset = {
         workspaceId: workspace.id, ...(resolved.project ? { projectId: resolved.project.id } : {}), importedBy: req.user!.id,
         filename: provider + '-sync.csv', importedAt: now, rows,
