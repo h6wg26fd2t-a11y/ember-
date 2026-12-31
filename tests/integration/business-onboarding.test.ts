@@ -68,4 +68,41 @@ describe('Business first-run onboarding API', () => {
       .send({ ...payload, goalTarget: -1 }).expect(400);
     await request(ctx.app).get('/api/business/onboarding').expect(401);
   });
+  it('exports only the authenticated workspace and excludes integration secrets', async () => {
+    const { token, user } = await ctx.registerUser({ email: 'backup-owner@ember.test', username: 'backup_owner' });
+    const auth = { Authorization: `Bearer ${token}` };
+    const workspaceResponse = await request(ctx.app).get('/api/business/workspace').set(auth).expect(200);
+    const workspaceId = workspaceResponse.body.workspace.id;
+
+    ctx.store.db.businessSales.push({
+      workspaceId, importedBy: user.id, filename: 'sales.csv', importedAt: new Date().toISOString(),
+      rows: [{ orderId: 'order-1', date: '2026-12-30', total: 25, currency: 'EUR', product: 'Produto' }],
+    });
+    ctx.store.db.businessIntegrations.push({
+      workspaceId, provider: 'shopify', storeUrl: 'https://example.myshopify.com',
+      encryptedCredentials: 'must-not-leak', connectedAt: new Date().toISOString(),
+      lastTestedAt: null, lastSyncedAt: null, lastSyncCount: 0,
+    });
+
+    const response = await request(ctx.app).get('/api/business/backup').set(auth).expect(200);
+    expect(response.headers['content-disposition']).toContain('ember-workspace-backup.json');
+    expect(response.body.format).toBe('ember-business-workspace-backup');
+    expect(response.body.workspace.id).toBe(workspaceId);
+    expect(response.body.sales).toHaveLength(1);
+    expect(response.body.integrations).toHaveLength(1);
+    expect(response.body.integrations[0]).not.toHaveProperty('encryptedCredentials');
+    expect(JSON.stringify(response.body)).not.toContain('must-not-leak');
+    expect(response.body).not.toHaveProperty('sessions');
+    expect(response.body).not.toHaveProperty('users');
+  });
+
+  it('requires workspace owner or admin permission to export a backup', async () => {
+    const { token } = await ctx.registerUser({ email: 'backup-member@ember.test', username: 'backup_member' });
+    const auth = { Authorization: `Bearer ${token}` };
+    const workspaceResponse = await request(ctx.app).get('/api/business/workspace').set(auth).expect(200);
+    const membership = ctx.store.db.businessWorkspaceMembers.find((item) => item.workspaceId === workspaceResponse.body.workspace.id)!;
+    membership.role = 'member';
+    await request(ctx.app).get('/api/business/backup').set(auth).expect(403);
+  });
+
 });
