@@ -154,21 +154,23 @@ export function createEmberServer(options: CreateEmberServerOptions = {}) {
   automationSchedulerTimer.unref?.();
 
   let integrationAutoSyncRunning = false;
+  const integrationAutoSyncRetryAfter = new Map<string, number>();
   const integrationAutoSyncTimer = setInterval(async () => {
     if (integrationAutoSyncRunning || shuttingDown) return;
     integrationAutoSyncRunning = true;
     try {
       const now = Date.now();
       for (const integration of store.db.businessIntegrations) {
+        const syncKey = [integration.workspaceId, integration.projectId || 'legacy', integration.provider].join(':');
         const lastSync = integration.lastSyncedAt ? Date.parse(integration.lastSyncedAt) : 0;
-        if (Number.isFinite(lastSync) && lastSync > 0 && now - lastSync < 15 * 60_000) continue;
+        if ((Number.isFinite(lastSync) && lastSync > 0 && now - lastSync < 15 * 60_000) ||
+            (integrationAutoSyncRetryAfter.get(syncKey) || 0) > now) continue;
         try {
           await syncStoredBusinessIntegration(store, integration);
+          integrationAutoSyncRetryAfter.delete(syncKey);
         } catch (error) {
           console.error('[EMBER integrations] Scheduled sync failed:', integration.provider, error instanceof Error ? error.message : 'Unknown error');
-          // Avoid retrying a broken external store on every minute tick.
-          integration.lastSyncedAt = new Date().toISOString();
-          store.scheduleSave();
+          integrationAutoSyncRetryAfter.set(syncKey, now + 15 * 60_000);
         }
       }
     } finally {
