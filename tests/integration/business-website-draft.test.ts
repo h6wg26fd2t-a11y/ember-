@@ -264,6 +264,7 @@ describe('Business website draft API', () => {
 
     const changedDraft = { ...draft, headline: 'Alteração ainda não publicada', heroImageUrl: otherUpload.body.attachment.url };
     await request(ctx.app).put('/api/business/website/draft').set(auth).send({ draft: changedDraft }).expect(200);
+    await request(ctx.app).post('/api/business/website/publish').set(auth).send({ draft: changedDraft }).expect(400);
     const unchangedPage = await request(ctx.app).get(published.body.url).expect(200);
     expect(unchangedPage.text).toContain('Imagem publicada');
     expect(unchangedPage.text).not.toContain('Alteração ainda não publicada');
