@@ -73,22 +73,34 @@ describe('Business first-run onboarding API', () => {
     const auth = { Authorization: `Bearer ${token}` };
     const workspaceResponse = await request(ctx.app).get('/api/business/workspace').set(auth).expect(200);
     const workspaceId = workspaceResponse.body.workspace.id;
+    const other = await ctx.registerUser({ email: 'backup-other@ember.test', username: 'backup_other' });
+    const otherWorkspaceResponse = await request(ctx.app).get('/api/business/workspace')
+      .set({ Authorization: `Bearer ${other.token}` }).expect(200);
+    const otherWorkspaceId = otherWorkspaceResponse.body.workspace.id;
 
-    ctx.store.db.businessSales.push({
-      workspaceId, importedBy: user.id, filename: 'sales.csv', importedAt: new Date().toISOString(),
-      rows: [{ orderId: 'order-1', date: '2026-12-30', total: 25, currency: 'EUR', product: 'Produto' }],
-    });
+    ctx.store.db.businessSales.push(
+      {
+        workspaceId, importedBy: user.id, filename: 'sales.csv', importedAt: new Date().toISOString(),
+        rows: [{ orderId: 'order-1', date: '2026-12-30', total: 25, currency: 'EUR', product: 'Produto' }],
+      },
+      {
+        workspaceId: otherWorkspaceId, importedBy: other.user.id, filename: 'private-sales.csv', importedAt: new Date().toISOString(),
+        rows: [{ orderId: 'private-order', date: '2026-12-30', total: 999, currency: 'EUR', product: 'OTHER_WORKSPACE_PRIVATE_DATA' }],
+      },
+    );
     ctx.store.db.businessIntegrations.push({
       workspaceId, provider: 'shopify', storeUrl: 'https://example.myshopify.com',
       encryptedCredentials: 'must-not-leak', connectedAt: new Date().toISOString(),
       lastTestedAt: null, lastSyncedAt: null, lastSyncCount: 0,
     });
 
+    await request(ctx.app).get('/api/business/backup').expect(401);
     const response = await request(ctx.app).get('/api/business/backup').set(auth).expect(200);
     expect(response.headers['content-disposition']).toContain('ember-workspace-backup.json');
     expect(response.body.format).toBe('ember-business-workspace-backup');
     expect(response.body.workspace.id).toBe(workspaceId);
     expect(response.body.sales).toHaveLength(1);
+    expect(JSON.stringify(response.body)).not.toContain('OTHER_WORKSPACE_PRIVATE_DATA');
     expect(response.body.integrations).toHaveLength(1);
     expect(response.body.integrations[0]).not.toHaveProperty('encryptedCredentials');
     expect(JSON.stringify(response.body)).not.toContain('must-not-leak');
