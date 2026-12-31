@@ -12,6 +12,7 @@ services:
     region: frankfurt
     buildCommand: bun install --frozen-lockfile && bun run build
     startCommand: bun run start
+    healthCheckPath: /readyz
     autoDeployTrigger: checksPass
     envVars:
       - key: NODE_ENV
