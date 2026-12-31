@@ -77,7 +77,7 @@ export function isPublicIntegrationIp(address: string): boolean {
   if (family === 6) {
     const value = address.toLowerCase();
     if (value.startsWith('::ffff:')) return isPublicIntegrationIp(value.slice(7));
-    return value.startsWith('2') && !value.startsWith('2001:db8:');
+    return /^[23]/.test(value) && !value.startsWith('2001:db8:');
   }
   return false;
 }
