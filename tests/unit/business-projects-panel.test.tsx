@@ -4,12 +4,12 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import BusinessProjectsPanel from '../../src/business/BusinessProjectsPanel.tsx';
 
-const completeBusinessOnboarding = vi.fn();
+const { completeBusinessOnboarding } = vi.hoisted(() => ({ completeBusinessOnboarding: vi.fn() }));
 vi.mock('../../src/lib/api.ts', () => ({
   api: { completeBusinessOnboarding: (...args: unknown[]) => completeBusinessOnboarding(...args) },
 }));
 
-const projects = [
+const projects: Array<{ id: string; name: string; description: string; type: string; status: 'active' | 'paused' | 'completed'; createdAt: string }> = [
   { id: 'p1', name: 'Loja Aurora', description: 'Acessórios e moda', type: 'Loja online', status: 'active', createdAt: '2026-12-01T10:00:00.000Z' },
   { id: 'p2', name: 'Estúdio Norte', description: 'Serviços de design', type: 'Serviço', status: 'paused', createdAt: '2026-12-02T10:00:00.000Z' },
   { id: 'p3', name: 'Marca Horizonte', description: 'Projeto concluído', type: 'Marca', status: 'completed', createdAt: '2026-12-03T10:00:00.000Z' },
