@@ -1086,6 +1086,20 @@ function getBusinessWorkspaceForUser(user: StoredUser) {
   return getOrCreateBusinessWorkspace(user);
 }
 
+function resolveBusinessProject(workspaceId: string, requestedProjectId: unknown) {
+ const projects=store.db.businessProjects.filter(x=>x.workspaceId===workspaceId).sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt));
+ if(requestedProjectId===undefined||requestedProjectId===null||requestedProjectId==='')return {project:projects[0]??null,invalid:false};
+ const project=projects.find(x=>x.id===requestedProjectId)??null;return {project,invalid:!project};
+}
+function getProjectSales(workspaceId:string,projectId:string|null){
+ const primary=store.db.businessProjects.filter(x=>x.workspaceId===workspaceId).sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt))[0]?.id??null;
+ return store.db.businessSales.find(x=>x.workspaceId===workspaceId&&(x.projectId?x.projectId===projectId:primary===projectId))??null;
+}
+function getProjectAutomation(workspaceId:string,projectId:string|null){
+ const primary=store.db.businessProjects.filter(x=>x.workspaceId===workspaceId).sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt))[0]?.id??null;
+ return store.db.businessAutomations.find(x=>x.workspaceId===workspaceId&&(x.projectId?x.projectId===projectId:primary===projectId));
+}
+
 function getStoreProvider(value: unknown): StoreProvider | null {
   return value === 'shopify' || value === 'woocommerce' ? value : null;
 }
@@ -1172,7 +1186,7 @@ app.post('/api/business/integrations/:provider/sync', requireAuth, makeRateLimit
       const existingIndex = store.db.businessSales.findIndex((item) => item.workspaceId === workspace.id);
       if (existingIndex >= 0) store.db.businessSales[existingIndex] = dataset;
       else store.db.businessSales.push(dataset);
-      const automation = store.db.businessAutomations.find((item) => item.workspaceId === workspace.id);
+      const automation = getProjectAutomation(workspace.id, resolved.project?.id ?? null);
       if (automation) { automation.actionDecisions = {}; automation.lastRun = null; automation.updatedAt = now; }
     }
     integration.lastSyncedAt = now;
@@ -1227,7 +1241,9 @@ app.get('/api/business/sales', requireAuth, (req: AuthedRequest, res) => {
     res.status(404).json({ error: 'Business workspace not found.' });
     return;
   }
-  const dataset = store.db.businessSales.find((item) => item.workspaceId === access.workspace.id) ?? null;
+  const resolved = resolveBusinessProject(access.workspace.id, req.query.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const dataset = getProjectSales(access.workspace.id, resolved.project?.id ?? null);
   res.json({ dataset });
 });
 
@@ -1237,6 +1253,8 @@ app.post('/api/business/sales/import', requireAuth, (req: AuthedRequest, res) =>
     res.status(404).json({ error: 'Business workspace not found.' });
     return;
   }
+  const resolved = resolveBusinessProject(access.workspace.id, req.body?.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
   const csv = typeof req.body?.csv === 'string' ? req.body.csv : '';
   const filenameRaw = typeof req.body?.filename === 'string' ? req.body.filename : 'sales.csv';
   const filename = filenameRaw.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120) || 'sales.csv';
@@ -1276,16 +1294,17 @@ app.post('/api/business/sales/import', requireAuth, (req: AuthedRequest, res) =>
   }
   const dataset = {
     workspaceId: access.workspace.id,
+    ...(resolved.project ? { projectId: resolved.project.id } : {}),
     importedBy: req.user!.id,
     filename,
     importedAt: new Date().toISOString(),
     rows: preview.rows,
   };
-  const existingIndex = store.db.businessSales.findIndex((item) => item.workspaceId === access.workspace.id);
+  const existingIndex = store.db.businessSales.findIndex((item) => item.workspaceId === access.workspace.id && (item.projectId ?? null) === (resolved.project?.id ?? null));
   if (existingIndex >= 0) store.db.businessSales[existingIndex] = dataset;
   else store.db.businessSales.push(dataset);
   // Decisions and reports describe a specific imported dataset; never carry them into a replacement import.
-  const automation = store.db.businessAutomations.find((item) => item.workspaceId === access.workspace.id);
+  const automation = getProjectAutomation(access.workspace.id, resolved.project?.id ?? null);
   if (automation) {
     automation.actionDecisions = {};
     automation.lastRun = null;
@@ -1380,7 +1399,7 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
   const goal = project
     ? store.db.businessGoals.find((item) => item.workspaceId === workspace.id && item.projectId === project.id)
     : undefined;
-  const dataset = store.db.businessSales.find((item) => item.workspaceId === workspace.id);
+  const dataset = getProjectSales(workspace.id, resolved.project?.id ?? null);
   const rows = dataset?.rows ?? [];
   const websiteOrders = store.db.businessOrders.filter((order) => order.workspaceId === workspace.id);
   const commerceContext = buildBusinessAICommerceContext(
@@ -1850,15 +1869,19 @@ app.put('/api/business/website/draft', requireAuth, (req: AuthedRequest, res) =>
 // ========================
 app.get('/api/business/automations', requireAuth, (req: AuthedRequest, res) => {
   const { workspace } = getBusinessWorkspaceForUser(req.user!);
-  let automation = store.db.businessAutomations.find((item) => item.workspaceId === workspace.id);
+  const resolved = resolveBusinessProject(workspace.id, req.query.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  let automation = getProjectAutomation(workspace.id, resolved.project?.id ?? null);
   if (!automation) {
-    automation = { workspaceId: workspace.id, weeklySummaryEnabled: false, updatedAt: new Date().toISOString(), lastRun: null };
+    automation = { workspaceId: workspace.id, ...(resolved.project ? { projectId: resolved.project.id } : {}), weeklySummaryEnabled: false, updatedAt: new Date().toISOString(), lastRun: null };
   }
   res.json({ automation });
 });
 
 app.patch('/api/business/actions/:actionId/decision', requireAuth, (req: AuthedRequest, res) => {
   const { workspace } = getBusinessWorkspaceForUser(req.user!);
+  const resolved = resolveBusinessProject(workspace.id, req.body?.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
   const actionId = String(req.params.actionId || '').trim();
   const status = req.body?.status;
   if (!/^[a-z0-9-]{1,80}$/i.test(actionId)) return res.status(400).json({ error: 'Identificador de ação inválido.' });
@@ -1867,9 +1890,9 @@ app.patch('/api/business/actions/:actionId/decision', requireAuth, (req: AuthedR
   const currencies = [...new Set((dataset?.rows || []).map((row) => String(row.currency || 'EUR').toUpperCase()))];
   const validActionIds = currencies.length > 1 ? ['separate-currencies'] : generateWeeklyActions(dataset?.rows || []).map((action) => action.id);
   if (!validActionIds.includes(actionId)) return res.status(404).json({ error: 'Esta recomendação já não está disponível. Atualiza a análise do negócio.' });
-  let automation = store.db.businessAutomations.find((item) => item.workspaceId === workspace.id);
+  let automation = getProjectAutomation(workspace.id, resolved.project?.id ?? null);
   if (!automation) {
-    automation = { workspaceId: workspace.id, weeklySummaryEnabled: false, updatedAt: new Date().toISOString(), lastRun: null, actionDecisions: {} };
+    automation = { workspaceId: workspace.id, ...(resolved.project ? { projectId: resolved.project.id } : {}), weeklySummaryEnabled: false, updatedAt: new Date().toISOString(), lastRun: null, actionDecisions: {} };
     store.db.businessAutomations.push(automation);
   }
   const decision = { status, decidedBy: req.user!.id, decidedAt: new Date().toISOString() };
@@ -1881,6 +1904,8 @@ app.patch('/api/business/actions/:actionId/decision', requireAuth, (req: AuthedR
 
 app.patch('/api/business/automations', requireAuth, (req: AuthedRequest, res) => {
   const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  const resolved = resolveBusinessProject(workspace.id, req.body?.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
   if (membership.role !== 'owner' && membership.role !== 'admin') {
     res.status(403).json({ error: 'You do not have permission to change workspace automations.' });
     return;
