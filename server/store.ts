@@ -138,6 +138,7 @@ export interface StoredBusinessWebsiteDraft {
   draft: Record<string, unknown>;
   publishedSlug?: string;
   publishedHtml?: string;
+  publishedDraft?: Record<string, unknown>;
   publishedAt?: string;
   publishedBy?: string;
 }
