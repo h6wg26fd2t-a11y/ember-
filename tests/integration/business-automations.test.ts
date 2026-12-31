@@ -137,7 +137,7 @@ describe('Business automation API', () => {
   it('keeps scheduled automation reports isolated by project', async () => {
     const { token, user } = await ctx.registerUser({ email: 'scheduled-projects@ember.test', username: 'scheduled_projects' });
     const auth = { Authorization: `Bearer ${token}` };
-    const payload = (projectName: string) => ({ projectName, description: '', projectType: 'Loja', goalTitle: 'Meta', goalTarget: 100, dueDate: '' });
+    const payload = (projectName: string) => ({ projectName, description: '', projectType: 'Loja online', goalTitle: 'Meta', goalTarget: 100, dueDate: '' });
     const first = await request(ctx.app).post('/api/business/onboarding').set(auth).send(payload('Projeto programado A')).expect(201);
     const second = await request(ctx.app).post('/api/business/onboarding').set(auth).send(payload('Projeto programado B')).expect(201);
     const projectA = first.body.projects[0].id;
