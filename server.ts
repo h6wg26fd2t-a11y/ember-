@@ -4240,6 +4240,7 @@ wss.on('connection', (ws, req) => {
     closePromise = (async () => {
       clearInterval(heartbeatTimer);
       clearInterval(automationSchedulerTimer);
+      clearInterval(integrationAutoSyncTimer);
       for (const timer of revokeTimers) clearTimeout(timer);
       revokeTimers.clear();
       limiters.disposeAll();
