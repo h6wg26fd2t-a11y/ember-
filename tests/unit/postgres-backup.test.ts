@@ -59,7 +59,7 @@ describe('PostgreSQL backup safety', () => {
     expect(samePostgresDatabase(source, same)).toBe(true);
     expect(() => assertSafeRestoreTarget(source, same, [])).toThrow(/same PostgreSQL database/i);
     const target = parsePostgresUrl('postgres://user:secret@restore.example.com:5432/ember_restore');
-    expect(() => assertSafeRestoreTarget(source, target, ['relation:public.ember_state'])).toThrow(/not empty/i);
+    expect(() => assertSafeRestoreTarget(source, target, ['relation:public.ember_state'])).toThrow(/contains existing objects/i);
     expect(() => assertSafeRestoreTarget(source, target, [])).not.toThrow();
   });
 });
