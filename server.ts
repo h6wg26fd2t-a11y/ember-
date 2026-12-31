@@ -1886,7 +1886,7 @@ app.patch('/api/business/actions/:actionId/decision', requireAuth, (req: AuthedR
   const status = req.body?.status;
   if (!/^[a-z0-9-]{1,80}$/i.test(actionId)) return res.status(400).json({ error: 'Identificador de ação inválido.' });
   if (status !== 'approved' && status !== 'dismissed') return res.status(400).json({ error: 'Decisão inválida.' });
-  const dataset = store.db.businessSales.find((item) => item.workspaceId === workspace.id);
+  const dataset = getProjectSales(workspace.id, resolved.project?.id ?? null);
   const currencies = [...new Set((dataset?.rows || []).map((row) => String(row.currency || 'EUR').toUpperCase()))];
   const validActionIds = currencies.length > 1 ? ['separate-currencies'] : generateWeeklyActions(dataset?.rows || []).map((action) => action.id);
   if (!validActionIds.includes(actionId)) return res.status(404).json({ error: 'Esta recomendação já não está disponível. Atualiza a análise do negócio.' });
@@ -1914,9 +1914,9 @@ app.patch('/api/business/automations', requireAuth, (req: AuthedRequest, res) =>
     res.status(400).json({ error: 'weeklySummaryEnabled must be a boolean.' });
     return;
   }
-  let automation = store.db.businessAutomations.find((item) => item.workspaceId === workspace.id);
+  let automation = getProjectAutomation(workspace.id, resolved.project?.id ?? null);
   if (!automation) {
-    automation = { workspaceId: workspace.id, weeklySummaryEnabled: false, updatedAt: new Date().toISOString(), lastRun: null };
+    automation = { workspaceId: workspace.id, ...(resolved.project ? { projectId: resolved.project.id } : {}), weeklySummaryEnabled: false, updatedAt: new Date().toISOString(), lastRun: null };
     store.db.businessAutomations.push(automation);
   }
   automation.weeklySummaryEnabled = req.body.weeklySummaryEnabled;
@@ -1927,11 +1927,13 @@ app.patch('/api/business/automations', requireAuth, (req: AuthedRequest, res) =>
 
 app.post('/api/business/automations/run', requireAuth, (req: AuthedRequest, res) => {
   const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  const resolved = resolveBusinessProject(workspace.id, req.body?.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
   if (membership.role !== 'owner' && membership.role !== 'admin') {
     res.status(403).json({ error: 'You do not have permission to run workspace automations.' });
     return;
   }
-  const automation = store.db.businessAutomations.find((item) => item.workspaceId === workspace.id);
+  const automation = getProjectAutomation(workspace.id, resolved.project?.id ?? null);
   if (!automation?.weeklySummaryEnabled) {
     res.status(409).json({ error: 'Enable the weekly business summary before running it.' });
     return;
@@ -1942,7 +1944,7 @@ app.post('/api/business/automations/run', requireAuth, (req: AuthedRequest, res)
   start.setUTCDate(start.getUTCDate() - 6);
   const periodStart = start.toISOString().slice(0, 10);
   const periodEnd = end.toISOString().slice(0, 10);
-  const dataset = store.db.businessSales.find((item) => item.workspaceId === workspace.id);
+  const dataset = getProjectSales(workspace.id, resolved.project?.id ?? null);
   const rows = (dataset?.rows || []).filter((row) => { const day = row.date.slice(0, 10); return day >= periodStart && day <= periodEnd; });
   const orderIds = new Set(rows.map((row) => row.orderId));
   const currencies = [...new Set(rows.map((row) => String(row.currency || 'EUR').toUpperCase()))];
