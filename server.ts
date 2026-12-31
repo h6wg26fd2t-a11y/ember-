@@ -1409,18 +1409,23 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
   }
 
   const workspace = access.workspace;
-  const projects = store.db.businessProjects.filter((item) => item.workspaceId === workspace.id);
-  const project = projects[projects.length - 1];
+  const resolvedProject = resolveBusinessProject(workspace.id, req.body?.projectId);
+  if (resolvedProject.invalid) return res.status(404).json({ error: 'O projeto selecionado não pertence a este workspace.' });
+  const project = resolvedProject.project;
   const goal = project
     ? store.db.businessGoals.find((item) => item.workspaceId === workspace.id && item.projectId === project.id)
     : undefined;
   const dataset = getProjectSales(workspace.id, project?.id ?? null);
   const rows = dataset?.rows ?? [];
-  const websiteOrders = store.db.businessOrders.filter((order) => order.workspaceId === workspace.id);
+  // Website orders currently have workspace-level records, not a reliable project relation.
+  // Exclude them rather than leaking or mixing activity from another project into this AI context.
   const commerceContext = buildBusinessAICommerceContext(
     rows.map((row) => ({ orderId: row.orderId, date: row.date, total: Number(row.total || 0), currency: row.currency || 'EUR', product: row.product })),
-    websiteOrders.map((order) => order.status)
+    []
   );
+  if (store.db.businessOrders.some((order) => order.workspaceId === workspace.id)) {
+    commerceContext.dataWarnings.push('As encomendas dos websites ainda não estão associadas de forma fiável a este projeto; foram excluídas desta análise para evitar misturar negócios.');
+  }
 
   void replyAsBusinessAI({
     messages: messages as Array<{ role: 'user' | 'model'; content: string }>,
