@@ -43,6 +43,38 @@ The `/healthz` endpoint reports process liveness. The `/readyz` endpoint returns
 - Back up PostgreSQL independently. The local JSON copy is useful for recovery while the instance exists, but it is not a substitute for an independent database backup.
 - The database migration is idempotent and runs at startup. No destructive migration is performed.
 
+## Complete PostgreSQL backup
+
+The workspace JSON export is not a database backup. A complete EMBER PostgreSQL archive must contain both tables:
+
+- `ember_state`: the full application state snapshot.
+- `ember_uploads`: uploaded images, documents and other stored binary files.
+
+Use the repository's backup commands from a machine that has PostgreSQL client tools (`pg_dump` and `pg_restore`) installed and network access to the database. Keep the connection string in an environment variable; never paste it into a command, commit it, or include it in a support message.
+
+```bash
+export DATABASE_URL='[your PostgreSQL connection URL]'
+bun run db:backup -- ./secure-backups/ember-$(date -u +%Y%m%dT%H%M%SZ).dump
+bun run db:backup:verify -- ./secure-backups/[backup-file].dump
+```
+
+The backup command creates a custom-format `.dump` archive and a matching `.manifest.json` sidecar. It checks that `pg_dump` completed and that `pg_restore --list` can read the archive, then records its byte size and SHA-256 checksum. Both files are created with owner-only permissions where supported. The archive contains sensitive account and business data, including password hashes, session records and encrypted integration credentials; protect it as a secret and store it outside the Render service's ephemeral filesystem.
+
+The commands do not change the source database. They do not configure IP allowlists or create paid infrastructure. If external connectivity is unavailable, stop and use the hosting provider's supported backup/export workflow rather than weakening network restrictions.
+
+## Restore verification
+
+Restore only into a **separate, empty PostgreSQL database**. The command checks the archive checksum, validates the PostgreSQL archive, refuses to restore into the same database as `DATABASE_URL`, and refuses any target containing user tables. It never uses `--clean`, never drops existing objects, and performs the restore in one transaction.
+
+```bash
+export EMBER_RESTORE_DATABASE_URL='[connection URL for a separate empty test database]'
+bun run db:backup:restore -- ./secure-backups/[backup-file].dump
+```
+
+After restore, point a non-production EMBER instance at the test database and verify startup, readiness, login, business projects, Website Studio pages, and uploaded images. Do not change production `DATABASE_URL` until the owner has reviewed the test and explicitly approved a migration.
+
+A backup is not considered disaster-recovery ready until a restore has been completed and the restored application data and uploads have been checked.
+
 ## Workspace data export
 
 Workspace owners and admins can download a JSON export from the business dashboard. The authenticated `GET /api/business/backup` endpoint scopes the export to the caller's workspace and includes workspace metadata, members, projects, goals, sales, automations, website drafts, orders and integration metadata.
