@@ -253,7 +253,7 @@ describe('Business website draft API', () => {
     expect(publicPage.text).not.toContain(imageUrl);
 
     const publicImage = await request(ctx.app).get(`/site/${published.body.slug}/assets/${filename}`)
-      .expect(200).expect('Content-Type', /image\\/png/);
+      .expect(200).expect('Content-Type', /image\/png/);
     expect(publicImage.body).toEqual(imageBytes);
 
     const otherUpload = await request(ctx.app).post('/api/upload').set(otherAuth).send({
