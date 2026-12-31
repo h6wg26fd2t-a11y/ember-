@@ -17,7 +17,7 @@ export function runDueBusinessAutomations(store: EmberStore, now = new Date()): 
     const dueAt = Date.parse(dueBase) + WEEK_MS;
     if (!Number.isFinite(dueAt) || now.getTime() < dueAt) continue;
 
-    const primaryProjectId = store.db.businessProjects.filter((item) => item.workspaceId === automation.workspaceId).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))[0]?.id ?? null;
+    const primaryProjectId = (store.db.businessProjects ?? []).filter((item) => item.workspaceId === automation.workspaceId).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))[0]?.id ?? null;
     const workspaceSales = store.db.businessSales.filter((item) => item.workspaceId === automation.workspaceId);
     const effectiveProjectId = automation.projectId ?? primaryProjectId;
     const dataset = workspaceSales.find((item) => item.projectId === effectiveProjectId && Boolean(item.projectId))
