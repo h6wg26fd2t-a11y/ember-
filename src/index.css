@@ -823,3 +823,9 @@ button[class*="bg-"][class*="primary"] {
   .ember-business-shell .ember-overview-tools button { transition:none; }
   .ember-business-shell .ember-overview-tools button:hover { transform:none; }
 }
+
+.ember-business-shell .ember-overview-chart svg polyline { stroke:#c44b57; }
+.ember-business-shell .ember-overview-chart svg circle { stroke:#c44b57; }
+.ember-business-shell .ember-overview-chart svg circle:last-child { fill:#f0a0a5; }
+.ember-business-shell .ember-overview-chart svg linearGradient stop:first-child { stop-color:#b83d4b; }
+.ember-business-shell .ember-overview-chart svg linearGradient stop:last-child { stop-color:#b83d4b; }
