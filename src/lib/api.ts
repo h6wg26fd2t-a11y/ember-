@@ -169,6 +169,8 @@ export const api = {
   disconnectBusinessStore: (provider: 'shopify' | 'woocommerce') =>
     request<{ ok: boolean }>(`/api/business/integrations/${provider}`, { method: 'DELETE' }),
 
+  exportBusinessWorkspaceBackup: () => request<Record<string, unknown>>('/api/business/backup'),
+
   getBusinessSales: () => request<{ dataset: { workspaceId: string; importedBy: string; filename: string; importedAt: string; rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string }> } | null }>('/api/business/sales'),
 
   getBusinessAutomation: () => request<{ automation: { workspaceId: string; weeklySummaryEnabled: boolean; updatedAt: string; actionDecisions?: Record<string, { status: 'approved' | 'dismissed'; decidedBy: string; decidedAt: string }>; lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number; actions?: Array<{ id: string; title: string; evidence: string; recommendation: string; confidence: 'low' | 'medium' | 'high' }> } } }>('/api/business/automations'),
