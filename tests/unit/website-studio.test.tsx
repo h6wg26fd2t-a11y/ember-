@@ -29,6 +29,15 @@ describe('Website Studio',()=>{
   expect((screen.getByLabelText('Nome da marca') as HTMLInputElement).value).toBe('Loja Açoriana');
   expect(screen.getByText('LOJA AÇORIANA')).toBeTruthy();
  });
+ it('applies and persists a visual design preset in the live preview',()=>{
+  const first=render(<WebsiteStudio workspaceId="local"/>);
+  fireEvent.click(screen.getByRole('button',{name:/Nocturne/}));
+  expect(screen.getByTestId('website-preview').getAttribute('data-design')).toBe('nocturne');
+  first.unmount();
+  render(<WebsiteStudio workspaceId="local"/>);
+  expect(screen.getByTestId('website-preview').getAttribute('data-design')).toBe('nocturne');
+  expect(screen.getByRole('button',{name:/Nocturne/}).getAttribute('aria-pressed')).toBe('true');
+ });
  it('exports a standalone HTML file',()=>{
   const create=vi.fn(()=> 'blob:website'),revoke=vi.fn();
   Object.defineProperty(URL,'createObjectURL',{configurable:true,value:create});
