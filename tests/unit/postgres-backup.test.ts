@@ -23,7 +23,7 @@ function tempFile(content = 'postgres archive fixture'): string {
 afterEach(() => { for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true }); });
 
 describe('PostgreSQL backup safety', () => {
-  it('creates a manifest with a checksum but no connection secrets', () => {
+  it('creates a manifest with a checksum but no connection secrets', async () => {
     const file = tempFile();
     const manifest = await createPostgresBackupManifest(file, 'ember_business_db', 'pg_dump 18.1', '2026-12-31T12:00:00.000Z');
     expect(manifest.sha256).toBe(crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'));
