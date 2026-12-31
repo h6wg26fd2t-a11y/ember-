@@ -123,6 +123,7 @@ export interface StoredBusinessGoal {
 
 export interface StoredBusinessSalesDataset {
   workspaceId: string;
+  projectId?: string;
   importedBy: string;
   filename: string;
   importedAt: string;
@@ -164,6 +165,7 @@ export interface StoredBusinessOrder {
 
 export interface StoredBusinessAutomation {
   workspaceId: string;
+  projectId?: string;
   weeklySummaryEnabled: boolean;
   updatedAt: string;
   actionDecisions?: Record<string, { status: 'approved' | 'dismissed'; decidedBy: string; decidedAt: string }>;
