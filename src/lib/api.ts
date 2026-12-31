@@ -103,6 +103,12 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  updateBusinessProjectStatus: (projectId: string, status: 'active' | 'paused' | 'completed') =>
+    request<{ project: { id: string; workspaceId: string; name: string; description: string; type: string; status: 'active' | 'paused' | 'completed'; createdAt: string; updatedAt: string } }>(`/api/business/projects/${encodeURIComponent(projectId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }),
+
   updateBusinessWorkspace: (name: string) => request<{ workspace: { id: string; name: string; ownerId: string; createdAt: string; updatedAt: string }; membership: { workspaceId: string; userId: string; role: 'owner' | 'admin' | 'member'; joinedAt: string } }>('/api/business/workspace', {
     method: 'PATCH',
     body: JSON.stringify({ name }),
