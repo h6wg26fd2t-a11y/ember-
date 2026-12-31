@@ -1181,11 +1181,12 @@ app.post('/api/business/integrations/:provider/sync', requireAuth, makeRateLimit
     const rows = await syncStoreOrders(provider, integration.storeUrl, credentials);
     const now = new Date().toISOString();
     if (rows.length > 0) {
+      const resolved = resolveBusinessProject(workspace.id, undefined);
       const dataset = {
-        workspaceId: workspace.id, importedBy: req.user!.id,
+        workspaceId: workspace.id, ...(resolved.project ? { projectId: resolved.project.id } : {}), importedBy: req.user!.id,
         filename: provider + '-sync.csv', importedAt: now, rows,
       };
-      const existingIndex = store.db.businessSales.findIndex((item) => item.workspaceId === workspace.id);
+      const existingIndex = store.db.businessSales.findIndex((item) => item.workspaceId === workspace.id && (item.projectId ?? null) === (resolved.project?.id ?? null));
       if (existingIndex >= 0) store.db.businessSales[existingIndex] = dataset;
       else store.db.businessSales.push(dataset);
       const automation = getProjectAutomation(workspace.id, resolved.project?.id ?? null);
@@ -1403,7 +1404,7 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
   const goal = project
     ? store.db.businessGoals.find((item) => item.workspaceId === workspace.id && item.projectId === project.id)
     : undefined;
-  const dataset = getProjectSales(workspace.id, resolved.project?.id ?? null);
+  const dataset = getProjectSales(workspace.id, project?.id ?? null);
   const rows = dataset?.rows ?? [];
   const websiteOrders = store.db.businessOrders.filter((order) => order.workspaceId === workspace.id);
   const commerceContext = buildBusinessAICommerceContext(
