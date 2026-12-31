@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api.ts';
+import { sanitizeThemeColor } from './websiteSafety.ts';
 import { Download, Globe, Monitor, Smartphone, Sparkles, WandSparkles, Undo2, Redo2 } from 'lucide-react';
 
 type Product={name:string;description:string;price:string;imageUrl?:string;productUrl?:string};
@@ -11,7 +12,7 @@ const esc=(v:string)=>v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;
 const safeImage=(value:string)=>{try{const url=new URL(value);return url.protocol==='https:'?url.href:'';}catch{return '';}};
 function buildHtml(d:Draft){
  // Drafts can be edited outside the colour picker; only allow a strict CSS hex colour in exported HTML.
- const accent=/^#[0-9a-f]{6}$/i.test(d.accent)?d.accent:defaults.accent;
+ const accent=sanitizeThemeColor(d.accent,defaults.accent);
  const seoTitle=(d.seoTitle||d.brand).trim().slice(0,60),seoDescription=(d.seoDescription||d.description).trim().slice(0,160);
  const heroLayout=(['split','centered','image-first'].includes(String(d.heroLayout))?d.heroLayout:'split') as HeroLayout;
  const heroImagePosition=(['center','top','bottom'].includes(String(d.heroImagePosition))?d.heroImagePosition:'center');
