@@ -91,6 +91,29 @@ describe('Business first-run onboarding API', () => {
       .send({ ...payload, dueDate: '2027-04-31' }).expect(400);
     await request(ctx.app).get('/api/business/onboarding').expect(401);
   });
+
+  it('updates project status only inside the authenticated workspace', async () => {
+    const first = await ctx.registerUser({ email: 'project-status-owner@ember.test', username: 'project_status_owner' });
+    const second = await ctx.registerUser({ email: 'project-status-other@ember.test', username: 'project_status_other' });
+    const payload = { projectName: 'Projeto controlado', description: '', projectType: 'Marca', goalTitle: 'Meta', goalTarget: 300, dueDate: '' };
+    const created = await request(ctx.app).post('/api/business/onboarding').set({ Authorization: `Bearer ${first.token}` }).send(payload).expect(201);
+    const projectId = created.body.projects[0].id;
+
+    await request(ctx.app).patch(`/api/business/projects/${projectId}/status`).set({ Authorization: `Bearer ${first.token}` }).send({ status: 'paused' }).expect(200)
+      .then((response) => expect(response.body.project.status).toBe('paused'));
+    await request(ctx.app).get('/api/business/onboarding').set({ Authorization: `Bearer ${first.token}` }).expect(200)
+      .then((response) => expect(response.body.projects[0].status).toBe('paused'));
+
+    await request(ctx.app).patch(`/api/business/projects/${projectId}/status`).set({ Authorization: `Bearer ${second.token}` }).send({ status: 'completed' }).expect(404);
+    await request(ctx.app).patch(`/api/business/projects/${projectId}/status`).set({ Authorization: `Bearer ${first.token}` }).send({ status: 'deleted' }).expect(400);
+    await request(ctx.app).patch(`/api/business/projects/${projectId}/status`).send({ status: 'completed' }).expect(401);
+
+    await request(ctx.app).patch(`/api/business/projects/${projectId}/status`).set({ Authorization: `Bearer ${first.token}` }).send({ status: 'completed' }).expect(200)
+      .then((response) => expect(response.body.project.status).toBe('completed'));
+    await request(ctx.app).patch(`/api/business/projects/${projectId}/status`).set({ Authorization: `Bearer ${first.token}` }).send({ status: 'active' }).expect(200)
+      .then((response) => expect(response.body.project.status).toBe('active'));
+  });
+
   it('exports only the authenticated workspace and excludes integration secrets', async () => {
     const { token, user } = await ctx.registerUser({ email: 'backup-owner@ember.test', username: 'backup_owner' });
     const auth = { Authorization: `Bearer ${token}` };
