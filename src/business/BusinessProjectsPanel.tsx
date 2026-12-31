@@ -1,0 +1,63 @@
+import React, { useEffect, useState } from 'react';
+import { Layers3, Plus, Sparkles } from 'lucide-react';
+import { api } from '../lib/api.ts';
+
+type Project = { id: string; name: string; description: string; type: string; status: string; createdAt: string };
+type Props = { initialProjects: Project[]; onProjectsChange: (projects: Project[]) => void };
+
+export default function BusinessProjectsPanel({ initialProjects, onProjectsChange }: Props) {
+  const [projects, setProjects] = useState<Project[]>(initialProjects || []);
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [type, setType] = useState('Loja online');
+  const [goalTitle, setGoalTitle] = useState('Atingir a primeira meta de receita');
+  const [goalTarget, setGoalTarget] = useState('1000');
+  const [dueDate, setDueDate] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => { setProjects(initialProjects || []); }, [initialProjects]);
+
+  async function createProject(event: React.FormEvent) {
+    event.preventDefault();
+    const target = Number(goalTarget);
+    if (name.trim().length < 2) { setError('O nome precisa de pelo menos 2 caracteres.'); return; }
+    if (!Number.isFinite(target) || target <= 0) { setError('Define uma meta superior a zero.'); return; }
+    setBusy(true); setError('');
+    try {
+      const result = await api.completeBusinessOnboarding({ projectName: name.trim(), description: description.trim(), projectType: type, goalTitle: goalTitle.trim() || 'Meta inicial', goalTarget: target, dueDate });
+      const next = result.projects || [];
+      setProjects(next); onProjectsChange(next);
+      setName(''); setDescription(''); setGoalTitle('Atingir a primeira meta de receita'); setGoalTarget('1000'); setDueDate(''); setOpen(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível criar o projeto. Tenta novamente.');
+    } finally { setBusy(false); }
+  }
+
+  return <section className="rounded-xl border border-white/[.07] bg-[#111112] p-6">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div><div className="flex items-center gap-2 text-sm font-semibold"><Layers3 size={16} className="text-[#9fc1a4}"/> Os meus projetos</div><p className="mt-2 text-xs leading-5 text-neutral-500">Cria e organiza vários negócios, marcas, lojas ou websites na tua conta.</p></div>
+      <button type="button" onClick={() => { setOpen(value => !value); setError(''); }} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#557b5d] px-4 text-xs font-semibold text-white hover:bg-[#668b70]"><Plus size={15}/>{open ? 'Fechar' : 'Novo projeto'}</button>
+    </div>
+    {open && <form onSubmit={createProject} className="mt-5 space-y-4 rounded-xl border border-[#789b80]/20 bg-black/20 p-4">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-xs text-neutral-400">Nome do projeto<input required maxLength={60} value={name} onChange={event => setName(event.target.value)} placeholder="Ex.: Nova loja online" className="mt-2 w-full rounded-lg border border-white/10 bg-[#090909] p-3 text-sm text-white"/></label>
+        <label className="text-xs text-neutral-400">Tipo<select value={type} onChange={event => setType(event.target.value)} className="mt-2 w-full rounded-lg border border-white/10 bg-[#090909] p-3 text-sm text-white"><option>Loja online</option><option>Marca</option><option>Serviço</option><option>Website</option><option>Outro</option></select></label>
+      </div>
+      <label className="block text-xs text-neutral-400">Descrição (opcional)<input maxLength={180} value={description} onChange={event => setDescription(event.target.value)} placeholder="O que queres criar?" className="mt-2 w-full rounded-lg border border-white/10 bg-[#090909] p-3 text-sm text-white"/></label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-xs text-neutral-400">Primeira meta<input required maxLength={80} value={goalTitle} onChange={event => setGoalTitle(event.target.value)} className="mt-2 w-full rounded-lg border border-white/10 bg-[#090909] p-3 text-sm text-white"/></label>
+        <label className="text-xs text-neutral-400">Objetivo de receita (€)<input required type="number" min="1" step="0.01" value={goalTarget} onChange={event => setGoalTarget(event.target.value)} className="mt-2 w-full rounded-lg border border-white/10 bg-[#090909] p-3 text-sm text-white"/></label>
+      </div>
+      <label className="block text-xs text-neutral-400">Prazo (opcional)<input type="date" value={dueDate} onChange={event => setDueDate(event.target.value)} className="mt-2 rounded-lg border border-white/10 bg-[#090909] p-3 text-sm text-white [color-scheme:dark]"/></label>
+      {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+      <button type="submit" disabled={busy} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#557b5d] px-5 text-xs font-semibold text-white disabled:opacity-50">{busy ? 'A criar…' : 'Criar projeto'} <Sparkles size={14}/></button>
+    </form>}
+    <div className="mt-5 grid gap-3 sm:grid-cols-2">
+      {projects.map(project => <article key={project.id} className="rounded-xl border border-white/[.07] bg-black/20 p-4"><div className="flex items-center justify-between gap-3"><div className="min-w-0"><h3 className="truncate text-sm font-medium text-neutral-100">{project.name}</h3><p className="mt-1 text-[10px] text-neutral-500">{project.type}</p></div><span className="rounded-full border border-[#789b80]/20 bg-[#789b80]/[.08] px-2 py-1 text-[9px] text-[#a9c5ad]">{project.status === 'active' ? 'Ativo' : project.status}</span></div>{project.description && <p className="mt-3 text-xs leading-5 text-neutral-400">{project.description}</p>}</article>)}
+      {!projects.length && <div className="rounded-xl border border-dashed border-white/10 p-5 text-xs text-neutral-500 sm:col-span-2">Ainda não tens projetos. Cria o primeiro aqui.</div>}
+    </div>
+    <p className="mt-4 text-[10px] leading-5 text-neutral-600">Podes adicionar novos projetos sempre que quiseres. A criação e organização de projetos está disponível gratuitamente.</p>
+  </section>;
+}
