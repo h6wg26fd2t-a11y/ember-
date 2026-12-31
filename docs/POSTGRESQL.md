@@ -42,3 +42,9 @@ The `/healthz` endpoint reports process liveness. The `/readyz` endpoint returns
 - A CSV export of sales is not a complete workspace/database backup. Backups must include the complete state and upload blobs, and a restore must be tested before relying on them.
 - Back up PostgreSQL independently. The local JSON copy is useful for recovery while the instance exists, but it is not a substitute for an independent database backup.
 - The database migration is idempotent and runs at startup. No destructive migration is performed.
+
+## Workspace data export
+
+Workspace owners and admins can download a JSON export from the business dashboard. The authenticated `GET /api/business/backup` endpoint scopes the export to the caller's workspace and includes workspace metadata, members, projects, goals, sales, automations, website drafts, orders and integration metadata.
+
+The export intentionally excludes passwords, sessions, reset and invitation tokens, encrypted integration credentials, and uploaded binary files. It is a portability/data-copy feature, not a complete PostgreSQL backup and not a verified restore package. Keep uploaded files separately and do not rely on this JSON export as the only disaster-recovery copy. A complete recovery plan still requires a database backup that includes the upload-blob table and a tested restore procedure.
