@@ -1715,7 +1715,7 @@ function renderPublishedBusinessWebsite(draft: Record<string, unknown>, siteSlug
   };
   const heroImage = safeImageUrl(draft.heroImageUrl);
   const canonicalUrl = siteSlug ? publicOrigin + '/site/' + encodeURIComponent(siteSlug) : publicOrigin + '/';
-  const socialImageUrl = new URL(heroImage || imageUrls[0], publicOrigin).href;
+  const socialImageUrl = new URL(heroImage || 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1400&q=85', publicOrigin).href;
   const heroLayout = ['split', 'centered', 'image-first'].includes(String(draft.heroLayout)) ? String(draft.heroLayout) : 'split';
   const heroImagePosition = ['center', 'top', 'bottom'].includes(String(draft.heroImagePosition)) ? String(draft.heroImagePosition) : 'center';
   const accent = /^#[0-9a-fA-F]{6}$/.test(String(draft.accent || '')) ? String(draft.accent) : '#287b59';
