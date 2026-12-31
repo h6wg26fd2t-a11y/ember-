@@ -85,6 +85,10 @@ describe('Business first-run onboarding API', () => {
 
     await request(ctx.app).post('/api/business/onboarding').set({ Authorization: `Bearer ${second.token}` })
       .send({ ...payload, goalTarget: -1 }).expect(400);
+    await request(ctx.app).post('/api/business/onboarding').set({ Authorization: `Bearer ${second.token}` })
+      .send({ ...payload, dueDate: '2027-02-29' }).expect(400);
+    await request(ctx.app).post('/api/business/onboarding').set({ Authorization: `Bearer ${second.token}` })
+      .send({ ...payload, dueDate: '2027-04-31' }).expect(400);
     await request(ctx.app).get('/api/business/onboarding').expect(401);
   });
   it('exports only the authenticated workspace and excludes integration secrets', async () => {
