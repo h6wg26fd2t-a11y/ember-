@@ -1,3 +1,11 @@
+# Retained legacy free database resource; the app now uses the external DATABASE_URL below.
+# It is intentionally not referenced so Blueprint sync does not delete the existing database.
+databases:
+  - name: ember-business-db
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: 18
+
 services:
   - type: web
     name: ember-business-app
