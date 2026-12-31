@@ -1170,6 +1170,39 @@ app.post('/api/business/integrations/:provider/sync', requireAuth, makeRateLimit
 });
 
 
+app.get('/api/business/backup', requireAuth, (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access) return res.status(404).json({ error: 'Business workspace not found.' });
+  if (access.membership.role !== 'owner' && access.membership.role !== 'admin') {
+    return res.status(403).json({ error: 'Only workspace owners and admins can export a backup.' });
+  }
+
+  const workspaceId = access.workspace.id;
+  const backup = {
+    format: 'ember-business-workspace-backup',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    workspace: access.workspace,
+    members: store.db.businessWorkspaceMembers.filter((item) => item.workspaceId === workspaceId),
+    projects: store.db.businessProjects.filter((item) => item.workspaceId === workspaceId),
+    goals: store.db.businessGoals.filter((item) => item.workspaceId === workspaceId),
+    sales: store.db.businessSales.filter((item) => item.workspaceId === workspaceId),
+    automations: store.db.businessAutomations.filter((item) => item.workspaceId === workspaceId),
+    websiteDrafts: store.db.businessWebsiteDrafts.filter((item) => item.workspaceId === workspaceId),
+    orders: store.db.businessOrders.filter((item) => item.workspaceId === workspaceId),
+    integrations: store.db.businessIntegrations.filter((item) => item.workspaceId === workspaceId).map(({ encryptedCredentials: _secret, ...integration }) => integration),
+    limitations: [
+      'This export excludes passwords, sessions, reset tokens, invite tokens and encrypted integration credentials.',
+      'Uploaded binary files are not included; download and preserve those separately.',
+      'This file is a workspace data export, not a complete server/database image or a verified restore package.',
+    ],
+  };
+
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Disposition', 'attachment; filename="ember-workspace-backup.json"');
+  return res.json(backup);
+});
+
 app.get('/api/business/sales', requireAuth, (req: AuthedRequest, res) => {
   const access = getBusinessWorkspaceForUser(req.user!);
   if (!access) {
