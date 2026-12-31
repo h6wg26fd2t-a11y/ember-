@@ -1019,7 +1019,9 @@ app.post('/api/business/onboarding', requireAuth, (req: AuthedRequest, res) => {
   if (!allowedTypes.has(type)) return res.status(400).json({ error: 'Tipo de projeto inválido.' });
   if (title.length < 2 || title.length > 80) return res.status(400).json({ error: 'A meta deve ter entre 2 e 80 caracteres.' });
   if (!Number.isFinite(target) || target <= 0 || target > 1_000_000_000) return res.status(400).json({ error: 'Define uma meta válida superior a zero.' });
-  if (rawDueDate && (!/^\d{4}-\d{2}-\d{2}$/.test(rawDueDate) || Number.isNaN(Date.parse(rawDueDate + 'T00:00:00.000Z')))) {
+  const dueDateTimestamp = rawDueDate ? Date.parse(rawDueDate + 'T00:00:00.000Z') : Number.NaN;
+  const dueDateIsValid = !rawDueDate || (/^\d{4}-\d{2}-\d{2}$/.test(rawDueDate) && Number.isFinite(dueDateTimestamp) && new Date(dueDateTimestamp).toISOString().slice(0, 10) === rawDueDate);
+  if (!dueDateIsValid) {
     return res.status(400).json({ error: 'A data limite é inválida.' });
   }
 
