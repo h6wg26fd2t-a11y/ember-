@@ -14,7 +14,7 @@ const projects: Array<{ id: string; name: string; description: string; type: str
   { id: 'p2', name: 'Estúdio Norte', description: 'Serviços de design', type: 'Serviço', status: 'paused', createdAt: '2026-12-02T10:00:00.000Z' },
   { id: 'p3', name: 'Marca Horizonte', description: 'Projeto concluído', type: 'Marca', status: 'completed', createdAt: '2026-12-03T10:00:00.000Z' },
 ];
-const goals = [];
+const goals: Array<{ id: string; workspaceId: string; projectId: string; title: string; target: number; currency: string; dueDate: string | null; createdAt: string; updatedAt: string }> = [];
 
 describe('BusinessProjectsPanel', () => {
   beforeEach(() => completeBusinessOnboarding.mockReset());
