@@ -55,9 +55,9 @@ describe('Website Studio',()=>{
   render(<WebsiteStudio workspaceId="local"/>);
   fireEvent.click(screen.getByRole('button',{name:/Adicionar secção/}));
   fireEvent.change(screen.getByLabelText('Título da secção'),{target:{value:'Uma marca com propósito'}});
-  expect(screen.getByText('Uma marca com propósito')).toBeTruthy();
+  expect(screen.getByTestId('website-preview').textContent).toContain('Uma marca com propósito');
   fireEvent.click(screen.getByRole('button',{name:'Eliminar'}));
-  expect(screen.queryByText('Uma marca com propósito')).toBeNull();
+  expect(screen.getByTestId('website-preview').textContent).not.toContain('Uma marca com propósito');
  });
  it('exports a standalone HTML file',()=>{
   const create=vi.fn(()=> 'blob:website'),revoke=vi.fn();
