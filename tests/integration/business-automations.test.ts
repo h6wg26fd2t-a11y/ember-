@@ -134,6 +134,32 @@ describe('Business automation API', () => {
     expect(ctx.store.db.businessSales.filter((item) => item.workspaceId === ctx.store.db.businessWorkspaces.find((workspace) => workspace.ownerId === user.id)!.id)).toHaveLength(2);
   });
 
+  it('keeps scheduled automation reports isolated by project', async () => {
+    const { token, user } = await ctx.registerUser({ email: 'scheduled-projects@ember.test', username: 'scheduled_projects' });
+    const auth = { Authorization: `Bearer ${token}` };
+    const payload = (projectName: string) => ({ projectName, description: '', projectType: 'Loja', goalTitle: 'Meta', goalTarget: 100, dueDate: '' });
+    const first = await request(ctx.app).post('/api/business/onboarding').set(auth).send(payload('Projeto programado A')).expect(201);
+    const second = await request(ctx.app).post('/api/business/onboarding').set(auth).send(payload('Projeto programado B')).expect(201);
+    const projectA = first.body.projects[0].id;
+    const projectB = second.body.projects[1].id;
+    const workspaceId = ctx.store.db.businessWorkspaces.find((workspace) => workspace.ownerId === user.id)!.id;
+    const now = new Date();
+    const today = now.toISOString();
+    ctx.store.db.businessSales.push(
+      { workspaceId, projectId: projectA, importedBy: user.id, filename: 'a.csv', importedAt: today, rows: [{ orderId: 'S-A', date: today, total: 15, currency: 'EUR', product: 'A' }] },
+      { workspaceId, projectId: projectB, importedBy: user.id, filename: 'b.csv', importedAt: today, rows: [{ orderId: 'S-B', date: today, total: 75, currency: 'EUR', product: 'B' }] },
+    );
+    const dueAt = new Date(now.getTime() - 8 * 24 * 60 * 60 * 1000).toISOString();
+    ctx.store.db.businessAutomations.push(
+      { workspaceId, projectId: projectA, weeklySummaryEnabled: true, updatedAt: dueAt, lastRun: null },
+      { workspaceId, projectId: projectB, weeklySummaryEnabled: true, updatedAt: dueAt, lastRun: null },
+    );
+    expect(runDueBusinessAutomations(ctx.store, now)).toBe(2);
+    const reports = ctx.store.db.businessAutomations.filter((item) => item.projectId === projectA || item.projectId === projectB);
+    expect(reports.find((item) => item.projectId === projectA)?.lastRun?.revenue).toBe(15);
+    expect(reports.find((item) => item.projectId === projectB)?.lastRun?.revenue).toBe(75);
+  });
+
   it('keeps automation settings isolated between workspaces', async () => {
     const first = await ctx.registerUser({ email: 'first-auto@ember.test', username: 'first_auto' });
     const second = await ctx.registerUser({ email: 'second-auto@ember.test', username: 'second_auto' });
