@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  assertSafeRestoreTarget,
+  assertSafeRestoreTarget,\n  assertBackupArchiveContents,
   createPostgresBackupManifest,
   parsePostgresUrl,
   samePostgresDatabase,
@@ -45,13 +45,13 @@ describe('PostgreSQL backup safety', () => {
     expect(parsed).toMatchObject({ host: 'db.example.com', port: 5433, username: 'ember@user', password: 'p@ss:word', database: 'ember-business', sslmode: 'require' });
   });
 
-  it('refuses restores to the source database or a target containing tables', () => {
+  it('requires both state and upload table data in the PostgreSQL archive listing', () => {\n    const valid = '; 1; 0 0 TABLE DATA public ember_state postgres\\n; 2; 0 0 TABLE DATA public ember_uploads postgres';\n    expect(() => assertBackupArchiveContents(valid)).not.toThrow();\n    expect(() => assertBackupArchiveContents('; 1; 0 0 TABLE DATA public ember_state postgres')).toThrow(/ember_uploads/);\n    expect(() => assertBackupArchiveContents('')).toThrow(/ember_state/);\n  });\n\n  it('refuses restores to the source database or a target containing objects', () => {
     const source = parsePostgresUrl('postgres://user:secret@db.example.com:5432/ember');
     const same = parsePostgresUrl('postgres://other:password@DB.EXAMPLE.COM:5432/ember');
     expect(samePostgresDatabase(source, same)).toBe(true);
     expect(() => assertSafeRestoreTarget(source, same, [])).toThrow(/same PostgreSQL database/i);
     const target = parsePostgresUrl('postgres://user:secret@restore.example.com:5432/ember_restore');
-    expect(() => assertSafeRestoreTarget(source, target, ['public.ember_state'])).toThrow(/not empty/i);
+    expect(() => assertSafeRestoreTarget(source, target, ['relation:public.ember_state'])).toThrow(/not empty/i);
     expect(() => assertSafeRestoreTarget(source, target, [])).not.toThrow();
   });
 });
