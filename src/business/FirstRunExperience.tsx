@@ -3,7 +3,7 @@ import { ArrowRight, Flag, Layers3, Sparkles, Target } from 'lucide-react';
 import { api } from '../lib/api.ts';
 
 export default function FirstRunExperience({ onStartWebsite }: { onStartWebsite: (brief: { projectName: string; description: string; projectType: string }) => void }) {
-  const [phase, setPhase] = useState<'intro' | 'setup' | 'ai' | 'closed'>('setup');
+  const [phase, setPhase] = useState<'checking' | 'intro' | 'setup' | 'ai' | 'closed'>('checking');
   const [projectName, setProjectName] = useState('');
   const [description, setDescription] = useState('');
   const [projectType, setProjectType] = useState('Loja online');
@@ -15,18 +15,13 @@ export default function FirstRunExperience({ onStartWebsite }: { onStartWebsite:
 
   useEffect(() => {
     let active = true;
-    const timer = window.setTimeout(async () => {
-      try {
-        const result = await api.getBusinessOnboarding();
-        if (active) setPhase(result.completed ? 'closed' : 'setup');
-      } catch {
-        if (active) {
-          setPhase('setup');
-          setError('Não foi possível verificar o teu workspace. Tenta guardar novamente.');
-        }
-      }
-    }, 1550);
-    return () => { active = false; window.clearTimeout(timer); };
+    void api.getBusinessOnboarding().then((result) => {
+      if (active) setPhase(result.completed || result.projects.length > 0 ? 'closed' : 'setup');
+    }).catch(() => {
+      // Never interrupt an existing workspace when the onboarding check is unavailable.
+      if (active) setPhase('closed');
+    });
+    return () => { active = false; };
   }, []);
 
   async function finish(event: React.FormEvent) {
@@ -53,7 +48,7 @@ export default function FirstRunExperience({ onStartWebsite }: { onStartWebsite:
     }
   }
 
-  if (phase === 'closed') return null;
+  if (phase === 'checking' || phase === 'closed') return null;
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[#050505]/95 px-4 py-8 text-[#f4f1eb] backdrop-blur-xl">
@@ -99,7 +94,7 @@ export default function FirstRunExperience({ onStartWebsite }: { onStartWebsite:
               <div className="rounded-xl border border-white/[.08] bg-black/20 p-3 sm:col-span-2"><div className="text-xs font-medium text-[#A7C2AA]">Definições</div><p className="mt-1 text-[11px] leading-5 text-neutral-500">Gere o perfil da empresa, os convites, a equipa e as permissões do espaço de trabalho.</p></div>
             </div>
           </div>
-          <button type="button" onClick={() => onStartWebsite({ projectName: projectName.trim(), description: description.trim(), projectType })} className="mt-7 flex w-full items-center justify-center gap-2 rounded-xl bg-[#3f8b62] px-5 py-4 text-sm font-semibold text-white transition hover:bg-[#3f8b62]">Conversar com a minha EMBER AI <ArrowRight size={16}/></button>
+          <button type="button" onClick={() => { setPhase('closed'); onStartWebsite({ projectName: projectName.trim(), description: description.trim(), projectType }); }} className="mt-7 flex w-full items-center justify-center gap-2 rounded-xl bg-[#3f8b62] px-5 py-4 text-sm font-semibold text-white transition hover:bg-[#3f8b62]">Conversar com a minha EMBER AI <ArrowRight size={16}/></button>
           <p className="mt-4 text-[10px] leading-5 text-neutral-600">A IA propõe a primeira versão. Tu manténs o controlo e aprovas cada alteração.</p>
         </div>
       ) : (
