@@ -38,6 +38,14 @@ describe('Business first-run onboarding API', () => {
     expect(restored.body.goals[0].projectId).toBe(created.body.projects[0].id);
     expect(ctx.store.db.businessProjects).toHaveLength(1);
     expect(ctx.store.db.businessGoals).toHaveLength(1);
+
+    // Older workspaces may have a project but lack the completion timestamp.
+    const workspace = ctx.store.db.businessWorkspaces.find((item) => item.id === workspaceResponse.body.workspace.id);
+    if (!workspace) throw new Error('Test workspace not found');
+    workspace.onboardingCompletedAt = undefined;
+    const legacyRestored = await request(ctx.app).get('/api/business/onboarding').set(auth).expect(200);
+    expect(legacyRestored.body.completed).toBe(true);
+    expect(legacyRestored.body.projects).toHaveLength(1);
   });
 
   it('does not create duplicate first projects when onboarding is submitted twice', async () => {
