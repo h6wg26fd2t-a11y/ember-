@@ -13,7 +13,7 @@ Set these environment variables on the server service:
 
 The server requires `DATABASE_URL` in production and deliberately refuses to start in production without it. Local development may omit it and use JSON storage.
 
-Use the private/internal database URL when the application and database share the same hosting provider/network. If using an external PostgreSQL URL, follow that provider's TLS requirements (for example, its supplied `sslmode=require` URL). Do not commit credentials to Git.
+For the current Render Blueprint, `DATABASE_URL` is a manual secret (`sync: false`) so Render does not create an expiring Free PostgreSQL database or incur a database charge. Create a Neon project on its Free plan, copy its pooled PostgreSQL connection string, and enter it as `DATABASE_URL` in the Render service Environment page. Neon Free currently includes 1 GB storage, 100 compute-hours and 5 GB public network transfer per project per month; compute scales to zero after 5 minutes. If a monthly quota is exhausted, database compute or network access can be suspended until the next billing period. These limits make it suitable for a small demo, not a production availability guarantee. Keep independent exports of important data. Never commit the connection string to Git.
 
 ## Startup and persistence flow
 
