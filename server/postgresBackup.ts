@@ -65,7 +65,7 @@ export async function createPostgresBackupManifest(
   databaseName: string,
   pgDumpVersion: string,
   createdAt = new Date().toISOString()
-): PostgresBackupManifest {
+): Promise<PostgresBackupManifest> {
   const stat = fs.statSync(archivePath);
   if (!stat.isFile() || stat.size === 0) throw new Error('Backup archive is empty or is not a regular file.');
   const hash = crypto.createHash('sha256');
