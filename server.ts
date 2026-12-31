@@ -1762,7 +1762,7 @@ app.post('/api/business/website/publish', requireAuth, (req: AuthedRequest, res)
 app.get('/site/:slug/assets/:filename', async (req, res) => {
   const slug = String(req.params.slug || '').toLowerCase();
   const filename = String(req.params.filename || '');
-  if (!/^[a-f0-9-]{36}\\.(?:png|jpg|webp|gif)$/i.test(filename)) return res.status(404).end();
+  if (!/^[a-f0-9-]{36}\.(?:png|jpg|webp|gif)$/i.test(filename)) return res.status(404).end();
   const published = store.db.businessWebsiteDrafts.find((item) => item.publishedSlug === slug && item.publishedHtml);
   if (!published || !collectPublishedUploadFilenames(published.draft).has(filename)) return res.status(404).end();
   const upload = store.db.uploads.find((item) => item.filename === filename && item.mimeType.startsWith('image/'));
