@@ -101,6 +101,39 @@ describe('Business automation API', () => {
     expect(saved.body.automation.lastRun).toBeNull();
   });
 
+  it('keeps sales and automation reports separate for two projects in one workspace', async () => {
+    const { token, user } = await ctx.registerUser({ email: 'project-scope@ember.test', username: 'project_scope' });
+    const auth = { Authorization: `Bearer ${token}` };
+    const payload = (projectName: string) => ({ projectName, description: '', projectType: 'Loja online', goalTitle: 'Meta', goalTarget: 100, dueDate: '' });
+    const first = await request(ctx.app).post('/api/business/onboarding').set(auth).send(payload('Loja A')).expect(201);
+    const second = await request(ctx.app).post('/api/business/onboarding').set(auth).send(payload('Loja B')).expect(201);
+    const projectA = first.body.projects[0].id;
+    const projectB = second.body.projects[1].id;
+    const today = new Date().toISOString();
+    const csvA = `order_id,date,total,currency,product\nA-1,${today},30,EUR,Produto A`;
+    const csvB = `order_id,date,total,currency,product\nB-1,${today},90,EUR,Produto B`;
+
+    await request(ctx.app).post('/api/business/sales/import').set(auth).send({ csv: csvA, filename: 'a.csv', projectId: projectA }).expect(201);
+    await request(ctx.app).post('/api/business/sales/import').set(auth).send({ csv: csvB, filename: 'b.csv', projectId: projectB }).expect(201);
+    const salesA = await request(ctx.app).get('/api/business/sales').query({ projectId: projectA }).set(auth).expect(200);
+    const salesB = await request(ctx.app).get('/api/business/sales').query({ projectId: projectB }).set(auth).expect(200);
+    expect(salesA.body.dataset.rows[0].orderId).toBe('A-1');
+    expect(salesB.body.dataset.rows[0].orderId).toBe('B-1');
+
+    await request(ctx.app).patch('/api/business/automations').set(auth).send({ weeklySummaryEnabled: true, projectId: projectA }).expect(200);
+    await request(ctx.app).post('/api/business/automations/run').set(auth).send({ projectId: projectA }).expect(200);
+    const reportA = await request(ctx.app).get('/api/business/automations').query({ projectId: projectA }).set(auth).expect(200);
+    const reportB = await request(ctx.app).get('/api/business/automations').query({ projectId: projectB }).set(auth).expect(200);
+    expect(reportA.body.automation.lastRun.revenue).toBe(30);
+    expect(reportB.body.automation.weeklySummaryEnabled).toBe(false);
+    expect(reportB.body.automation.lastRun).toBeNull();
+
+    await request(ctx.app).get('/api/business/sales').query({ projectId: 'not-this-workspaces-project' }).set(auth).expect(404);
+    const other = await ctx.registerUser({ email: 'project-scope-other@ember.test', username: 'project_scope_other' });
+    await request(ctx.app).get('/api/business/sales').query({ projectId: projectA }).set({ Authorization: `Bearer ${other.token}` }).expect(404);
+    expect(ctx.store.db.businessSales.filter((item) => item.workspaceId === ctx.store.db.businessWorkspaces.find((workspace) => workspace.ownerId === user.id)!.id)).toHaveLength(2);
+  });
+
   it('keeps automation settings isolated between workspaces', async () => {
     const first = await ctx.registerUser({ email: 'first-auto@ember.test', username: 'first_auto' });
     const second = await ctx.registerUser({ email: 'second-auto@ember.test', username: 'second_auto' });
