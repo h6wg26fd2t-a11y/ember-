@@ -37,6 +37,7 @@ export function decryptStoreCredentials(value: string): StoreCredentials {
 }
 
 export function normalizeStoreUrl(provider: StoreProvider, raw: unknown): string {
+  if (provider === 'woocommerce') throw new Error('A ligação WooCommerce está temporariamente desativada enquanto reforçamos a proteção contra destinos de rede internos.');
   if (typeof raw !== 'string' || raw.trim().length > 255) throw new Error('Indica o endereço da loja.');
   let url: URL;
   try { url = new URL(raw.trim().includes('://') ? raw.trim() : 'https://' + raw.trim()); }
@@ -75,6 +76,7 @@ async function fetchJson(url: string, init: RequestInit): Promise<{ data: any; h
 }
 
 export async function testStoreConnection(provider: StoreProvider, storeUrl: string, credentials: StoreCredentials): Promise<void> {
+  if (provider === 'woocommerce') throw new Error('A ligação WooCommerce está temporariamente desativada enquanto reforçamos a proteção contra destinos de rede internos.');
   if (provider === 'shopify') {
     if (!('accessToken' in credentials) || credentials.accessToken.length < 10 || credentials.accessToken.length > 500) {
       throw new Error('O token Shopify não é válido.');
@@ -97,6 +99,7 @@ export async function testStoreConnection(provider: StoreProvider, storeUrl: str
 }
 
 export async function syncStoreOrders(provider: StoreProvider, storeUrl: string, credentials: StoreCredentials): Promise<NormalizedStoreOrder[]> {
+  if (provider === 'woocommerce') throw new Error('A sincronização WooCommerce está temporariamente desativada enquanto reforçamos a proteção contra destinos de rede internos.');
   const rows: NormalizedStoreOrder[] = [];
   if (provider === 'shopify') {
     if (!('accessToken' in credentials)) throw new Error('Credenciais Shopify inválidas.');
