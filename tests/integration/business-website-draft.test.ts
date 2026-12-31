@@ -44,6 +44,42 @@ describe('Business website draft API', () => {
     expect(other.body.draft).toBeNull();
   });
 
+  it('keeps website drafts and published sites separate for projects in one workspace', async () => {
+    const { token } = await ctx.registerUser({ email: 'website-projects@ember.test', username: 'website_projects' });
+    const auth = { Authorization: `Bearer ${token}` };
+    const payload = (projectName: string) => ({ projectName, description: '', projectType: 'Loja online', goalTitle: 'Meta', goalTarget: 100, dueDate: '' });
+    const first = await request(ctx.app).post('/api/business/onboarding').set(auth).send(payload('Projeto Web A')).expect(201);
+    const second = await request(ctx.app).post('/api/business/onboarding').set(auth).send(payload('Projeto Web B')).expect(201);
+    const projectA = first.body.projects[0].id;
+    const projectB = second.body.projects[1].id;
+
+    const draftA = { brand: 'Marca A', headline: 'Website A', products: [] };
+    const draftB = { brand: 'Marca B', headline: 'Website B', products: [] };
+    await request(ctx.app).put('/api/business/website/draft').set(auth).send({ projectId: projectA, draft: draftA }).expect(200);
+    await request(ctx.app).put('/api/business/website/draft').set(auth).send({ projectId: projectB, draft: draftB }).expect(200);
+
+    const restoredA = await request(ctx.app).get('/api/business/website/draft').query({ projectId: projectA }).set(auth).expect(200);
+    const restoredB = await request(ctx.app).get('/api/business/website/draft').query({ projectId: projectB }).set(auth).expect(200);
+    expect(restoredA.body.draft).toEqual(draftA);
+    expect(restoredB.body.draft).toEqual(draftB);
+    expect(ctx.store.db.businessWebsiteDrafts.filter((item) => item.projectId === projectA)).toHaveLength(1);
+    expect(ctx.store.db.businessWebsiteDrafts.filter((item) => item.projectId === projectB)).toHaveLength(1);
+
+    const publishedA = await request(ctx.app).post('/api/business/website/publish').set(auth).send({ projectId: projectA, draft: draftA }).expect(200);
+    const publishedB = await request(ctx.app).post('/api/business/website/publish').set(auth).send({ projectId: projectB, draft: draftB }).expect(200);
+    expect(publishedA.body.slug).not.toBe(publishedB.body.slug);
+    const siteA = await request(ctx.app).get(publishedA.body.url).expect(200);
+    const siteB = await request(ctx.app).get(publishedB.body.url).expect(200);
+    expect(siteA.text).toContain('Website A');
+    expect(siteA.text).not.toContain('Website B');
+    expect(siteB.text).toContain('Website B');
+    expect(siteB.text).not.toContain('Website A');
+
+    await request(ctx.app).get('/api/business/website/draft').query({ projectId: 'not-this-workspaces-project' }).set(auth).expect(404);
+    await request(ctx.app).put('/api/business/website/draft').set(auth).send({ projectId: 'not-this-workspaces-project', draft: draftA }).expect(404);
+    await request(ctx.app).post('/api/business/website/publish').set(auth).send({ projectId: 'not-this-workspaces-project', draft: draftA }).expect(404);
+  });
+
   it('records public orders using product details from the published catalogue', async () => {
     const { token } = await ctx.registerUser({ email: 'public-order@ember.test', username: 'public_order_owner' });
     const auth = { Authorization: `Bearer ${token}` };
