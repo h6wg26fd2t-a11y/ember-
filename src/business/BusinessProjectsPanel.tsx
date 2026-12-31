@@ -3,9 +3,10 @@ import { Layers3, Plus, Sparkles } from 'lucide-react';
 import { api } from '../lib/api.ts';
 
 type Project = { id: string; name: string; description: string; type: string; status: string; createdAt: string };
-type Props = { initialProjects: Project[]; onProjectsChange: (projects: Project[]) => void };
+type Goal = { id: string; workspaceId: string; projectId: string; title: string; target: number; currency: string; dueDate: string | null; createdAt: string; updatedAt: string };
+type Props = { initialProjects: Project[]; onProjectsChange: (projects: Project[]) => void; onGoalsChange: (goals: Goal[]) => void };
 
-export default function BusinessProjectsPanel({ initialProjects, onProjectsChange }: Props) {
+export default function BusinessProjectsPanel({ initialProjects, onProjectsChange, onGoalsChange }: Props) {
   const [projects, setProjects] = useState<Project[]>(initialProjects || []);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
@@ -28,7 +29,7 @@ export default function BusinessProjectsPanel({ initialProjects, onProjectsChang
     try {
       const result = await api.completeBusinessOnboarding({ projectName: name.trim(), description: description.trim(), projectType: type, goalTitle: goalTitle.trim() || 'Meta inicial', goalTarget: target, dueDate });
       const next = result.projects || [];
-      setProjects(next); onProjectsChange(next);
+      setProjects(next); onProjectsChange(next); onGoalsChange(result.goals || []);
       setName(''); setDescription(''); setGoalTitle('Atingir a primeira meta de receita'); setGoalTarget('1000'); setDueDate(''); setOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível criar o projeto. Tenta novamente.');
