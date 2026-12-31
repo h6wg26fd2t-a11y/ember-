@@ -1,5 +1,8 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
+import https from 'node:https';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +24,8 @@ import {
   verifyPassword,
   verifyResetCode,
   type StoredUser,
+  type StoredIntegration,
+  type StoredBusinessSale,
 } from './server/store.ts';
 import {
   RateLimiterRegistry,
@@ -101,6 +106,8 @@ export interface CreateEmberServerOptions {
   wsHeartbeatIntervalMs?: number;
   wsRevokeTerminateGraceMs?: number;
   wsShutdownGraceMs?: number;
+  /** Disable WebSocket upgrade handling and heartbeat in stateless HTTP runtimes. */
+  enableWebSockets?: boolean;
 }
 
 const MAX_RESET_ATTEMPTS = 5;
@@ -165,6 +172,126 @@ export function createEmberServer(options: CreateEmberServerOptions = {}) {
 
   const clientIp = (req: Request): string =>
     req.ip || req.socket.remoteAddress || 'unknown';
+  const integrationEncryptionKey = (): Buffer | null => {
+    const secret = process.env.EMBER_INTEGRATION_ENCRYPTION_KEY || '';
+    if (secret.length < 32) return null;
+    return crypto.createHash('sha256').update(secret).digest();
+  };
+  const encryptIntegrationSecret = (plain: string): string => {
+    const key = integrationEncryptionKey();
+    if (!key) throw new Error('Integration encryption is not configured.');
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const encrypted = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
+    return [iv.toString('base64url'), cipher.getAuthTag().toString('base64url'), encrypted.toString('base64url')].join('.');
+  };
+  const decryptIntegrationSecret = (stored: string): string => {
+    const key = integrationEncryptionKey();
+    if (!key) throw new Error('Integration encryption is not configured.');
+    const [ivPart, tagPart, dataPart] = stored.split('.');
+    if (!ivPart || !tagPart || !dataPart) throw new Error('Stored integration credential is invalid.');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivPart, 'base64url'));
+    decipher.setAuthTag(Buffer.from(tagPart, 'base64url'));
+    return Buffer.concat([decipher.update(Buffer.from(dataPart, 'base64url')), decipher.final()]).toString('utf8');
+  };
+  const getUserIntegration = (userId: string, provider: StoredIntegration['provider']) =>
+    store.db.integrations.find(item => item.userId === userId && item.provider === provider);
+
+  const isPublicIp = (address: string): boolean => {
+    const family = isIP(address);
+    if (family === 4) {
+      const [a, b, c] = address.split('.').map(Number);
+      if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+      if (a === 100 && b >= 64 && b <= 127) return false;
+      if (a === 169 && b === 254) return false;
+      if (a === 172 && b >= 16 && b <= 31) return false;
+      if (a === 192 && (b === 168 || (b === 0 && c === 0) || (b === 0 && c === 2))) return false;
+      if (a === 198 && (b === 18 || b === 19 || b === 51)) return false;
+      if (a === 203 && b === 0 && c === 113) return false;
+      return true;
+    }
+    if (family === 6) {
+      const value = address.toLowerCase();
+      if (value === '::' || value === '::1' || (!value.startsWith('2') && !value.startsWith('3')) || value.startsWith('2001:db8:') || value.startsWith('2001:0:')) return false;
+      if (value.startsWith('::ffff:')) return isPublicIp(value.slice(7));
+      return true;
+    }
+    return false;
+  };
+  const callWooCommerce = async (storeUrl: string, consumerKey: string, consumerSecret: string, endpoint: string): Promise<{ status: number; body: unknown }> => {
+    const base = new URL(storeUrl);
+    if (base.protocol !== 'https:' || base.username || base.password || (base.port && base.port !== '443') || base.hostname === 'localhost' || base.hostname.endsWith('.local') || isIP(base.hostname)) {
+      throw new Error('WooCommerce URL must be a public HTTPS hostname.');
+    }
+    const addresses = await lookup(base.hostname, { all: true, verbatim: true });
+    if (!addresses.length || addresses.some(item => !isPublicIp(item.address))) throw new Error('WooCommerce host resolves to a non-public IP address.');
+    const address = addresses[0];
+    let prefix = base.pathname;
+    while (prefix.endsWith('/')) prefix = prefix.slice(0, -1);
+    const cleanEndpoint = endpoint.startsWith('/') ? endpoint.slice(1) : endpoint;
+    const target = new URL(prefix + '/wp-json/wc/v3/' + cleanEndpoint, base.origin);
+    return await new Promise((resolve, reject) => {
+      const request = https.request({
+        hostname: base.hostname,
+        port: 443,
+        path: target.pathname + target.search,
+        method: 'GET',
+        auth: consumerKey + ':' + consumerSecret,
+        headers: { Accept: 'application/json', 'User-Agent': 'EMBER Business OS' },
+        timeout: 15_000,
+        lookup: (_hostname, _options, callback) => callback(null, address.address, address.family),
+      }, response => {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        response.on('data', chunk => {
+          size += Buffer.byteLength(chunk);
+          if (size > 2 * 1024 * 1024) { request.destroy(new Error('WooCommerce response too large.')); return; }
+          chunks.push(Buffer.from(chunk));
+        });
+        response.on('end', () => {
+          const raw = Buffer.concat(chunks).toString('utf8');
+          let body: unknown = null;
+          try { body = raw ? JSON.parse(raw) : null; } catch { body = null; }
+          resolve({ status: response.statusCode || 502, body });
+        });
+      });
+      request.on('timeout', () => request.destroy(new Error('WooCommerce request timed out.')));
+      request.on('error', reject);
+      request.end();
+    });
+  };
+
+  const normalizeShopifyDomain = (raw: string): string | null => {
+    const value = raw.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/$/, '');
+    if (value.length > 255 || !/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(value)) return null;
+    return value;
+  };
+  const callShopify = async (domain: string, token: string, query: string, variables: Record<string, unknown> = {}) => {
+    const normalized = normalizeShopifyDomain(domain);
+    if (!normalized) throw new Error('Invalid Shopify domain.');
+    const response = await fetch('https://' + normalized + '/admin/api/2026-10/graphql.json', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Shopify-Access-Token': token,
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ query, variables }),
+      signal: AbortSignal.timeout(20_000),
+      redirect: 'error',
+    });
+    const payload = await response.json() as { data?: Record<string, any>; errors?: Array<{ message?: string }> };
+    return { status: response.status, payload };
+  };
+
+  const callStripe = async (key: string, endpoint: string) => fetch('https://api.stripe.com/v1/' + endpoint, {
+    headers: { Authorization: 'Bearer ' + key, Accept: 'application/json' },
+    signal: AbortSignal.timeout(20_000),
+  });
+  const callPrintify = async (token: string, endpoint: string) => fetch('https://api.printify.com/v1/' + endpoint, {
+    headers: { Authorization: 'Bearer ' + token, 'User-Agent': 'EMBER Business OS (support@ember.app)', Accept: 'application/json' },
+    signal: AbortSignal.timeout(20_000),
+  });
   const emailHashKey = (raw: unknown): string => {
     const normalized = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
     return normalized ? sha256(normalized).slice(0, 16) : 'empty';
@@ -185,6 +312,9 @@ export function createEmberServer(options: CreateEmberServerOptions = {}) {
 
   // HTTP rate limiters
   const apiGlobalLimiter = limiters.create({ max: 300, windowMs: 60_000 });
+  const websiteGenerationLimiter = limiters.create({ max: 4, windowMs: 60_000 });
+  const businessAnalysisLimiter = limiters.create({ max: 8, windowMs: 60_000 });
+  const integrationLimiter = limiters.create({ max: 12, windowMs: 60_000 });
   const uploadReadLimiter = limiters.create({ max: 240, windowMs: 60_000 });
   const registerIpLimiter = limiters.create({ max: 15, windowMs: 15 * 60_000 });
   const loginIpLimiter = limiters.create({ max: 20, windowMs: 15 * 60_000 });
@@ -583,6 +713,224 @@ app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
   next(err);
 });
 
+// ========================
+// AI WEBSITE GENERATION
+// ========================
+app.post('/api/website/generate', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const rate = websiteGenerationLimiter.check(`website_ai:${req.user!.id}`);
+  setRateLimitHeaders(res, rate);
+  if (!rate.allowed) {
+    res.status(429).json({ error: 'Atingiste o limite temporário de gerações. Tenta novamente dentro de um minuto.' });
+    return;
+  }
+
+  const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim().slice(0, 1800) : '';
+  if (prompt.length < 20) {
+    res.status(400).json({ error: 'Descreve o negócio com pelo menos 20 caracteres.' });
+    return;
+  }
+  if (!process.env.GEMINI_API_KEY) {
+    res.status(503).json({
+      error: 'A geração por IA ainda não está configurada. Adiciona GEMINI_API_KEY às variáveis de ambiente do servidor.',
+      code: 'AI_NOT_CONFIGURED',
+    });
+    return;
+  }
+
+  const instruction = [
+    'És o diretor criativo e engenheiro frontend da EMBER Website Studio.',
+    'Cria um website comercial completo, visualmente excecional e pronto para ser guardado como um único ficheiro HTML.',
+    'Responde APENAS com HTML completo, começando por <!doctype html>. Sem markdown, sem blocos de código e sem explicações.',
+    'Inclui CSS responsivo dentro de <style>, tipografia elegante, hierarquia editorial, navegação, hero, secções de produtos/serviços adequadas ao negócio, prova social, chamada à ação e footer.',
+    'Usa conteúdo em português de Portugal, textos concretos e naturais, sem lorem ipsum e sem frases genéricas de IA.',
+    'Cria uma direção visual própria e sofisticada adequada à marca descrita. Não uses o aspeto padrão de template.',
+    'Usa imagens remotas de imagens públicas relevantes via images.unsplash.com com parâmetros de dimensão; garante fallback de cor e alt text.',
+    'Não incluas JavaScript, scripts, iframes, formulários que submetam dados, trackers, pixels, cookies, bibliotecas externas ou dependências de build.',
+    'Não inventes moradas, testemunhos reais, certificações, prémios, preços ou alegações factuais. Se não forem fornecidos, usa placeholders claramente editáveis.',
+    'A página deve funcionar sem build, sem framework e sem dependências locais. Inclui meta viewport e title.',
+    '',
+    'Briefing do utilizador:',
+    prompt,
+  ].join('\n');
+
+  try {
+    const response = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: instruction }] }],
+          generationConfig: { temperature: 0.8, maxOutputTokens: 8192, responseMimeType: 'text/plain' },
+        }),
+        signal: AbortSignal.timeout(90_000),
+      }
+    );
+    const payload = await response.json() as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      error?: { message?: string };
+    };
+    if (!response.ok) {
+      console.error('[website-ai] Gemini request failed:', response.status, payload.error?.message || 'unknown error');
+      res.status(response.status === 429 ? 503 : 502).json({
+        error: response.status === 429
+          ? 'O serviço de IA está temporariamente ocupado. Tenta novamente mais tarde.'
+          : 'Não foi possível gerar o website neste momento. Verifica a configuração da IA.',
+      });
+      return;
+    }
+    let html = payload.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('').trim() || '';
+    html = html.replace(/^\uFEFF/, '').replace(/^```(?:html)?\s*/i, '').replace(/\s*```$/, '');
+    html = html
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '')
+      .replace(/<(iframe|object|embed)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
+      .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/javascript\s*:/gi, '');
+    if (!/^<!doctype html>/i.test(html) || html.length < 500) {
+      res.status(502).json({ error: 'A IA não devolveu um website válido. Tenta reformular a descrição.' });
+      return;
+    }
+    res.json({ html, model: 'gemini-2.5-flash' });
+  } catch (error) {
+    console.error('[website-ai] Generation error:', error);
+    res.status(502).json({ error: 'A geração demorou demasiado ou falhou. Tenta novamente.' });
+  }
+});
+
+
+// ========================
+ // BUSINESS SALES HISTORY
+ // ========================
+ app.get('/api/business/sales', requireAuth, (req: AuthedRequest, res: Response) => {
+   const userRows = store.db.businessSales.filter(item => item.userId === req.user!.id);
+   if (!userRows.length) { res.json({ rows: [], source: null, importedAt: null }); return; }
+   const latest = userRows.reduce((current, item) => item.importedAt > current ? item.importedAt : current, '');
+   const latestSource = userRows.find(item => item.importedAt === latest)?.source || null;
+   const sourceRows = userRows.filter(item => item.source === latestSource);
+   res.json({ rows: sourceRows, source: latestSource, importedAt: latest });
+ });
+
+ app.post('/api/business/sales', requireAuth, (req: AuthedRequest, res: Response) => {
+   const rate = integrationLimiter.check(`business_sales:${req.user!.id}`);
+   setRateLimitHeaders(res, rate);
+   if (!rate.allowed) { res.status(429).json({ error: 'Demasiadas importações. Tenta novamente dentro de um minuto.' }); return; }
+   const source = req.body?.source;
+   const rows = req.body?.rows;
+   if (typeof source !== 'string' || !['csv', 'woocommerce', 'shopify', 'stripe', 'printify'].includes(source) || !Array.isArray(rows) || rows.length < 1 || rows.length > 5000) {
+     res.status(400).json({ error: 'Fonte ou conjunto de vendas inválido. O limite é 5000 linhas por importação.' }); return;
+   }
+   const userSalesCount = store.db.businessSales.filter(item => item.userId === req.user!.id).length;
+   const importedAt = new Date().toISOString();
+   let rejected = 0;
+   let inserted = 0;
+   for (let index = 0; index < rows.length; index += 1) {
+     const input = rows[index] && typeof rows[index] === 'object' ? rows[index] as Record<string, unknown> : {};
+     const orderId = typeof input.orderId === 'string' ? input.orderId.trim().slice(0, 160) : '';
+     const product = typeof input.product === 'string' ? input.product.trim().slice(0, 160) : 'Produto não identificado';
+     const date = typeof input.date === 'string' ? input.date.slice(0, 80) : '';
+     const amount = Number(input.amount);
+     const productRevenue = Number(input.productRevenue);
+     const quantity = Number(input.quantity);
+     const status = typeof input.status === 'string' ? input.status.slice(0, 40) : 'unknown';
+     if (!orderId || !Number.isFinite(amount) || amount < 0 || amount > 1_000_000_000 ||
+         !Number.isFinite(productRevenue) || productRevenue < 0 || productRevenue > 1_000_000_000 ||
+         !Number.isFinite(quantity) || quantity < 0 || quantity > 1_000_000) { rejected += 1; continue; }
+     const externalKey = sha256([source, orderId, product, date, String(quantity)].join(':'));
+     const existing = store.db.businessSales.find(item => item.userId === req.user!.id && item.source === source && item.externalKey === externalKey);
+     if (!existing && userSalesCount + inserted >= 50_000) { rejected += 1; continue; }
+     const record = {
+       id: existing?.id || createId('sale'),
+       userId: req.user!.id,
+       source: source as StoredBusinessSale['source'],
+       externalKey,
+       orderId,
+       amount,
+       productRevenue,
+       date,
+       product,
+       quantity,
+       status,
+       importedAt,
+     };
+     if (existing) Object.assign(existing, record);
+     else { store.db.businessSales.push(record); inserted += 1; }
+   }
+   store.scheduleSave();
+   res.status(200).json({ saved: rows.length - rejected, rejected, importedAt });
+ });
+
+ app.post('/api/business/analyze', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const rate = businessAnalysisLimiter.check(`business_ai:${req.user!.id}`);
+  setRateLimitHeaders(res, rate);
+  if (!rate.allowed) {
+    res.status(429).json({ error: 'Atingiste o limite temporário de análises. Tenta novamente dentro de um minuto.' });
+    return;
+  }
+  if (!process.env.GEMINI_API_KEY) {
+    res.status(503).json({ error: 'A análise por IA ainda não está configurada. Adiciona GEMINI_API_KEY às variáveis de ambiente.', code: 'AI_NOT_CONFIGURED' });
+    return;
+  }
+  const body = req.body || {};
+  const business = typeof body.business === 'string' ? body.business.slice(0, 100) : 'Negócio';
+  const orders = Number(body.orders);
+  const revenue = Number(body.revenue);
+  const averageOrder = Number(body.averageOrder);
+  if (!Number.isFinite(orders) || orders < 1 || orders > 1_000_000 ||
+      !Number.isFinite(revenue) || revenue < 0 || revenue > 1_000_000_000 ||
+      !Number.isFinite(averageOrder) || averageOrder < 0) {
+    res.status(400).json({ error: 'Os dados de vendas enviados não são válidos.' });
+    return;
+  }
+  const products = Array.isArray(body.products)
+    ? body.products.slice(0, 5).map((item: unknown) => {
+        const row = item && typeof item === 'object' ? item as Record<string, unknown> : {};
+        return {
+          name: typeof row.name === 'string' ? row.name.slice(0, 100) : 'Produto',
+          quantity: Number.isFinite(Number(row.quantity)) ? Math.max(0, Number(row.quantity)) : 0,
+          revenue: Number.isFinite(Number(row.revenue)) ? Math.max(0, Number(row.revenue)) : 0,
+        };
+      })
+    : [];
+  const prompt = [
+    'És a EMBER Intelligence, um analista sénior de ecommerce. Analisa apenas os dados fornecidos.',
+    'Responde em português de Portugal, com linguagem clara, direta e útil.',
+    'Estrutura a resposta em: Diagnóstico, Oportunidades (3 ações concretas por ordem de impacto), O que falta medir.',
+    'Não inventes margens, tráfego, conversões, stock, carrinhos abandonados, tendências temporais ou causas que não estejam nos dados.',
+    'Distingue claramente factos observados de hipóteses. Recomenda ações pequenas, mensuráveis e de baixo custo.',
+    'Dados agregados fornecidos pelo utilizador:',
+    JSON.stringify({ business, orders, revenue, averageOrder, products }),
+  ].join('\n');
+  try {
+    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.35, maxOutputTokens: 1800, responseMimeType: 'text/plain' },
+      }),
+      signal: AbortSignal.timeout(45_000),
+    });
+    const payload = await response.json() as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      error?: { message?: string };
+    };
+    if (!response.ok) {
+      console.error('[business-ai] Gemini request failed:', response.status, payload.error?.message || 'unknown error');
+      res.status(response.status === 429 ? 503 : 502).json({ error: 'Não foi possível analisar as vendas neste momento. Tenta novamente mais tarde.' });
+      return;
+    }
+    const analysis = payload.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('').trim() || '';
+    if (!analysis) {
+      res.status(502).json({ error: 'A IA não devolveu uma análise. Tenta novamente.' });
+      return;
+    }
+    res.json({ analysis: analysis.slice(0, 12000), model: 'gemini-2.5-flash' });
+  } catch (error) {
+    console.error('[business-ai] Analysis error:', error);
+    res.status(502).json({ error: 'A análise demorou demasiado ou falhou. Tenta novamente.' });
+  }
+});
+
 app.get('/healthz', (_req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'no-store');
@@ -626,6 +974,354 @@ app.use('/api', (req, res, next) => {
     return;
   }
   next();
+});
+
+
+
+
+app.post('/api/integrations/stripe/connect', requireAuth, async (req: AuthedRequest, res) => {
+  const rate = integrationLimiter.check(`integration:${req.user!.id}`);
+  setRateLimitHeaders(res, rate);
+  if (!rate.allowed) { res.status(429).json({ error: 'Demasiadas tentativas. Tenta novamente dentro de um minuto.' }); return; }
+  if (!integrationEncryptionKey()) { res.status(503).json({ error: 'Falta configurar EMBER_INTEGRATION_ENCRYPTION_KEY no servidor.', code: 'INTEGRATION_ENCRYPTION_NOT_CONFIGURED' }); return; }
+  const key = typeof req.body?.key === 'string' ? req.body.key.trim() : '';
+  if (!key.startsWith('rk_') || key.length < 20 || key.length > 300) {
+    res.status(400).json({ error: 'Usa uma Restricted API key da Stripe (rk_live_ ou rk_test_) com permissões apenas de leitura.' }); return;
+  }
+  try {
+    const response = await callStripe(key, 'balance');
+    if (response.status === 401 || response.status === 403) { res.status(400).json({ error: 'A Stripe rejeitou esta chave. Confirma que está ativa e tem permissão de leitura de saldo.' }); return; }
+    if (!response.ok) { res.status(502).json({ error: 'Não foi possível validar a conta Stripe.' }); return; }
+    const balance = await response.json() as { livemode?: boolean; available?: Array<{ currency?: string }> };
+    const now = new Date().toISOString();
+    const existing = getUserIntegration(req.user!.id, 'stripe');
+    const record: StoredIntegration = {
+      id: existing?.id || createId('int'),
+      userId: req.user!.id,
+      provider: 'stripe',
+      encryptedSecret: encryptIntegrationSecret(key),
+      metadata: { mode: balance.livemode ? 'live' : 'test', currency: balance.available?.[0]?.currency || 'unknown' },
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
+    };
+    if (existing) Object.assign(existing, record); else store.db.integrations.push(record);
+    store.scheduleSave();
+    res.json({ connected: true, mode: balance.livemode ? 'live' : 'test', currency: record.metadata.currency });
+  } catch (error) {
+    console.error('[integrations] Stripe connect failed:', error);
+    res.status(502).json({ error: 'Não foi possível contactar a Stripe.' });
+  }
+});
+
+app.get('/api/integrations/stripe/charges', requireAuth, async (req: AuthedRequest, res) => {
+  const record = getUserIntegration(req.user!.id, 'stripe');
+  if (!record) { res.status(404).json({ error: 'A conta Stripe ainda não está ligada.' }); return; }
+  try {
+    const response = await callStripe(decryptIntegrationSecret(record.encryptedSecret), 'charges?limit=100');
+    if (!response.ok) { res.status(502).json({ error: 'Não foi possível obter pagamentos Stripe.' }); return; }
+    const payload = await response.json() as { data?: Array<Record<string, unknown>> };
+    const charges = (Array.isArray(payload.data) ? payload.data : []).map(charge => ({
+      id: String(charge.id || ''),
+      amount: Math.max(0, Number(charge.amount) - Number(charge.amount_refunded || 0)) / 100,
+      currency: typeof charge.currency === 'string' ? charge.currency.toLowerCase() : 'unknown',
+      createdAt: typeof charge.created === 'number' ? new Date(charge.created * 1000).toISOString() : '',
+      status: charge.paid === true && charge.refunded !== true ? 'succeeded' : 'refunded_or_failed',
+      description: typeof charge.description === 'string' ? charge.description.slice(0, 120) : 'Pagamento Stripe',
+    }));
+    res.json({ charges });
+  } catch (error) {
+    console.error('[integrations] Stripe charges failed:', error);
+    res.status(502).json({ error: 'Falha ao consultar pagamentos Stripe.' });
+  }
+});
+
+app.delete('/api/integrations/stripe', requireAuth, (req: AuthedRequest, res) => {
+  const before = store.db.integrations.length;
+  store.db.integrations = store.db.integrations.filter(item => !(item.userId === req.user!.id && item.provider === 'stripe'));
+  if (store.db.integrations.length !== before) store.scheduleSave();
+  res.json({ disconnected: true });
+});
+
+app.post('/api/integrations/woocommerce/connect', requireAuth, async (req: AuthedRequest, res) => {
+  const rate = integrationLimiter.check(`integration:${req.user!.id}`);
+  setRateLimitHeaders(res, rate);
+  if (!rate.allowed) { res.status(429).json({ error: 'Demasiadas tentativas. Tenta novamente dentro de um minuto.' }); return; }
+  if (!integrationEncryptionKey()) { res.status(503).json({ error: 'Falta configurar EMBER_INTEGRATION_ENCRYPTION_KEY no servidor.', code: 'INTEGRATION_ENCRYPTION_NOT_CONFIGURED' }); return; }
+  const storeUrl = typeof req.body?.storeUrl === 'string' ? req.body.storeUrl.trim() : '';
+  const consumerKey = typeof req.body?.consumerKey === 'string' ? req.body.consumerKey.trim() : '';
+  const consumerSecret = typeof req.body?.consumerSecret === 'string' ? req.body.consumerSecret.trim() : '';
+  if (storeUrl.length > 500 || !consumerKey.startsWith('ck_') || !consumerSecret.startsWith('cs_') || consumerKey.length > 200 || consumerSecret.length > 200) {
+    res.status(400).json({ error: 'URL ou chaves WooCommerce inválidas. Usa uma chave REST ck_ e um segredo cs_.' }); return;
+  }
+  try {
+    const result = await callWooCommerce(storeUrl, consumerKey, consumerSecret, 'orders?per_page=1');
+    if (result.status === 401 || result.status === 403) { res.status(400).json({ error: 'A WooCommerce rejeitou as chaves. Confirma as permissões REST.' }); return; }
+    if (result.status < 200 || result.status >= 300 || !Array.isArray(result.body)) { res.status(502).json({ error: 'Não foi possível validar a loja WooCommerce. Confirma o URL e a API REST.' }); return; }
+    const now = new Date().toISOString();
+    const existing = getUserIntegration(req.user!.id, 'woocommerce');
+    const record: StoredIntegration = {
+      id: existing?.id || createId('int'),
+      userId: req.user!.id,
+      provider: 'woocommerce',
+      encryptedSecret: encryptIntegrationSecret(JSON.stringify({ storeUrl, consumerKey, consumerSecret })),
+      metadata: { storeUrl, verified: 'true' },
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
+    };
+    if (existing) Object.assign(existing, record); else store.db.integrations.push(record);
+    store.scheduleSave();
+    res.json({ connected: true, storeUrl });
+  } catch (error) {
+    console.error('[integrations] WooCommerce connect failed:', error);
+    res.status(400).json({ error: 'Não foi possível ligar esta loja. Verifica se o endereço é público e usa HTTPS.' });
+  }
+});
+
+app.get('/api/integrations/woocommerce/orders', requireAuth, async (req: AuthedRequest, res) => {
+  const record = getUserIntegration(req.user!.id, 'woocommerce');
+  if (!record) { res.status(404).json({ error: 'A loja WooCommerce ainda não está ligada.' }); return; }
+  try {
+    const credentials = JSON.parse(decryptIntegrationSecret(record.encryptedSecret)) as { storeUrl: string; consumerKey: string; consumerSecret: string };
+    const result = await callWooCommerce(credentials.storeUrl, credentials.consumerKey, credentials.consumerSecret, 'orders?per_page=50&orderby=date&order=desc');
+    if (result.status < 200 || result.status >= 300 || !Array.isArray(result.body)) { res.status(502).json({ error: 'Não foi possível sincronizar encomendas WooCommerce.' }); return; }
+    const orders = (result.body as Array<Record<string, unknown>>).map(order => {
+      const items = Array.isArray(order.line_items) ? order.line_items as Array<Record<string, unknown>> : [];
+      return {
+        id: String(order.id || ''),
+        amount: Math.max(0, Number(order.total) || 0),
+        currency: typeof order.currency === 'string' ? order.currency.toLowerCase() : 'unknown',
+        createdAt: typeof order.date_created === 'string' ? order.date_created : '',
+        status: typeof order.status === 'string' ? order.status : 'unknown',
+        products: items.slice(0, 30).map(item => ({
+          name: typeof item.name === 'string' ? item.name.slice(0, 120) : 'Produto WooCommerce',
+          quantity: Math.max(1, Math.min(1000, Number(item.quantity) || 1)),
+          revenue: Math.max(0, Number(item.total) || 0),
+        })),
+      };
+    });
+    res.json({ orders });
+  } catch (error) {
+    console.error('[integrations] WooCommerce orders failed:', error);
+    res.status(502).json({ error: 'Falha ao consultar encomendas WooCommerce.' });
+  }
+});
+
+app.delete('/api/integrations/woocommerce', requireAuth, (req: AuthedRequest, res) => {
+  const before = store.db.integrations.length;
+  store.db.integrations = store.db.integrations.filter(item => !(item.userId === req.user!.id && item.provider === 'woocommerce'));
+  if (store.db.integrations.length !== before) store.scheduleSave();
+  res.json({ disconnected: true });
+});
+
+
+app.post('/api/integrations/shopify/connect', requireAuth, async (req: AuthedRequest, res) => {
+  const rate = integrationLimiter.check(`integration:${req.user!.id}`);
+  setRateLimitHeaders(res, rate);
+  if (!rate.allowed) { res.status(429).json({ error: 'Demasiadas tentativas. Tenta novamente dentro de um minuto.' }); return; }
+  if (!integrationEncryptionKey()) { res.status(503).json({ error: 'Falta configurar EMBER_INTEGRATION_ENCRYPTION_KEY no servidor.', code: 'INTEGRATION_ENCRYPTION_NOT_CONFIGURED' }); return; }
+  const shopDomain = typeof req.body?.shopDomain === 'string' ? normalizeShopifyDomain(req.body.shopDomain) : null;
+  const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+  if (!shopDomain || !token.startsWith('shpat_') || token.length < 20 || token.length > 300) {
+    res.status(400).json({ error: 'Indica o domínio *.myshopify.com e um Admin API access token (shpat_) válido.' }); return;
+  }
+  try {
+    const result = await callShopify(shopDomain, token, 'query { shop { name myshopifyDomain } }');
+    if (result.status === 401 || result.status === 403) { res.status(400).json({ error: 'A Shopify rejeitou o token. Confirma o token e a permissão read_orders.' }); return; }
+    const shop = result.payload.data?.shop as { name?: string; myshopifyDomain?: string } | undefined;
+    if (result.status < 200 || result.status >= 300 || !shop?.myshopifyDomain || result.payload.errors?.length) {
+      res.status(502).json({ error: 'Não foi possível validar a loja Shopify. Confirma o domínio e as permissões da app.' }); return;
+    }
+    const now = new Date().toISOString();
+    const existing = getUserIntegration(req.user!.id, 'shopify');
+    const record: StoredIntegration = {
+      id: existing?.id || createId('int'),
+      userId: req.user!.id,
+      provider: 'shopify',
+      encryptedSecret: encryptIntegrationSecret(JSON.stringify({ shopDomain, token })),
+      metadata: { shopDomain, shopName: String(shop.name || shopDomain), verified: 'true' },
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
+    };
+    if (existing) Object.assign(existing, record); else store.db.integrations.push(record);
+    store.scheduleSave();
+    res.json({ connected: true, shopDomain, shopName: String(shop.name || shopDomain) });
+  } catch (error) {
+    console.error('[integrations] Shopify connect failed:', error);
+    res.status(502).json({ error: 'Não foi possível contactar a Shopify. Verifica o domínio e tenta novamente.' });
+  }
+});
+
+app.get('/api/integrations/shopify/orders', requireAuth, async (req: AuthedRequest, res) => {
+  const rate = integrationLimiter.check(`integration_read:${req.user!.id}`);
+  setRateLimitHeaders(res, rate);
+  if (!rate.allowed) { res.status(429).json({ error: 'Demasiadas sincronizações. Tenta novamente dentro de um minuto.' }); return; }
+  const record = getUserIntegration(req.user!.id, 'shopify');
+  if (!record) { res.status(404).json({ error: 'A loja Shopify ainda não está ligada.' }); return; }
+  try {
+    const credentials = JSON.parse(decryptIntegrationSecret(record.encryptedSecret)) as { shopDomain: string; token: string };
+    const query = `query EmberOrders($first: Int!) {
+      orders(first: $first, sortKey: CREATED_AT, reverse: true) {
+        edges { node {
+          id name createdAt cancelledAt displayFinancialStatus
+          totalPriceSet { shopMoney { amount currencyCode } }
+          lineItems(first: 50) { edges { node {
+            title quantity
+            discountedTotalSet { shopMoney { amount currencyCode } }
+          } } }
+        } }
+      }
+    }`;
+    const result = await callShopify(credentials.shopDomain, credentials.token, query, { first: 50 });
+    if (result.status === 401 || result.status === 403) { res.status(502).json({ error: 'A Shopify recusou o acesso. Verifica se o token continua ativo.' }); return; }
+    const edges = result.payload.data?.orders?.edges;
+    if (result.status < 200 || result.status >= 300 || !Array.isArray(edges) || result.payload.errors?.length) {
+      res.status(502).json({ error: 'Não foi possível sincronizar encomendas Shopify.' }); return;
+    }
+    const orders = edges.map((edge: any) => {
+      const order = edge?.node || {};
+      const money = order.totalPriceSet?.shopMoney || {};
+      const itemEdges = Array.isArray(order.lineItems?.edges) ? order.lineItems.edges : [];
+      return {
+        id: String(order.id || order.name || ''),
+        amount: Math.max(0, Number(money.amount) || 0),
+        currency: String(money.currencyCode || 'unknown').toLowerCase(),
+        createdAt: typeof order.createdAt === 'string' ? order.createdAt : '',
+        status: order.cancelledAt ? 'cancelled' : String(order.displayFinancialStatus || 'unknown').toLowerCase(),
+        products: itemEdges.slice(0, 50).map((itemEdge: any) => {
+          const item = itemEdge?.node || {};
+          const itemMoney = item.discountedTotalSet?.shopMoney || {};
+          return {
+            name: typeof item.title === 'string' ? item.title.slice(0, 120) : 'Produto Shopify',
+            quantity: Math.max(1, Math.min(1000, Number(item.quantity) || 1)),
+            revenue: Math.max(0, Number(itemMoney.amount) || 0),
+          };
+        }),
+      };
+    });
+    res.json({ orders, shopDomain: credentials.shopDomain });
+  } catch (error) {
+    console.error('[integrations] Shopify orders failed:', error);
+    res.status(502).json({ error: 'Falha ao consultar encomendas Shopify.' });
+  }
+});
+
+app.delete('/api/integrations/shopify', requireAuth, (req: AuthedRequest, res) => {
+  const before = store.db.integrations.length;
+  store.db.integrations = store.db.integrations.filter(item => !(item.userId === req.user!.id && item.provider === 'shopify'));
+  if (store.db.integrations.length !== before) store.scheduleSave();
+  res.json({ disconnected: true });
+});
+
+app.get('/api/integrations', requireAuth, (req: AuthedRequest, res) => {
+  const integrations = store.db.integrations.filter(item => item.userId === req.user!.id).map(item => ({
+    provider: item.provider,
+    connected: true,
+    metadata: item.metadata,
+    updatedAt: item.updatedAt,
+  }));
+  res.json({ integrations, encryptionConfigured: Boolean(integrationEncryptionKey()) });
+});
+
+app.post('/api/integrations/printify/connect', requireAuth, async (req: AuthedRequest, res) => {
+  const rate = integrationLimiter.check(`integration:${req.user!.id}`);
+  setRateLimitHeaders(res, rate);
+  if (!rate.allowed) { res.status(429).json({ error: 'Demasiadas tentativas. Tenta novamente dentro de um minuto.' }); return; }
+  if (!integrationEncryptionKey()) {
+    res.status(503).json({ error: 'Falta configurar EMBER_INTEGRATION_ENCRYPTION_KEY no servidor (mínimo 32 caracteres).', code: 'INTEGRATION_ENCRYPTION_NOT_CONFIGURED' });
+    return;
+  }
+  const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+  if (token.length < 20 || token.length > 3000 || token.split('').some((char: string) => char.charCodeAt(0) <= 32)) {
+    res.status(400).json({ error: 'O token Printify não parece válido. Confirma que copiaste o token completo.' });
+    return;
+  }
+  try {
+    const response = await callPrintify(token, 'shops.json');
+    if (!response.ok) {
+      res.status(response.status === 401 || response.status === 403 ? 400 : 502).json({ error: response.status === 401 || response.status === 403 ? 'A Printify rejeitou o token. Confirma-o e verifica as permissões.' : 'A Printify não está disponível neste momento.' });
+      return;
+    }
+    const shops = await response.json() as Array<{ id: number | string; title?: string; sales_channel?: string }>;
+    if (!Array.isArray(shops)) { res.status(502).json({ error: 'Resposta inesperada da Printify.' }); return; }
+    const now = new Date().toISOString();
+    const existing = getUserIntegration(req.user!.id, 'printify');
+    const record: StoredIntegration = {
+      id: existing?.id || createId('int'),
+      userId: req.user!.id,
+      provider: 'printify',
+      encryptedSecret: encryptIntegrationSecret(token),
+      metadata: { shopCount: String(shops.length), shopNames: shops.slice(0, 5).map(shop => String(shop.title || shop.id)).join(', ') },
+      createdAt: existing?.createdAt || now,
+      updatedAt: now,
+    };
+    if (existing) Object.assign(existing, record); else store.db.integrations.push(record);
+    store.scheduleSave();
+    res.json({ connected: true, shops: shops.map(shop => ({ id: String(shop.id), title: String(shop.title || 'Printify shop'), salesChannel: String(shop.sales_channel || '') })) });
+  } catch (error) {
+    console.error('[integrations] Printify connect failed:', error);
+    res.status(502).json({ error: 'Não foi possível contactar a Printify. Tenta novamente.' });
+  }
+});
+
+app.get('/api/integrations/printify/shops', requireAuth, async (req: AuthedRequest, res) => {
+  const record = getUserIntegration(req.user!.id, 'printify');
+  if (!record) { res.status(404).json({ error: 'A conta Printify ainda não está ligada.' }); return; }
+  try {
+    const response = await callPrintify(decryptIntegrationSecret(record.encryptedSecret), 'shops.json');
+    if (!response.ok) { res.status(response.status === 401 ? 401 : 502).json({ error: 'Não foi possível obter as lojas Printify.' }); return; }
+    const shops = await response.json();
+    res.json({ shops });
+  } catch (error) {
+    console.error('[integrations] Printify shops failed:', error);
+    res.status(502).json({ error: 'Falha ao consultar as lojas Printify.' });
+  }
+});
+
+app.get('/api/integrations/printify/shops/:shopId/orders', requireAuth, async (req: AuthedRequest, res) => {
+  const record = getUserIntegration(req.user!.id, 'printify');
+  if (!record) { res.status(404).json({ error: 'A conta Printify ainda não está ligada.' }); return; }
+  const shopId = String(req.params.shopId || '');
+  if (!shopId || shopId.length > 20 || !shopId.split('').every(char => char >= '0' && char <= '9')) { res.status(400).json({ error: 'ID de loja inválido.' }); return; }
+  try {
+    const token = decryptIntegrationSecret(record.encryptedSecret);
+    const shopsResponse = await callPrintify(token, 'shops.json');
+    if (!shopsResponse.ok) { res.status(502).json({ error: 'Não foi possível validar a loja Printify.' }); return; }
+    const shops = await shopsResponse.json() as Array<{ id: number | string }>;
+    if (!Array.isArray(shops) || !shops.some(shop => String(shop.id) === shopId)) { res.status(404).json({ error: 'Esta loja não pertence à conta Printify ligada.' }); return; }
+    const response = await callPrintify(token, `shops/${shopId}/orders.json?page=1&limit=50`);
+    if (!response.ok) { res.status(502).json({ error: 'Não foi possível obter as encomendas Printify.' }); return; }
+    const payload = await response.json() as { data?: Array<Record<string, unknown>> } | Array<Record<string, unknown>>;
+    const rawOrders = Array.isArray(payload) ? payload : Array.isArray(payload.data) ? payload.data : [];
+    const orders = rawOrders.slice(0, 50).map(order => {
+      const lineItems = Array.isArray(order.line_items) ? order.line_items as Array<Record<string, unknown>> : [];
+      return {
+        id: String(order.id || ''),
+        amount: Math.max(0, Number(order.total_price) || 0) / 100,
+        createdAt: typeof order.created_at === 'string' ? order.created_at : '',
+        status: typeof order.status === 'string' ? order.status : 'unknown',
+        products: lineItems.slice(0, 30).map(line => {
+          const metadata = line.metadata && typeof line.metadata === 'object' ? line.metadata as Record<string, unknown> : {};
+          const quantity = Math.max(1, Math.min(1000, Number(line.quantity) || 1));
+          return {
+            name: typeof metadata.title === 'string' ? metadata.title.slice(0, 120) : 'Produto Printify',
+            quantity,
+            revenue: Math.max(0, Number(metadata.price) || 0) / 100 * quantity,
+          };
+        }),
+      };
+    });
+    res.json({ orders });
+  } catch (error) {
+    console.error('[integrations] Printify orders failed:', error);
+    res.status(502).json({ error: 'Falha ao consultar encomendas Printify.' });
+  }
+});
+
+app.delete('/api/integrations/printify', requireAuth, (req: AuthedRequest, res) => {
+  const before = store.db.integrations.length;
+  store.db.integrations = store.db.integrations.filter(item => !(item.userId === req.user!.id && item.provider === 'printify'));
+  if (store.db.integrations.length !== before) store.scheduleSave();
+  res.json({ disconnected: true });
 });
 
 // ========================
@@ -2540,7 +3236,8 @@ app.use('/api', (_req, res) => {
 const httpServer = http.createServer(app);
 const wss = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD_BYTES });
 
-httpServer.on('upgrade', (req, socket, head) => {
+if (options.enableWebSockets !== false) {
+  httpServer.on('upgrade', (req, socket, head) => {
   if (shuttingDown) {
     socket.write(
       'HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nServer shutting down'
@@ -2577,10 +3274,11 @@ httpServer.on('upgrade', (req, socket, head) => {
     wss.emit('connection', ws, req);
   });
 });
+  }
 
 let socketIdSeq = 0;
 
-const heartbeatTimer = setInterval(() => {
+const heartbeatTimer = options.enableWebSockets === false ? null : setInterval(() => {
   for (const client of wss.clients) {
     if (client.readyState !== WebSocket.OPEN) continue;
     const meta = socketMeta.get(client);
@@ -2600,7 +3298,7 @@ const heartbeatTimer = setInterval(() => {
     }
   }
 }, heartbeatIntervalMs);
-heartbeatTimer.unref?.();
+heartbeatTimer?.unref?.();
 
 wss.on('connection', (ws, req) => {
   const socketId = `sock_${++socketIdSeq}`;
@@ -2869,7 +3567,7 @@ wss.on('connection', (ws, req) => {
     const shouldFlush = closeOptions.flush !== false;
 
     closePromise = (async () => {
-      clearInterval(heartbeatTimer);
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
       for (const timer of revokeTimers) clearTimeout(timer);
       revokeTimers.clear();
       limiters.disposeAll();
