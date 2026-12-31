@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Link2, RefreshCw, ShieldCheck, Unplug } from 'lucide-react';
 import { api } from '../lib/api.ts';
 
@@ -15,19 +15,28 @@ export default function StoreIntegrations({ canManage, projectId, onSynced }: { 
   const [consumerSecret, setConsumerSecret] = useState('');
   const [busy, setBusy] = useState<Provider | 'load' | null>('load');
   const [notice, setNotice] = useState('');
+  const lastSyncRef = useRef<Record<string, string | null>>({});
 
   const refresh = useCallback(async () => {
     setBusy('load');
     try {
       const result = await api.getBusinessIntegrations(projectId);
+      const changed = result.integrations.some(item => {
+        const key = `${projectId || 'default'}:${item.provider}`;
+        const previous = lastSyncRef.current[key];
+        lastSyncRef.current[key] = item.lastSyncedAt;
+        return previous !== undefined && previous !== item.lastSyncedAt && item.lastSyncedAt !== null;
+      });
       setIntegrations(result.integrations);
       setEncryptionConfigured(result.encryptionConfigured);
+      if (changed) await onSynced();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Não foi possível carregar as integrações.');
     } finally { setBusy(null); }
-  }, [projectId]);
+  }, [projectId, onSynced]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { const timer = window.setInterval(() => { void refresh(); }, 60_000); return () => window.clearInterval(timer); }, [refresh]);
 
   const byProvider = (name: Provider) => integrations.find(item => item.provider === name);
   const connect = async (event: React.FormEvent) => {
