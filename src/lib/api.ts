@@ -153,10 +153,10 @@ export const api = {
       signal: AbortSignal.timeout(180_000),
     }),
 
-  chatWithBusinessAI: (messages: Array<{ role: 'user' | 'model'; content: string }>) =>
+  chatWithBusinessAI: (messages: Array<{ role: 'user' | 'model'; content: string }>, projectId?: string) =>
     request<{ reply: string; provider: 'gemini' }>('/api/business/ai/chat', {
       method: 'POST',
-      body: JSON.stringify({ messages }),
+      body: JSON.stringify({ messages, projectId }),
       // Prevent a stalled upstream AI request from leaving the chat waiting forever.
       signal: AbortSignal.timeout(35_000),
     }),
