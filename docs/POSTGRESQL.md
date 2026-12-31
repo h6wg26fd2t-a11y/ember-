@@ -1,19 +1,27 @@
 # PostgreSQL production persistence
 
-EMBER uses PostgreSQL as its durable production snapshot and upload-blob store. The existing JSON store remains the in-process working store and local atomic recovery copy.
+EMBER uses PostgreSQL as its external snapshot and upload-blob store. The existing JSON store remains the in-process working store and local atomic recovery copy. This adapter currently supports one application instance per database; it is not a multi-instance transactional data layer.
 
 ## Required production configuration
 
 Set these environment variables on the server service:
 
 - `NODE_ENV=production`
-- `DATABASE_URL`: the PostgreSQL connection string for the service's database.
+- `DATABASE_URL`: the PostgreSQL connection string for the configured database.
 - `PORT`: supplied by the hosting platform; EMBER defaults to 3000 when absent.
 - `EMBER_DATA_DIR` (optional): local directory for the atomic JSON snapshot and backup files.
 
-The server requires `DATABASE_URL` in production and deliberately refuses to start in production without it. Local development may omit it and use JSON storage.
+The server requires `DATABASE_URL` in production and deliberately refuses to start without it. Local development may omit it and use JSON storage.
 
-For the current Render Blueprint, `DATABASE_URL` is a manual secret (`sync: false`) so Render does not create an expiring Free PostgreSQL database or incur a database charge. Create a Neon project on its Free plan, copy its pooled PostgreSQL connection string, and enter it as `DATABASE_URL` in the Render service Environment page. Neon Free currently includes 1 GB storage, 100 compute-hours and 5 GB public network transfer per project per month; compute scales to zero after 5 minutes. If a monthly quota is exhausted, database compute or network access can be suspended until the next billing period. These limits make it suitable for a small demo, not a production availability guarantee. Keep independent exports of important data. Never commit the connection string to Git.
+Never commit the connection string or any database credential to Git. Configure it only as a secret in the hosting provider's environment settings.
+
+## Current Render deployment warning
+
+The current deployment uses Render's Free PostgreSQL instance. Render Free PostgreSQL is temporary: the current instance is scheduled to expire on **27 January 2027**. The database and its contents must not be treated as permanent storage after that date. Do not assume that the service's local filesystem is a backup: the Render web service uses an ephemeral filesystem, and a sleeping/restarted instance can lose local files.
+
+No external database provider is required by this repository's code. Do not create or connect a separate database provider without an explicit product/owner decision. Before the Render database expires, export and verify a complete database backup and restore plan, or explicitly choose a replacement persistence provider. Until then, avoid importing irreplaceable business data and keep independent exports of important workspace data.
+
+The Free web service can spin down after inactivity. This affects availability and response latency, but it does not extend the database's expiry.
 
 ## Startup and persistence flow
 
@@ -29,7 +37,8 @@ The `/healthz` endpoint reports process liveness. The `/readyz` endpoint returns
 
 ## Operational constraints
 
-- Run one application instance against a given EMBER database for now. The snapshot uses a single revision row and rejects stale writes; multi-instance concurrent writes need a transactional database-backed store rather than this snapshot adapter.
-- The snapshot is queued after the local atomic JSON flush, not committed in the same transaction as each HTTP mutation. A sudden process or host loss can therefore leave a very small window of recent state not yet copied to PostgreSQL. Upload bytes are committed before upload success is returned.
-- Back up PostgreSQL independently. The local JSON backup is useful for recovery but is not a substitute for a database backup.
+- Run one application instance against a given EMBER database. The snapshot uses a single revision row and rejects stale writes; multi-instance concurrent writes require a transactional database-backed store rather than this snapshot adapter.
+- The snapshot is queued after the local atomic store flush, not committed in the same transaction as each HTTP mutation. A sudden process or host loss can therefore leave a small window of recent state not yet copied to PostgreSQL. Upload bytes are committed before upload success is returned.
+- A CSV export of sales is not a complete workspace/database backup. Backups must include the complete state and upload blobs, and a restore must be tested before relying on them.
+- Back up PostgreSQL independently. The local JSON copy is useful for recovery while the instance exists, but it is not a substitute for an independent database backup.
 - The database migration is idempotent and runs at startup. No destructive migration is performed.
