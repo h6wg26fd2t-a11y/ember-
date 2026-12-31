@@ -4,10 +4,11 @@ import { api } from '../lib/api.ts';
 
 type Project = { id: string; name: string; description: string; type: string; status: string; createdAt: string };
 type Goal = { id: string; workspaceId: string; projectId: string; title: string; target: number; currency: string; dueDate: string | null; createdAt: string; updatedAt: string };
-type Props = { initialProjects: Project[]; onProjectsChange: (projects: Project[]) => void; onGoalsChange: (goals: Goal[]) => void };
+type Props = { initialProjects: Project[]; initialGoals: Goal[]; onProjectsChange: (projects: Project[]) => void; onGoalsChange: (goals: Goal[]) => void };
 
-export default function BusinessProjectsPanel({ initialProjects, onProjectsChange, onGoalsChange }: Props) {
+export default function BusinessProjectsPanel({ initialProjects, initialGoals, onProjectsChange, onGoalsChange }: Props) {
   const [projects, setProjects] = useState<Project[]>(initialProjects || []);
+  const [goals, setGoals] = useState<Goal[]>(initialGoals || []);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -19,6 +20,7 @@ export default function BusinessProjectsPanel({ initialProjects, onProjectsChang
   const [error, setError] = useState('');
 
   useEffect(() => { setProjects(initialProjects || []); }, [initialProjects]);
+  useEffect(() => { setGoals(initialGoals || []); }, [initialGoals]);
 
   async function createProject(event: React.FormEvent) {
     event.preventDefault();
@@ -29,7 +31,7 @@ export default function BusinessProjectsPanel({ initialProjects, onProjectsChang
     try {
       const result = await api.completeBusinessOnboarding({ projectName: name.trim(), description: description.trim(), projectType: type, goalTitle: goalTitle.trim() || 'Meta inicial', goalTarget: target, dueDate });
       const next = result.projects || [];
-      setProjects(next); onProjectsChange(next); onGoalsChange(result.goals || []);
+      setProjects(next); onProjectsChange(next); setGoals(result.goals || []); onGoalsChange(result.goals || []);
       setName(''); setDescription(''); setGoalTitle('Atingir a primeira meta de receita'); setGoalTarget('1000'); setDueDate(''); setOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Não foi possível criar o projeto. Tenta novamente.');
@@ -56,7 +58,7 @@ export default function BusinessProjectsPanel({ initialProjects, onProjectsChang
       <button type="submit" disabled={busy} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#557b5d] px-5 text-xs font-semibold text-white disabled:opacity-50">{busy ? 'A criar…' : 'Criar projeto'} <Sparkles size={14}/></button>
     </form>}
     <div className="mt-5 grid gap-3 sm:grid-cols-2">
-      {projects.map(project => <article key={project.id} className="rounded-xl border border-white/[.07] bg-black/20 p-4"><div className="flex items-center justify-between gap-3"><div className="min-w-0"><h3 className="truncate text-sm font-medium text-neutral-100">{project.name}</h3><p className="mt-1 text-[10px] text-neutral-500">{project.type}</p></div><span className="rounded-full border border-[#789b80]/20 bg-[#789b80]/[.08] px-2 py-1 text-[9px] text-[#a9c5ad]">{project.status === 'active' ? 'Ativo' : project.status}</span></div>{project.description && <p className="mt-3 text-xs leading-5 text-neutral-400">{project.description}</p>}</article>)}
+      {projects.map(project => { const projectGoals = goals.filter(goal => goal.projectId === project.id); return <article key={project.id} className="rounded-xl border border-white/[.07] bg-black/20 p-4"><div className="flex items-center justify-between gap-3"><div className="min-w-0"><h3 className="truncate text-sm font-medium text-neutral-100">{project.name}</h3><p className="mt-1 text-[10px] text-neutral-500">{project.type}</p></div><span className="rounded-full border border-[#789b80]/20 bg-[#789b80]/[.08] px-2 py-1 text-[9px] text-[#a9c5ad]">{project.status === 'active' ? 'Ativo' : project.status}</span></div>{project.description && <p className="mt-3 text-xs leading-5 text-neutral-400">{project.description}</p>}{projectGoals.map(goal => <div key={goal.id} className="mt-3 rounded-lg border border-white/[.06] bg-white/[.025] p-3"><p className="text-[10px] text-neutral-500">Meta inicial</p><p className="mt-1 text-xs text-neutral-200">{goal.title}</p><p className="mt-1 text-[10px] text-[#a9c5ad]">Objetivo: {new Intl.NumberFormat('pt-PT',{style:'currency',currency:goal.currency || 'EUR'}).format(goal.target)}</p>{goal.dueDate && <p className="mt-1 text-[10px] text-neutral-500">Prazo: {new Date(goal.dueDate + 'T00:00:00').toLocaleDateString('pt-PT')}</p>}</div>)}</article>; })}
       {!projects.length && <div className="rounded-xl border border-dashed border-white/10 p-5 text-xs text-neutral-500 sm:col-span-2">Ainda não tens projetos. Cria o primeiro aqui.</div>}
     </div>
     <p className="mt-4 text-[10px] leading-5 text-neutral-600">Podes adicionar novos projetos sempre que quiseres. A criação e organização de projetos está disponível gratuitamente.</p>
