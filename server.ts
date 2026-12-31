@@ -222,6 +222,7 @@ export function createEmberServer(options: CreateEmberServerOptions = {}) {
   const conversationCreateLimiter = limiters.create({ max: 20, windowMs: 60_000 });
   const userSearchLimiter = limiters.create({ max: 30, windowMs: 60_000 });
   const publicOrderLimiter = limiters.create({ max: 8, windowMs: 15 * 60_000 });
+  const websitePublishLimiter = limiters.create({ max: 6, windowMs: 15 * 60_000 });
 
   // WebSocket event throttlers
   const wsSocketFrameLimiter = limiters.create({ max: 150, windowMs: 10_000 });
@@ -1662,6 +1663,9 @@ function renderPublishedBusinessWebsite(draft: Record<string, unknown>, siteSlug
 app.post('/api/business/website/publish', requireAuth, (req: AuthedRequest, res) => {
   const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
   if (!membership || !['owner', 'admin'].includes(membership.role)) return res.status(403).json({ error: 'Só o proprietário ou um administrador pode publicar o website.' });
+  const publishLimit = websitePublishLimiter.check('website-publish:' + req.user!.id);
+  setRateLimitHeaders(res, publishLimit);
+  if (!publishLimit.allowed) return res.status(429).json({ error: 'Atingiste o limite de publicações. Aguarda 15 minutos antes de tentar novamente.' });
   const draft = req.body?.draft;
   if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return res.status(400).json({ error: 'O rascunho do website é inválido.' });
   const brand = typeof draft.brand === 'string' ? draft.brand.trim().slice(0, 50) : '';
