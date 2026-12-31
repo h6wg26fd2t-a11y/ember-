@@ -5,7 +5,7 @@ import { shouldOpenWebsiteStudio } from './businessAiIntent.ts';
 
 type ChatMessage = { role: 'user' | 'model'; content: string };
 const starters = [
-  'Analisa esta ideia de negócio.',
+  'Com base nos meus dados, qual é a prioridade desta semana?',
   'Como posso conseguir os primeiros clientes?',
   'Ajuda-me a melhorar as vendas.',
   'Quero criar o website da minha marca.',
