@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Layers3, Plus, Sparkles } from 'lucide-react';
+import { Layers3, Plus, Search, Sparkles, X } from 'lucide-react';
 import { api } from '../lib/api.ts';
 
 type Project = { id: string; name: string; description: string; type: string; status: string; createdAt: string };
@@ -18,6 +18,14 @@ export default function BusinessProjectsPanel({ initialProjects, initialGoals, o
   const [dueDate, setDueDate] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'paused' | 'completed'>('all');
+
+  const filteredProjects = projects.filter(project => {
+    const normalizedQuery = query.trim().toLocaleLowerCase('pt-PT');
+    const matchesQuery = !normalizedQuery || [project.name, project.type, project.description].some(value => value.toLocaleLowerCase('pt-PT').includes(normalizedQuery));
+    return matchesQuery && (statusFilter === 'all' || project.status === statusFilter);
+  });
 
   useEffect(() => { setProjects(initialProjects || []); }, [initialProjects]);
   useEffect(() => { setGoals(initialGoals || []); }, [initialGoals]);
@@ -60,6 +68,7 @@ export default function BusinessProjectsPanel({ initialProjects, initialGoals, o
     <div className="mt-5 grid gap-3 sm:grid-cols-2">
       {projects.map(project => { const projectGoals = goals.filter(goal => goal.projectId === project.id); return <article key={project.id} className="rounded-xl border border-white/[.07] bg-black/20 p-4"><div className="flex items-center justify-between gap-3"><div className="min-w-0"><h3 className="truncate text-sm font-medium text-neutral-100">{project.name}</h3><p className="mt-1 text-[10px] text-neutral-500">{project.type}</p></div><span className="rounded-full border border-[#789b80]/20 bg-[#789b80]/[.08] px-2 py-1 text-[9px] text-[#a9c5ad]">{project.status === 'active' ? 'Ativo' : project.status}</span></div>{project.description && <p className="mt-3 text-xs leading-5 text-neutral-400">{project.description}</p>}{projectGoals.map(goal => <div key={goal.id} className="mt-3 rounded-lg border border-white/[.06] bg-white/[.025] p-3"><p className="text-[10px] text-neutral-500">Meta inicial</p><p className="mt-1 text-xs text-neutral-200">{goal.title}</p><p className="mt-1 text-[10px] text-[#a9c5ad]">Objetivo: {new Intl.NumberFormat('pt-PT',{style:'currency',currency:goal.currency || 'EUR'}).format(goal.target)}</p>{goal.dueDate && <p className="mt-1 text-[10px] text-neutral-500">Prazo: {new Date(goal.dueDate + 'T00:00:00').toLocaleDateString('pt-PT')}</p>}</div>)}</article>; })}
       {!projects.length && <div className="rounded-xl border border-dashed border-white/10 p-5 text-xs text-neutral-500 sm:col-span-2">Ainda não tens projetos. Cria o primeiro aqui.</div>}
+      {projects.length > 0 && filteredProjects.length === 0 && <div className="rounded-xl border border-dashed border-white/10 p-5 text-xs text-neutral-500 sm:col-span-2">Não encontrámos projetos com estes filtros. <button type="button" onClick={() => { setQuery(''); setStatusFilter('all'); }} className="ml-1 text-[#a9c5ad] underline underline-offset-2">Limpar filtros</button></div>}
     </div>
     <p className="mt-4 text-[10px] leading-5 text-neutral-600">Podes adicionar novos projetos sempre que quiseres. A criação e organização de projetos está disponível gratuitamente.</p>
   </section>;
