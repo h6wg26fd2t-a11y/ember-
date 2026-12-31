@@ -58,13 +58,13 @@ bun run db:backup -- ./secure-backups/ember-$(date -u +%Y%m%dT%H%M%SZ).dump
 bun run db:backup:verify -- ./secure-backups/[backup-file].dump
 ```
 
-The backup command creates a custom-format `.dump` archive and a matching `.manifest.json` sidecar. It checks that `pg_dump` completed and that `pg_restore --list` can read the archive, then records its byte size and SHA-256 checksum. Both files are created with owner-only permissions where supported. The archive contains sensitive account and business data, including password hashes, session records and encrypted integration credentials; protect it as a secret and store it outside the Render service's ephemeral filesystem.
+The backup command creates a custom-format `.dump` archive and a matching `.manifest.json` sidecar. It checks that `pg_dump` completed, that `pg_restore --list` can read the archive, and that the archive actually contains table data for both `public.ember_state` and `public.ember_uploads`, then records its byte size and SHA-256 checksum. Both files are created with owner-only permissions where supported. The archive contains sensitive account and business data, including password hashes, session records and encrypted integration credentials; protect it as a secret and store it outside the Render service's ephemeral filesystem.
 
 The commands do not change the source database. They do not configure IP allowlists or create paid infrastructure. If external connectivity is unavailable, stop and use the hosting provider's supported backup/export workflow rather than weakening network restrictions.
 
 ## Restore verification
 
-Restore only into a **separate, empty PostgreSQL database**. The command checks the archive checksum, validates the PostgreSQL archive, refuses to restore into the same database as `DATABASE_URL`, and refuses any target containing user tables. It never uses `--clean`, never drops existing objects, and performs the restore in one transaction.
+Restore only into a **separate, empty PostgreSQL database**. The command checks the archive checksum, validates the PostgreSQL archive, refuses to restore into the same database as `DATABASE_URL`, and refuses any target containing user-created schemas, relations, functions or extensions. It never uses `--clean`, never drops existing objects, and performs the restore in one transaction.
 
 ```bash
 export EMBER_RESTORE_DATABASE_URL='[connection URL for a separate empty test database]'
