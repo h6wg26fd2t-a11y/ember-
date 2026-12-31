@@ -1093,11 +1093,13 @@ function resolveBusinessProject(workspaceId: string, requestedProjectId: unknown
 }
 function getProjectSales(workspaceId:string,projectId:string|null){
  const primary=store.db.businessProjects.filter(x=>x.workspaceId===workspaceId).sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt))[0]?.id??null;
- return store.db.businessSales.find(x=>x.workspaceId===workspaceId&&(x.projectId?x.projectId===projectId:primary===projectId))??null;
+ const records=store.db.businessSales.filter(x=>x.workspaceId===workspaceId);
+ return records.find(x=>x.projectId===projectId&&Boolean(x.projectId)) ?? (primary===projectId ? records.find(x=>!x.projectId) : undefined) ?? null;
 }
 function getProjectAutomation(workspaceId:string,projectId:string|null){
  const primary=store.db.businessProjects.filter(x=>x.workspaceId===workspaceId).sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt))[0]?.id??null;
- return store.db.businessAutomations.find(x=>x.workspaceId===workspaceId&&(x.projectId?x.projectId===projectId:primary===projectId));
+ const records=store.db.businessAutomations.filter(x=>x.workspaceId===workspaceId);
+ return records.find(x=>x.projectId===projectId&&Boolean(x.projectId)) ?? (primary===projectId ? records.find(x=>!x.projectId) : undefined);
 }
 
 function getStoreProvider(value: unknown): StoreProvider | null {
@@ -1300,7 +1302,9 @@ app.post('/api/business/sales/import', requireAuth, (req: AuthedRequest, res) =>
     importedAt: new Date().toISOString(),
     rows: preview.rows,
   };
-  const existingIndex = store.db.businessSales.findIndex((item) => item.workspaceId === access.workspace.id && (item.projectId ?? null) === (resolved.project?.id ?? null));
+  const primaryProjectId = store.db.businessProjects.filter((item) => item.workspaceId === access.workspace.id).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))[0]?.id ?? null;
+  const targetProjectId = resolved.project?.id ?? null;
+  const existingIndex = store.db.businessSales.findIndex((item) => item.workspaceId === access.workspace.id && (item.projectId === targetProjectId || (!item.projectId && targetProjectId === primaryProjectId)));
   if (existingIndex >= 0) store.db.businessSales[existingIndex] = dataset;
   else store.db.businessSales.push(dataset);
   // Decisions and reports describe a specific imported dataset; never carry them into a replacement import.
