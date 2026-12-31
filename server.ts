@@ -1669,6 +1669,22 @@ app.post('/api/business/ads/image/generate', requireAuth, async (req: AuthedRequ
 function websiteEscape(value: unknown): string {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
 }
+function collectPublishedUploadFilenames(value: unknown, found = new Set<string>(), depth = 0): Set<string> {
+  if (depth > 20 || found.size >= 100) return found;
+  if (typeof value === 'string') {
+    const filename = extractUploadFilename(value);
+    if (filename) found.add(filename);
+    return found;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value.slice(0, 500)) collectPublishedUploadFilenames(item, found, depth + 1);
+    return found;
+  }
+  if (value && typeof value === 'object') {
+    for (const item of Object.values(value as Record<string, unknown>).slice(0, 500)) collectPublishedUploadFilenames(item, found, depth + 1);
+  }
+  return found;
+}
 function renderPublishedBusinessWebsite(draft: Record<string, unknown>, siteSlug = ''): string {
   const brand = websiteEscape(draft.brand || 'O meu negócio');
   const category = websiteEscape(draft.category);
@@ -1686,7 +1702,12 @@ function renderPublishedBusinessWebsite(draft: Record<string, unknown>, siteSlug
   const valueDescription = websiteEscape(draft.valueDescription || draft.offer || 'Uma experiência simples, com atenção ao que realmente importa.');
   const closingHeadline = websiteEscape(draft.closingHeadline || 'Vamos começar?');
   const closingDescription = websiteEscape(draft.closingDescription || 'Descobre o que preparámos para ti.');
-  const safeImageUrl = (value: unknown): string => { if (typeof value !== 'string' || value.length > 500) return ''; try { const parsed = new URL(value); return parsed.protocol === 'https:' ? parsed.href : ''; } catch { return ''; } };
+  const safeImageUrl = (value: unknown): string => {
+    if (typeof value !== 'string' || value.length > 500) return '';
+    const uploadFilename = extractUploadFilename(value);
+    if (uploadFilename && siteSlug) return `/site/${encodeURIComponent(siteSlug)}/assets/${encodeURIComponent(uploadFilename)}`;
+    try { const parsed = new URL(value); return parsed.protocol === 'https:' ? parsed.href : ''; } catch { return ''; }
+  };
   const heroImage = safeImageUrl(draft.heroImageUrl);
   const heroLayout = ['split', 'centered', 'image-first'].includes(String(draft.heroLayout)) ? String(draft.heroLayout) : 'split';
   const heroImagePosition = ['center', 'top', 'bottom'].includes(String(draft.heroImagePosition)) ? String(draft.heroImagePosition) : 'center';
@@ -1738,6 +1759,34 @@ app.post('/api/business/website/publish', requireAuth, (req: AuthedRequest, res)
   res.setHeader('Cache-Control', 'no-store');
   return res.json({ ok: true, slug, url: '/site/' + slug, publishedAt });
 });
+app.get('/site/:slug/assets/:filename', async (req, res) => {
+  const slug = String(req.params.slug || '').toLowerCase();
+  const filename = String(req.params.filename || '');
+  if (!/^[a-f0-9-]{36}\\.(?:png|jpg|webp|gif)$/i.test(filename)) return res.status(404).end();
+  const published = store.db.businessWebsiteDrafts.find((item) => item.publishedSlug === slug && item.publishedHtml);
+  if (!published || !collectPublishedUploadFilenames(published.draft).has(filename)) return res.status(404).end();
+  const upload = store.db.uploads.find((item) => item.filename === filename && item.mimeType.startsWith('image/'));
+  if (!upload) return res.status(404).end();
+  const workspace = store.db.businessWorkspaces.find((item) => item.id === published.workspaceId);
+  const uploaderBelongsToWorkspace = Boolean(workspace && (workspace.ownerId === upload.uploaderId || store.db.businessWorkspaceMembers.some((member) => member.workspaceId === workspace.id && member.userId === upload.uploaderId)));
+  if (!uploaderBelongsToWorkspace) return res.status(404).end();
+  const resolved = path.resolve(store.uploadsDir, filename);
+  if (!resolved.startsWith(store.uploadsDir + path.sep)) return res.status(404).end();
+  res.setHeader('Content-Type', upload.mimeType);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  if (fs.existsSync(resolved)) return fs.createReadStream(resolved).pipe(res);
+  try {
+    const stored = await store.loadUploadBlob(filename);
+    if (!stored) return res.status(404).end();
+    res.setHeader('Content-Length', String(stored.byteLength));
+    return res.send(Buffer.from(stored));
+  } catch (error) {
+    console.error('[EMBER websites] Published image read failed:', error instanceof Error ? error.message : 'Unknown error');
+    return res.status(503).end();
+  }
+});
+
 app.get('/site/:slug', (req, res) => {
   const slug = String(req.params.slug || '').toLowerCase();
   const published = store.db.businessWebsiteDrafts.find((item) => item.publishedSlug === slug && item.publishedHtml);
