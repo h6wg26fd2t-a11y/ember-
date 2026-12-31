@@ -1,52 +1,55 @@
 import React from 'react';
-import { Check, Crown, Sparkles, Zap } from 'lucide-react';
+import { ArrowUpRight, Check, Crown, Layers3, Sparkles, Zap } from 'lucide-react';
 
 const plans = [
   {
     name: 'Gratuito',
-    eyebrow: 'Para começar',
+    eyebrow: 'Experimenta a diferença',
     price: '0 €',
-    cadence: 'sem mensalidade',
-    description: 'As ferramentas essenciais para começares a gerir e fazer crescer o teu negócio.',
+    cadence: 'para sempre',
+    description: 'Deixa de gerir às cegas. Junta os dados, as ideias e as ferramentas essenciais do teu negócio num só lugar.',
+    promise: 'Conhece melhor o teu negócio.',
+    features: [
+      'EMBER AI para pensar contigo e responder às tuas dúvidas',
+      'Análise de vendas e desempenho da loja',
+      'Recomendações semanais com motivos e impacto esperado',
+      'Criador de websites com edição e publicação',
+      'Criação de textos e conceitos para campanhas',
+      'Ligação a Shopify ou WooCommerce',
+      'Gestão de encomendas e projetos',
+    ],
     limits: [
       '30 mensagens à EMBER AI por dia',
       '1 loja ligada',
       '1 website publicado',
       '1 utilizador no espaço de trabalho',
-      'Importação de até 500 encomendas por ficheiro',
+      'Até 500 encomendas por importação',
     ],
-    features: [
-      'Projetos e negócios ilimitados',
-      'Dashboard, vendas e encomendas',
-      'Análise comercial essencial',
-      'Recomendações da EMBER AI',
-      'Criador de websites',
-      'Sincronização da loja ligada',
-      'Resumo semanal do negócio',
-    ],
-    note: 'Gratuito · sem cartão',
+    note: 'Começa já · sem cartão',
     style: 'border-white/[.09] bg-[#111312]',
     icon: Check,
   },
   {
     name: 'EMBER Pro',
-    eyebrow: 'Para crescer',
+    eyebrow: 'A escolha para crescer',
     price: '9,99 €',
     cadence: '/ mês · preço previsto',
-    description: 'Mais capacidade para lojas online que já estão a ganhar ritmo.',
+    description: 'Para quem já vende e quer gastar menos tempo a descobrir o próximo passo — e mais tempo a fazer o negócio avançar.',
+    promise: 'Mais capacidade. Mais foco. Mais crescimento.',
+    features: [
+      'Tudo o que inclui o Gratuito',
+      'Mais conversas e trabalho com a EMBER AI',
+      'Análises mais profundas para encontrar oportunidades',
+      'Mais lojas e websites no mesmo espaço',
+      'Mais capacidade para campanhas e conteúdo',
+      'Mais espaço para organizar o trabalho e os projetos',
+    ],
     limits: [
       '300 mensagens à EMBER AI por dia',
       'Até 3 lojas ligadas',
       'Até 3 websites publicados',
       'Até 3 utilizadores no espaço de trabalho',
-      'Importação de até 5.000 encomendas por ficheiro',
-    ],
-    features: [
-      'Tudo o que inclui o plano Gratuito',
-      'Análises e recomendações de IA aprofundadas',
-      'Relatórios comerciais avançados',
-      'Mais capacidade para trabalhar com dados',
-      'Ferramentas adicionais para a gestão diária',
+      'Até 5.000 encomendas por importação',
     ],
     note: 'Plano pago em preparação',
     style: 'border-[#a8c9ae]/35 bg-[#151b16]',
@@ -54,23 +57,25 @@ const plans = [
   },
   {
     name: 'EMBER Business',
-    eyebrow: 'Para operações em escala',
+    eyebrow: 'Para quem gere mais',
     price: '24,99 €',
     cadence: '/ mês · preço previsto',
-    description: 'Mais capacidade e controlo para negócios com equipas e várias lojas.',
+    description: 'Uma visão central para várias lojas, marcas e pessoas. Menos ferramentas dispersas; mais controlo sobre a operação.',
+    promise: 'Um centro de comando para o teu negócio.',
+    features: [
+      'Tudo o que inclui o EMBER Pro',
+      'Maior capacidade de utilização da EMBER AI',
+      'Gestão de várias lojas e websites num só espaço',
+      'Mais lugares para a tua equipa trabalhar em conjunto',
+      'Maior capacidade para analisar encomendas e vendas',
+      'Acesso antecipado a novas funcionalidades',
+    ],
     limits: [
       '1.000 mensagens à EMBER AI por dia',
       'Até 10 lojas ligadas',
       'Até 10 websites publicados',
       'Até 10 utilizadores no espaço de trabalho',
-      'Importação de até 25.000 encomendas por ficheiro',
-    ],
-    features: [
-      'Tudo o que inclui o EMBER Pro',
-      'Maior capacidade de análise com IA',
-      'Ferramentas avançadas para equipas',
-      'Gestão centralizada de várias lojas e websites',
-      'Acesso antecipado a novas funcionalidades',
+      'Até 25.000 encomendas por importação',
     ],
     note: 'Plano pago em preparação',
     style: 'border-[#b98a55]/35 bg-[linear-gradient(145deg,#211b14,#121312)]',
@@ -78,14 +83,39 @@ const plans = [
   },
 ];
 
+const pillars = [
+  { icon: Sparkles, title: 'Uma IA que conhece o contexto', text: 'Não é só mais uma conversa. Trabalha com o contexto do teu negócio e ajuda-te a pensar nos próximos passos.' },
+  { icon: Layers3, title: 'As ferramentas no mesmo lugar', text: 'Vendas, encomendas, websites, campanhas e projetos sem saltar entre tantas plataformas.' },
+  { icon: ArrowUpRight, title: 'Da ideia à ação', text: 'Recebe recomendações, percebe porquê e decide o que queres pôr em prática.' },
+];
+
 export default function PremiumPlans() {
   return (
-    <div className="mx-auto max-w-6xl space-y-7">
-      <section className="relative overflow-hidden rounded-2xl border border-[#789b80]/25 bg-[radial-gradient(ellipse_at_top_right,rgba(105,153,117,.16),transparent_48%),linear-gradient(135deg,#151b16,#0e1110_70%)] p-6 sm:p-9">
-        <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.22em] text-[#a8c9ae]"><Crown size={15}/> EMBER membership</div>
-        <h2 className="mt-4 max-w-2xl text-3xl font-medium tracking-tight text-[#f0f4ef] sm:text-4xl">O plano certo para cada fase do teu negócio.</h2>
-        <p className="mt-4 max-w-2xl text-sm leading-7 text-[#a6b0a8]">Começa gratuitamente e evolui quando precisares de mais capacidade. Os preços e limites dos planos pagos são propostas iniciais e serão confirmados antes do lançamento.</p>
-        <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-[#789b80]/25 bg-[#789b80]/10 px-3 py-2 text-[11px] text-[#c2d8c5]"><span className="h-1.5 w-1.5 rounded-full bg-[#9bc6a3]"/> Pagamentos ainda não ativos · sem cobranças</div>
+    <div className="mx-auto max-w-6xl space-y-8">
+      <section className="relative overflow-hidden rounded-2xl border border-[#789b80]/25 bg-[radial-gradient(ellipse_at_top_right,rgba(105,153,117,.2),transparent_48%),linear-gradient(135deg,#151b16,#0e1110_70%)] p-6 sm:p-10">
+        <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.22em] text-[#a8c9ae]"><Sparkles size={15}/> Mais do que um assistente</div>
+        <h2 className="mt-4 max-w-3xl text-3xl font-medium tracking-tight text-[#f0f4ef] sm:text-5xl sm:leading-[1.12]">Não precisas de mais um chatbot. Precisas de fazer o teu negócio avançar.</h2>
+        <p className="mt-5 max-w-2xl text-sm leading-7 text-[#a6b0a8]">A EMBER junta inteligência, vendas e ferramentas de crescimento num só espaço. Percebe o que está a acontecer, descobre oportunidades e transforma ideias em próximos passos — sem precisares de montar tudo sozinho.</p>
+        <div className="mt-7 flex flex-wrap items-center gap-3">
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#789b80]/25 bg-[#789b80]/10 px-3 py-2 text-[11px] text-[#c2d8c5]"><span className="h-1.5 w-1.5 rounded-full bg-[#9bc6a3]"/> Começa grátis · sem cartão</span>
+          <span className="text-[11px] text-neutral-500">Escolhe o plano quando fizer sentido para ti.</span>
+        </div>
+      </section>
+
+      <section className="grid gap-3 md:grid-cols-3">
+        {pillars.map(({icon:Icon,title,text}) => (
+          <div key={title} className="rounded-xl border border-white/[.07] bg-white/[.025] p-5">
+            <Icon size={18} className="text-[#a8c9ae]"/>
+            <h3 className="mt-3 text-sm font-medium text-neutral-100">{title}</h3>
+            <p className="mt-2 text-xs leading-6 text-neutral-500">{text}</p>
+          </div>
+        ))}
+      </section>
+
+      <section className="space-y-2">
+        <div className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#a8c9ae]">Planos EMBER</div>
+        <h2 className="text-2xl font-medium tracking-tight text-white sm:text-3xl">Começa com o que precisas. Cresce sem mudar de casa.</h2>
+        <p className="max-w-2xl text-sm leading-6 text-neutral-500">Todos os planos dão acesso às ferramentas essenciais da EMBER. O que muda é a capacidade para as usar e o tamanho da operação que consegues gerir.</p>
       </section>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -102,22 +132,22 @@ export default function PremiumPlans() {
                 <span className="text-3xl font-semibold tracking-tight text-white">{plan.price}</span>
                 <span className="text-xs text-neutral-500">{plan.cadence}</span>
               </div>
-              <p className="mt-3 min-h-[48px] text-xs leading-6 text-neutral-400">{plan.description}</p>
-              <div className="my-5 h-px bg-white/[.08]" />
-              <div className="text-[10px] font-semibold uppercase tracking-[.18em] text-neutral-500">Incluído no plano</div>
+              <p className="mt-3 min-h-[72px] text-xs leading-6 text-neutral-400">{plan.description}</p>
+              <div className="my-4 rounded-lg border border-white/[.08] bg-black/20 px-3 py-3 text-xs font-medium text-neutral-200">{plan.promise}</div>
+              <div className="text-[10px] font-semibold uppercase tracking-[.18em] text-neutral-500">O que podes fazer</div>
               <ul className="mt-3 space-y-3">
                 {plan.features.map(item => (
                   <li key={item} className="flex items-start gap-2 text-xs leading-5 text-neutral-300">
-                    <Check size={15} className="mt-0.5 shrink-0 text-[#9bc6a3]" />{item}
+                    <Check size={15} className="mt-0.5 shrink-0 text-[#9bc6a3]"/>{item}
                   </li>
                 ))}
               </ul>
-              <div className="my-5 h-px bg-white/[.08]" />
-              <div className="text-[10px] font-semibold uppercase tracking-[.18em] text-neutral-500">Limites de utilização previstos</div>
+              <div className="my-5 h-px bg-white/[.08]"/>
+              <div className="text-[10px] font-semibold uppercase tracking-[.18em] text-neutral-500">Capacidade incluída</div>
               <ul className="mt-3 flex-1 space-y-2.5">
                 {plan.limits.map(item => (
                   <li key={item} className="flex items-start gap-2 text-xs leading-5 text-neutral-400">
-                    <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-neutral-500" />{item}
+                    <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-neutral-500"/>{item}
                   </li>
                 ))}
               </ul>
@@ -127,10 +157,10 @@ export default function PremiumPlans() {
         })}
       </div>
       <section className="rounded-xl border border-white/[.07] bg-white/[.025] px-5 py-4">
-        <h3 className="text-xs font-medium text-neutral-200">Projetos ilimitados em todos os planos</h3>
-        <p className="mt-1 text-xs leading-5 text-neutral-500">Podes gerir vários negócios e projetos mesmo no plano Gratuito. Os limites acima dizem respeito à utilização de IA, lojas ligadas, websites publicados, membros da equipa e importações.</p>
+        <h3 className="text-xs font-medium text-neutral-200">O teu negócio não fica preso a um plano.</h3>
+        <p className="mt-1 text-xs leading-5 text-neutral-500">Projetos ilimitados em todos os planos. Começa com uma loja e evolui para várias quando precisares. Os limites dos planos pagos são propostas e serão confirmados antes do lançamento.</p>
       </section>
-      <p className="text-center text-[10px] leading-5 text-neutral-600">Os preços e limites apresentados são propostas, não condições comerciais definitivas. Os limites dos planos pagos ainda não são aplicados tecnicamente. O acesso pago só será ativado depois da integração, configuração e testes do Stripe. Não existe checkout nem qualquer cobrança ativa nesta versão.</p>
+      <p className="text-center text-[10px] leading-5 text-neutral-600">Os preços e limites apresentados são propostas iniciais. Os limites dos planos pagos ainda não são aplicados tecnicamente. Pagamentos e acesso pago só serão ativados depois da integração, configuração e testes do Stripe. Não existe checkout nem qualquer cobrança ativa nesta versão.</p>
     </div>
   );
 }
