@@ -60,7 +60,7 @@ export function assertSafeRestoreTarget(
   }
 }
 
-export function createPostgresBackupManifest(
+export async function createPostgresBackupManifest(
   archivePath: string,
   databaseName: string,
   pgDumpVersion: string,
@@ -68,7 +68,9 @@ export function createPostgresBackupManifest(
 ): PostgresBackupManifest {
   const stat = fs.statSync(archivePath);
   if (!stat.isFile() || stat.size === 0) throw new Error('Backup archive is empty or is not a regular file.');
-  const sha256 = crypto.createHash('sha256').update(fs.readFileSync(archivePath)).digest('hex');
+  const hash = crypto.createHash('sha256');
+  for await (const chunk of fs.createReadStream(archivePath)) hash.update(chunk);
+  const sha256 = hash.digest('hex');
   return {
     format: 'ember-postgres-backup',
     formatVersion: 1,
@@ -82,7 +84,7 @@ export function createPostgresBackupManifest(
   };
 }
 
-export function verifyPostgresBackupManifest(archivePath: string, manifest: PostgresBackupManifest): void {
+export async function verifyPostgresBackupManifest(archivePath: string, manifest: PostgresBackupManifest): Promise<void> {
   if (!manifest || manifest.format !== 'ember-postgres-backup' || manifest.formatVersion !== 1) {
     throw new Error('Unsupported or invalid EMBER PostgreSQL backup manifest.');
   }
@@ -93,7 +95,9 @@ export function verifyPostgresBackupManifest(archivePath: string, manifest: Post
   }
   const stat = fs.statSync(archivePath);
   if (!stat.isFile() || stat.size !== manifest.archiveBytes) throw new Error('Backup archive size does not match its manifest.');
-  const actual = crypto.createHash('sha256').update(fs.readFileSync(archivePath)).digest('hex');
+  const hash = crypto.createHash('sha256');
+  for await (const chunk of fs.createReadStream(archivePath)) hash.update(chunk);
+  const actual = hash.digest('hex');
   const expected = String(manifest.sha256 || '');
   if (!/^[a-f0-9]{64}$/.test(expected) || actual !== expected) {
     throw new Error('Backup archive checksum verification failed.');
