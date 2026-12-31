@@ -2,7 +2,7 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { replyAsBusinessAI } = vi.hoisted(() => ({
-  replyAsBusinessAI: vi.fn(async () => 'Análise preparada para o projeto selecionado.'),
+  replyAsBusinessAI: vi.fn(async (_input: any) => 'Análise preparada para o projeto selecionado.'),
 }));
 
 vi.mock('../../server/businessAi.ts', () => ({
