@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestEmberServer, type TestEmberContext } from '../helpers/testServer.ts';
+import { isPublicIntegrationIp, normalizeStoreUrl } from '../../server/businessIntegrations.ts';
 
 describe('Business ecommerce integrations', () => {
   let ctx: TestEmberContext;
@@ -60,15 +61,24 @@ describe('Business ecommerce integrations', () => {
       .send({ storeUrl: 'ember-demo.myshopify.com', accessToken: 'shpat_test_token_12345' }).expect(503);
   });
 
-  it('blocks WooCommerce connections until outbound destination validation is hardened', async () => {
+  it('validates WooCommerce URLs and rejects private network destinations', async () => {
     const { token } = await ctx.registerUser({ email: 'woo-owner@ember.test', username: 'woo_owner' });
     const auth = { Authorization: `Bearer ${token}` };
     const mockFetch = vi.fn();
     vi.stubGlobal('fetch', mockFetch);
     await request(ctx.app).post('/api/business/integrations/woocommerce/connect').set(auth)
-      .send({ storeUrl: 'https://store.example', consumerKey: 'ck_' + 'a'.repeat(40), consumerSecret: 'cs_' + 'b'.repeat(40) })
-      .expect(400, { error: 'A ligação WooCommerce está temporariamente desativada enquanto reforçamos a proteção contra destinos de rede internos.' });
+      .send({ storeUrl: 'https://127.0.0.1', consumerKey: 'ck_' + 'a'.repeat(40), consumerSecret: 'cs_' + 'b'.repeat(40) })
+      .expect(400);
     expect(mockFetch).not.toHaveBeenCalled();
+    expect(normalizeStoreUrl('woocommerce', 'https://shop.example/store/')).toBe('https://shop.example/store');
+    expect(() => normalizeStoreUrl('woocommerce', 'http://shop.example')).toThrow();
+  });
+
+  it('allows only globally routable integration IP addresses', () => {
+    for (const address of ['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111']) expect(isPublicIntegrationIp(address)).toBe(true);
+    for (const address of ['127.0.0.1', '10.0.0.2', '172.20.1.1', '192.168.1.2', '169.254.1.1', '100.64.0.1', '::1', 'fc00::1', 'fe80::1', '2001:db8::1']) {
+      expect(isPublicIntegrationIp(address)).toBe(false);
+    }
   });
 
   it('keeps store integrations isolated between business workspaces', async () => {
