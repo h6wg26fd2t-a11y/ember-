@@ -5,7 +5,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Pool } from 'pg';
 import {
-  assertSafeRestoreTarget,\n  assertBackupArchiveContents,
+  assertSafeRestoreTarget,
+  assertBackupArchiveContents,
   createPostgresBackupManifest,
   parsePostgresUrl,
   verifyPostgresBackupManifest,
@@ -49,20 +50,12 @@ function writeJsonExclusive(file: string, value: unknown): void {
   } finally { fs.rmSync(temp, { force: true }); }
 }
 
-function assertArchiveHasRequiredTables(listing: string): void {
-  const required = ["ember_state", "ember_uploads"];
-  for (const table of required) {
-    const escaped = table.replace(/[.*+?^${}()|[\]\\]/g, "\\async function readAndVerify(archive: string): Promise<PostgresBackupManifest> {");
-    const hasTableData = new RegExp("^\\s*\\d+;\\s*\\d+\\s+TABLE DATA\\s+public\\s+" + escaped + "\\s", "m").test(listing);
-    if (!hasTableData) fail(`Backup archive is incomplete: TABLE DATA for public.${table} is missing.`);
-  }
-}
-
 async function readAndVerify(archive: string): Promise<PostgresBackupManifest> {
   const sidecar = manifestPath(archive);
   const manifest = JSON.parse(fs.readFileSync(sidecar, 'utf8')) as PostgresBackupManifest;
   await verifyPostgresBackupManifest(archive, manifest);
-  const listing = run('pg_restore', ['--list', archive], process.env);\n  assertBackupArchiveContents(listing);
+  const listing = run('pg_restore', ['--list', archive], process.env);
+  assertBackupArchiveContents(listing);
   return manifest;
 }
 
@@ -78,7 +71,8 @@ async function backup(archivePath: string): Promise<void> {
   try {
     const version = run('pg_dump', ['--version'], process.env);
     run('pg_dump', [...connection.args, '--format=custom', '--no-owner', '--no-acl', '--file', temp], connection.env);
-    const listing = run('pg_restore', ['--list', temp], process.env);\n    assertArchiveHasRequiredTables(listing);
+    const listing = run('pg_restore', ['--list', temp], process.env);
+    assertBackupArchiveContents(listing);
     const manifest = await createPostgresBackupManifest(temp, connection.database, version);
     fs.copyFileSync(temp, archive, fs.constants.COPYFILE_EXCL);
     fs.chmodSync(archive, 0o600);
