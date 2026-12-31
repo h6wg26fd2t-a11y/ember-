@@ -167,13 +167,13 @@ export const api = {
       body: JSON.stringify({}),
     }),
 
-  getBusinessIntegrations: () => request<{ integrations: Array<{ provider: 'shopify' | 'woocommerce'; storeUrl: string; connectedAt: string; lastTestedAt: string | null; lastSyncedAt: string | null; lastSyncCount: number }>; encryptionConfigured: boolean }>('/api/business/integrations'),
-  connectBusinessStore: (provider: 'shopify' | 'woocommerce', payload: { storeUrl: string; accessToken?: string; consumerKey?: string; consumerSecret?: string }) =>
-    request<{ integration: { provider: 'shopify' | 'woocommerce'; storeUrl: string; connectedAt: string; lastTestedAt: string | null; lastSyncedAt: string | null; lastSyncCount: number } }>(`/api/business/integrations/${provider}/connect`, { method: 'POST', body: JSON.stringify(payload) }),
+  getBusinessIntegrations: (projectId?: string) => request<{ integrations: Array<{ provider: 'shopify' | 'woocommerce'; projectId: string | null; storeUrl: string; connectedAt: string; lastTestedAt: string | null; lastSyncedAt: string | null; lastSyncCount: number }>; encryptionConfigured: boolean }>('/api/business/integrations' + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : '')),
+  connectBusinessStore: (provider: 'shopify' | 'woocommerce', payload: { storeUrl: string; projectId?: string; accessToken?: string; consumerKey?: string; consumerSecret?: string }) =>
+    request<{ integration: { provider: 'shopify' | 'woocommerce'; projectId: string | null; storeUrl: string; connectedAt: string; lastTestedAt: string | null; lastSyncedAt: string | null; lastSyncCount: number } }>(`/api/business/integrations/${provider}/connect`, { method: 'POST', body: JSON.stringify(payload) }),
   syncBusinessStore: (provider: 'shopify' | 'woocommerce', projectId?: string) =>
     request<{ imported: number; importedAt: string; source: string }>(`/api/business/integrations/${provider}/sync`, { method: 'POST', body: JSON.stringify({ projectId }) }),
-  disconnectBusinessStore: (provider: 'shopify' | 'woocommerce') =>
-    request<{ ok: boolean }>(`/api/business/integrations/${provider}`, { method: 'DELETE' }),
+  disconnectBusinessStore: (provider: 'shopify' | 'woocommerce', projectId?: string) =>
+    request<{ ok: boolean }>(`/api/business/integrations/${provider}` + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''), { method: 'DELETE' }),
 
   exportBusinessWorkspaceBackup: () => request<Record<string, unknown>>('/api/business/backup'),
 
