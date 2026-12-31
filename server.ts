@@ -1747,6 +1747,13 @@ app.post('/api/business/website/publish', requireAuth, (req: AuthedRequest, res)
   if (brand.length < 2) return res.status(400).json({ error: 'Indica o nome da marca antes de publicar.' });
   const serialized = JSON.stringify(draft);
   if (Buffer.byteLength(serialized, 'utf8') > 50_000) return res.status(413).json({ error: 'O website excede o limite permitido.' });
+  for (const filename of collectPublishedUploadFilenames(draft)) {
+    const upload = store.db.uploads.find((item) => item.filename === filename);
+    const belongsToWorkspace = Boolean(upload && (workspace.ownerId === upload.uploaderId || store.db.businessWorkspaceMembers.some((member) => member.workspaceId === workspace.id && member.userId === upload.uploaderId)));
+    if (!upload || !upload.mimeType.startsWith('image/') || !belongsToWorkspace) {
+      return res.status(400).json({ error: 'Uma das imagens do website não está disponível neste negócio. Volta a carregar a imagem antes de publicar.' });
+    }
+  }
   const slugBase = brand.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 35) || 'negocio';
   const existing = getProjectWebsiteDraft(workspace.id, projectId);
   const suffix = (projectId || workspace.id).replace(/[^a-zA-Z0-9]/g, '').slice(-6).toLowerCase();
@@ -1767,14 +1774,15 @@ app.get('/site/:slug/assets/:filename', async (req, res) => {
   const published = store.db.businessWebsiteDrafts.find((item) => item.publishedSlug === slug && item.publishedHtml);
   const publishedDraft = published?.publishedDraft ?? published?.draft;
   if (!published || !publishedDraft || !collectPublishedUploadFilenames(publishedDraft).has(filename)) return res.status(404).end();
-  const upload = store.db.uploads.find((item) => item.filename === filename && item.mimeType.startsWith('image/'));
-  if (!upload) return res.status(404).end();
+  const upload = store.db.uploads.find((item) => item.filename === filename);
+  const mime = EXT_TO_MIME[path.extname(filename).toLowerCase()];
+  if (!upload || !mime?.startsWith('image/')) return res.status(404).end();
   const workspace = store.db.businessWorkspaces.find((item) => item.id === published.workspaceId);
   const uploaderBelongsToWorkspace = Boolean(workspace && (workspace.ownerId === upload.uploaderId || store.db.businessWorkspaceMembers.some((member) => member.workspaceId === workspace.id && member.userId === upload.uploaderId)));
   if (!uploaderBelongsToWorkspace) return res.status(404).end();
   const resolved = path.resolve(store.uploadsDir, filename);
   if (!resolved.startsWith(store.uploadsDir + path.sep)) return res.status(404).end();
-  res.setHeader('Content-Type', upload.mimeType);
+  res.setHeader('Content-Type', mime);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
   if (fs.existsSync(resolved)) return fs.createReadStream(resolved).pipe(res);
