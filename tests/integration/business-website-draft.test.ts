@@ -255,6 +255,9 @@ describe('Business website draft API', () => {
     const published = await request(ctx.app).post('/api/business/website/publish').set(auth).send({ draft }).expect(200);
     const publicPage = await request(ctx.app).get(published.body.url).expect(200);
     expect(publicPage.text).toContain(`/site/${published.body.slug}/assets/${filename}`);
+    expect(publicPage.text).toContain(`<link rel="canonical" href="https://ember-business-app.onrender.com/site/${published.body.slug}">`);
+    expect(publicPage.text).toContain(`<meta property="og:url" content="https://ember-business-app.onrender.com/site/${published.body.slug}">`);
+    expect(publicPage.text).toContain(`<meta property="og:image" content="https://ember-business-app.onrender.com/site/${published.body.slug}/assets/${filename}">`);
     expect(publicPage.text).not.toContain(imageUrl);
 
     const publicImage = await request(ctx.app).get(`/site/${published.body.slug}/assets/${filename}`)
@@ -274,6 +277,20 @@ describe('Business website draft API', () => {
     expect(unchangedPage.text).toContain('Imagem publicada');
     expect(unchangedPage.text).not.toContain('Alteração ainda não publicada');
     await request(ctx.app).get(`/site/${published.body.slug}/assets/${privateFilename}`).expect(404);
+  });
+
+  it('serves a robots file and sitemap using the configured public origin', async () => {
+    const { token } = await ctx.registerUser({ email: 'website-seo@ember.test', username: 'website_seo' });
+    const auth = { Authorization: `Bearer ${token}` };
+    const draft = { brand: 'Marca SEO', headline: 'Descobre a marca', description: 'Descrição SEO', seoTitle: 'Marca SEO | Loja', seoDescription: 'Uma descrição clara para motores de pesquisa.' };
+    const published = await request(ctx.app).post('/api/business/website/publish').set(auth).send({ draft }).expect(200);
+
+    const robots = await request(ctx.app).get('/robots.txt').expect(200).expect('Content-Type', /text\\/plain/);
+    expect(robots.text).toContain('Sitemap: https://ember-business-app.onrender.com/sitemap.xml');
+    expect(robots.text).toContain('Disallow: /api/');
+
+    const sitemap = await request(ctx.app).get('/sitemap.xml').expect(200).expect('Content-Type', /application\\/xml/);
+    expect(sitemap.text).toContain(`https://ember-business-app.onrender.com/site/${published.body.slug}`);
   });
 
   it('rejects unauthenticated, malformed and oversized drafts', async () => {
