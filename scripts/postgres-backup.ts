@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Pool } from 'pg';
 import {
-  assertSafeRestoreTarget,
+  assertSafeRestoreTarget,\n  assertBackupArchiveContents,
   createPostgresBackupManifest,
   parsePostgresUrl,
   verifyPostgresBackupManifest,
@@ -49,11 +49,20 @@ function writeJsonExclusive(file: string, value: unknown): void {
   } finally { fs.rmSync(temp, { force: true }); }
 }
 
+function assertArchiveHasRequiredTables(listing: string): void {
+  const required = ["ember_state", "ember_uploads"];
+  for (const table of required) {
+    const escaped = table.replace(/[.*+?^${}()|[\]\\]/g, "\\async function readAndVerify(archive: string): Promise<PostgresBackupManifest> {");
+    const hasTableData = new RegExp("^\\s*\\d+;\\s*\\d+\\s+TABLE DATA\\s+public\\s+" + escaped + "\\s", "m").test(listing);
+    if (!hasTableData) fail(`Backup archive is incomplete: TABLE DATA for public.${table} is missing.`);
+  }
+}
+
 async function readAndVerify(archive: string): Promise<PostgresBackupManifest> {
   const sidecar = manifestPath(archive);
   const manifest = JSON.parse(fs.readFileSync(sidecar, 'utf8')) as PostgresBackupManifest;
   await verifyPostgresBackupManifest(archive, manifest);
-  run('pg_restore', ['--list', archive], process.env);
+  const listing = run('pg_restore', ['--list', archive], process.env);\n  assertBackupArchiveContents(listing);
   return manifest;
 }
 
@@ -69,7 +78,7 @@ async function backup(archivePath: string): Promise<void> {
   try {
     const version = run('pg_dump', ['--version'], process.env);
     run('pg_dump', [...connection.args, '--format=custom', '--no-owner', '--no-acl', '--file', temp], connection.env);
-    run('pg_restore', ['--list', temp], process.env);
+    const listing = run('pg_restore', ['--list', temp], process.env);\n    assertArchiveHasRequiredTables(listing);
     const manifest = await createPostgresBackupManifest(temp, connection.database, version);
     fs.copyFileSync(temp, archive, fs.constants.COPYFILE_EXCL);
     fs.chmodSync(archive, 0o600);
@@ -96,18 +105,29 @@ async function restore(archivePath: string): Promise<void> {
   const source = parsePostgresUrl(sourceUrl);
   const target = parsePostgresUrl(targetUrl);
   const pool = new Pool({ connectionString: targetUrl, max: 1, connectionTimeoutMillis: 5000 });
-  let tables: string[] = [];
+  let existingObjects: string[] = [];
   try {
     const result = await pool.query(
-      `SELECT n.nspname || '.' || c.relname AS name
-       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-       WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
-         AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
-       ORDER BY 1`
+      `SELECT object_name FROM (
+         SELECT 'schema:' || nspname AS object_name
+         FROM pg_namespace
+         WHERE nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast', 'public')
+         UNION ALL
+         SELECT 'relation:' || n.nspname || '.' || c.relname
+         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+         WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+           AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
+         UNION ALL
+         SELECT 'function:' || n.nspname || '.' || p.proname
+         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+         UNION ALL
+         SELECT 'extension:' || extname FROM pg_extension WHERE extname <> 'plpgsql'
+       ) objects ORDER BY object_name`
     );
-    tables = result.rows.map((row) => String(row.name));
+    existingObjects = result.rows.map((row) => String(row.object_name));
   } finally { await pool.end(); }
-  assertSafeRestoreTarget(source, target, tables);
+  assertSafeRestoreTarget(source, target, existingObjects);
   const connection = connectionArgs(targetUrl);
   run('pg_restore', [...connection.args, '--exit-on-error', '--single-transaction', '--no-owner', '--no-acl', archive], connection.env);
   console.log(`Restore completed into the previously empty database "${target.database}".`);
