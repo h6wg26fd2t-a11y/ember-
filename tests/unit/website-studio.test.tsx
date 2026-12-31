@@ -38,6 +38,19 @@ describe('Website Studio',()=>{
   expect(screen.getByTestId('website-preview').getAttribute('data-design')).toBe('nocturne');
   expect(screen.getByRole('button',{name:/Nocturne/}).getAttribute('aria-pressed')).toBe('true');
  });
+ it('exports the selected visual theme and sends the main button to a real section',async()=>{
+  let exported:Blob|undefined;
+  const create=vi.fn((blob:Blob)=>{exported=blob;return 'blob:website';}),revoke=vi.fn();
+  Object.defineProperty(URL,'createObjectURL',{configurable:true,value:create});
+  Object.defineProperty(URL,'revokeObjectURL',{configurable:true,value:revoke});
+  render(<WebsiteStudio workspaceId="local"/>);
+  fireEvent.click(screen.getByRole('button',{name:/Nocturne/}));
+  fireEvent.click(screen.getByRole('button',{name:'Exportar'}));
+  expect(exported).toBeTruthy();
+  const html=await exported!.text();
+  expect(html).toContain('body{background:#111115;color:#f3f0e9}');
+  expect(html).toContain('class="cta" href="#contacto"');
+ });
  it('exports a standalone HTML file',()=>{
   const create=vi.fn(()=> 'blob:website'),revoke=vi.fn();
   Object.defineProperty(URL,'createObjectURL',{configurable:true,value:create});
