@@ -37,7 +37,7 @@ export default function BusinessProjectsPanel({ initialProjects, onProjectsChang
 
   return <section className="rounded-xl border border-white/[.07] bg-[#111112] p-6">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><div className="flex items-center gap-2 text-sm font-semibold"><Layers3 size={16} className="text-[#9fc1a4}"/> Os meus projetos</div><p className="mt-2 text-xs leading-5 text-neutral-500">Cria e organiza vários negócios, marcas, lojas ou websites na tua conta.</p></div>
+      <div><div className="flex items-center gap-2 text-sm font-semibold"><Layers3 size={16} className="text-[#9fc1a4]"/> Os meus projetos</div><p className="mt-2 text-xs leading-5 text-neutral-500">Cria e organiza vários negócios, marcas, lojas ou websites na tua conta.</p></div>
       <button type="button" onClick={() => { setOpen(value => !value); setError(''); }} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#557b5d] px-4 text-xs font-semibold text-white hover:bg-[#668b70]"><Plus size={15}/>{open ? 'Fechar' : 'Novo projeto'}</button>
     </div>
     {open && <form onSubmit={createProject} className="mt-5 space-y-4 rounded-xl border border-[#789b80]/20 bg-black/20 p-4">
