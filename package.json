@@ -16,7 +16,10 @@
     "test:watch": "vitest",
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
-    "test:e2e": "vitest run tests/e2e"
+    "test:e2e": "vitest run tests/e2e",
+    "db:backup": "tsx scripts/postgres-backup.ts backup",
+    "db:backup:verify": "tsx scripts/postgres-backup.ts verify",
+    "db:backup:restore": "tsx scripts/postgres-backup.ts restore"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
