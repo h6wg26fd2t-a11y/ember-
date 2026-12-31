@@ -235,6 +235,41 @@ describe('Business website draft API', () => {
     expect(ctx.store.db.businessWebsiteDrafts).toHaveLength(1);
   });
 
+  it('publishes uploaded images publicly only for the published website snapshot', async () => {
+    const owner = await ctx.registerUser({ email: 'website-assets-owner@ember.test', username: 'website_assets_owner' });
+    const other = await ctx.registerUser({ email: 'website-assets-other@ember.test', username: 'website_assets_other' });
+    const auth = { Authorization: `Bearer ${owner.token}` };
+    const otherAuth = { Authorization: `Bearer ${other.token}` };
+    const imageBytes = Buffer.from('ember-public-image-test');
+    const uploaded = await request(ctx.app).post('/api/upload').set(auth).send({
+      name: 'marca.png', mimeType: 'image/png', dataBase64: imageBytes.toString('base64'),
+    }).expect(201);
+    const imageUrl = uploaded.body.attachment.url as string;
+    const filename = imageUrl.split('/').pop() as string;
+    const draft = { brand: 'Marca com imagem', headline: 'Imagem publicada', heroImageUrl: imageUrl, products: [{ name: 'Produto', imageUrl }] };
+    const published = await request(ctx.app).post('/api/business/website/publish').set(auth).send({ draft }).expect(200);
+    const publicPage = await request(ctx.app).get(published.body.url).expect(200);
+    expect(publicPage.text).toContain(`/site/${published.body.slug}/assets/${filename}`);
+    expect(publicPage.text).not.toContain(imageUrl);
+
+    const publicImage = await request(ctx.app).get(`/site/${published.body.slug}/assets/${filename}`)
+      .expect(200).expect('Content-Type', /image\\/png/);
+    expect(publicImage.body).toEqual(imageBytes);
+
+    const otherUpload = await request(ctx.app).post('/api/upload').set(otherAuth).send({
+      name: 'privado.png', mimeType: 'image/png', dataBase64: Buffer.from('private-image').toString('base64'),
+    }).expect(201);
+    const privateFilename = (otherUpload.body.attachment.url as string).split('/').pop() as string;
+    await request(ctx.app).get(`/site/${published.body.slug}/assets/${privateFilename}`).expect(404);
+
+    const changedDraft = { ...draft, headline: 'Alteração ainda não publicada', heroImageUrl: otherUpload.body.attachment.url };
+    await request(ctx.app).put('/api/business/website/draft').set(auth).send({ draft: changedDraft }).expect(200);
+    const unchangedPage = await request(ctx.app).get(published.body.url).expect(200);
+    expect(unchangedPage.text).toContain('Imagem publicada');
+    expect(unchangedPage.text).not.toContain('Alteração ainda não publicada');
+    await request(ctx.app).get(`/site/${published.body.slug}/assets/${privateFilename}`).expect(404);
+  });
+
   it('rejects unauthenticated, malformed and oversized drafts', async () => {
     await request(ctx.app).get('/api/business/website/draft').expect(401);
     const { token } = await ctx.registerUser({ email: 'website-validation@ember.test', username: 'website_validation' });
