@@ -285,11 +285,11 @@ describe('Business website draft API', () => {
     const draft = { brand: 'Marca SEO', headline: 'Descobre a marca', description: 'Descrição SEO', seoTitle: 'Marca SEO | Loja', seoDescription: 'Uma descrição clara para motores de pesquisa.' };
     const published = await request(ctx.app).post('/api/business/website/publish').set(auth).send({ draft }).expect(200);
 
-    const robots = await request(ctx.app).get('/robots.txt').expect(200).expect('Content-Type', /text\\/plain/);
+    const robots = await request(ctx.app).get('/robots.txt').expect(200).expect('Content-Type', /text\/plain/);
     expect(robots.text).toContain('Sitemap: https://ember-business-app.onrender.com/sitemap.xml');
     expect(robots.text).toContain('Disallow: /api/');
 
-    const sitemap = await request(ctx.app).get('/sitemap.xml').expect(200).expect('Content-Type', /application\\/xml/);
+    const sitemap = await request(ctx.app).get('/sitemap.xml').expect(200).expect('Content-Type', /application\/xml/);
     expect(sitemap.text).toContain(`https://ember-business-app.onrender.com/site/${published.body.slug}`);
   });
 
