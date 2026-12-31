@@ -4,9 +4,9 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import BusinessProjectsPanel from '../../src/business/BusinessProjectsPanel.tsx';
 
-const { completeBusinessOnboarding } = vi.hoisted(() => ({ completeBusinessOnboarding: vi.fn() }));
+const { completeBusinessOnboarding, updateBusinessProjectStatus } = vi.hoisted(() => ({ completeBusinessOnboarding: vi.fn(), updateBusinessProjectStatus: vi.fn() }));
 vi.mock('../../src/lib/api.ts', () => ({
-  api: { completeBusinessOnboarding: (...args: unknown[]) => completeBusinessOnboarding(...args) },
+  api: { completeBusinessOnboarding: (...args: unknown[]) => completeBusinessOnboarding(...args), updateBusinessProjectStatus: (...args: unknown[]) => updateBusinessProjectStatus(...args) },
 }));
 
 const projects: Array<{ id: string; name: string; description: string; type: string; status: 'active' | 'paused' | 'completed'; createdAt: string }> = [
@@ -17,7 +17,7 @@ const projects: Array<{ id: string; name: string; description: string; type: str
 const goals: Array<{ id: string; workspaceId: string; projectId: string; title: string; target: number; currency: string; dueDate: string | null; createdAt: string; updatedAt: string }> = [];
 
 describe('BusinessProjectsPanel', () => {
-  beforeEach(() => completeBusinessOnboarding.mockReset());
+  beforeEach(() => { completeBusinessOnboarding.mockReset(); updateBusinessProjectStatus.mockReset(); });
 
   it('searches projects by name, type, and description', () => {
     render(<BusinessProjectsPanel initialProjects={projects} initialGoals={goals} onProjectsChange={vi.fn()} onGoalsChange={vi.fn()} />);
@@ -45,4 +45,17 @@ describe('BusinessProjectsPanel', () => {
     expect(screen.getByText('Estúdio Norte')).toBeInTheDocument();
     expect(screen.getByText('Marca Horizonte')).toBeInTheDocument();
   });
+  it('updates a project status and refreshes the parent project list', async () => {
+    const onProjectsChange = vi.fn();
+    updateBusinessProjectStatus.mockResolvedValue({ project: { ...projects[0], status: 'paused', updatedAt: '2026-12-31T12:00:00.000Z' } });
+    render(<BusinessProjectsPanel initialProjects={projects} initialGoals={goals} onProjectsChange={onProjectsChange} onGoalsChange={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pausar projeto Loja Aurora' }));
+    expect(await screen.findByText('Pausado')).toBeInTheDocument();
+    expect(updateBusinessProjectStatus).toHaveBeenCalledWith('p1', 'paused');
+    expect(onProjectsChange).toHaveBeenCalledWith(expect.arrayContaining([
+      expect.objectContaining({ id: 'p1', status: 'paused' }),
+    ]));
+  });
+
 });
