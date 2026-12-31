@@ -1752,7 +1752,8 @@ app.post('/api/business/website/publish', requireAuth, (req: AuthedRequest, res)
   const suffix = (projectId || workspace.id).replace(/[^a-zA-Z0-9]/g, '').slice(-6).toLowerCase();
   const slug = existing?.publishedSlug || (slugBase + '-' + suffix);
   const publishedAt = new Date().toISOString();
-  const record = { workspaceId: workspace.id, ...(projectId ? { projectId } : {}), updatedBy: req.user!.id, updatedAt: publishedAt, draft: JSON.parse(serialized) as Record<string, unknown>, publishedSlug: slug, publishedHtml: renderPublishedBusinessWebsite(draft as Record<string, unknown>, slug), publishedAt, publishedBy: req.user!.id };
+  const publishedDraft = JSON.parse(serialized) as Record<string, unknown>;
+  const record = { workspaceId: workspace.id, ...(projectId ? { projectId } : {}), updatedBy: req.user!.id, updatedAt: publishedAt, draft: publishedDraft, publishedDraft, publishedSlug: slug, publishedHtml: renderPublishedBusinessWebsite(publishedDraft, slug), publishedAt, publishedBy: req.user!.id };
   if (existing) Object.assign(existing, record);
   else store.db.businessWebsiteDrafts.push(record);
   store.scheduleSave();
@@ -1764,7 +1765,8 @@ app.get('/site/:slug/assets/:filename', async (req, res) => {
   const filename = String(req.params.filename || '');
   if (!/^[a-f0-9-]{36}\.(?:png|jpg|webp|gif)$/i.test(filename)) return res.status(404).end();
   const published = store.db.businessWebsiteDrafts.find((item) => item.publishedSlug === slug && item.publishedHtml);
-  if (!published || !collectPublishedUploadFilenames(published.draft).has(filename)) return res.status(404).end();
+  const publishedDraft = published?.publishedDraft ?? published?.draft;
+  if (!published || !publishedDraft || !collectPublishedUploadFilenames(publishedDraft).has(filename)) return res.status(404).end();
   const upload = store.db.uploads.find((item) => item.filename === filename && item.mimeType.startsWith('image/'));
   if (!upload) return res.status(404).end();
   const workspace = store.db.businessWorkspaces.find((item) => item.id === published.workspaceId);
@@ -1792,7 +1794,7 @@ app.get('/site/:slug', (req, res) => {
   const published = store.db.businessWebsiteDrafts.find((item) => item.publishedSlug === slug && item.publishedHtml);
   if (!published?.publishedHtml) return res.status(404).type('text').send('Este website ainda não foi publicado ou não existe.');
   res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
-  return res.type('html').send(renderPublishedBusinessWebsite(published.draft, slug));
+  return res.type('html').send(renderPublishedBusinessWebsite(published.publishedDraft ?? published.draft, slug));
 });
 app.post('/api/public/sites/:slug/orders', (req, res) => {
   const rate = publicOrderLimiter.check('public-order:' + clientIp(req));
