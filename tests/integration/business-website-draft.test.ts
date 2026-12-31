@@ -80,6 +80,32 @@ describe('Business website draft API', () => {
     await request(ctx.app).post('/api/business/website/publish').set(auth).send({ projectId: 'not-this-workspaces-project', draft: draftA }).expect(404);
   });
 
+  it('keeps legacy workspace-level website drafts with the primary project', async () => {
+    const { token, user } = await ctx.registerUser({ email: 'website-legacy@ember.test', username: 'website_legacy' });
+    const auth = { Authorization: `Bearer ${token}` };
+    const payload = (projectName: string) => ({ projectName, description: '', projectType: 'Loja online', goalTitle: 'Meta', goalTarget: 100, dueDate: '' });
+    const first = await request(ctx.app).post('/api/business/onboarding').set(auth).send(payload('Projeto Principal')).expect(201);
+    const second = await request(ctx.app).post('/api/business/onboarding').set(auth).send(payload('Projeto Secundário')).expect(201);
+    const projectA = first.body.projects[0].id;
+    const projectB = second.body.projects[1].id;
+    const workspaceId = ctx.store.db.businessWorkspaces.find((item) => item.ownerId === user.id)!.id;
+    const legacyDraft = { brand: 'Marca antiga', headline: 'Website legado' };
+    ctx.store.db.businessWebsiteDrafts.push({
+      workspaceId, updatedBy: user.id, updatedAt: new Date().toISOString(), draft: legacyDraft,
+    });
+
+    const primary = await request(ctx.app).get('/api/business/website/draft').query({ projectId: projectA }).set(auth).expect(200);
+    const secondary = await request(ctx.app).get('/api/business/website/draft').query({ projectId: projectB }).set(auth).expect(200);
+    expect(primary.body.draft).toEqual(legacyDraft);
+    expect(secondary.body.draft).toBeNull();
+
+    const updatedDraft = { ...legacyDraft, headline: 'Website atualizado' };
+    await request(ctx.app).put('/api/business/website/draft').set(auth).send({ projectId: projectA, draft: updatedDraft }).expect(200);
+    expect(ctx.store.db.businessWebsiteDrafts).toHaveLength(1);
+    expect(ctx.store.db.businessWebsiteDrafts[0].projectId).toBe(projectA);
+    expect(ctx.store.db.businessWebsiteDrafts[0].draft).toEqual(updatedDraft);
+  });
+
   it('records public orders using product details from the published catalogue', async () => {
     const { token } = await ctx.registerUser({ email: 'public-order@ember.test', username: 'public_order_owner' });
     const auth = { Authorization: `Bearer ${token}` };
