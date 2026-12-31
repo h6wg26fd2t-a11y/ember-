@@ -998,7 +998,7 @@ app.get('/api/business/onboarding', requireAuth, (req: AuthedRequest, res) => {
   const goals = store.db.businessGoals
     .filter((goal) => goal.workspaceId === workspace.id && projectIds.has(goal.projectId))
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
-  res.json({ completed: Boolean(workspace.onboardingCompletedAt), completedAt: workspace.onboardingCompletedAt ?? null, projects, goals });
+  res.json({ completed: Boolean(workspace.onboardingCompletedAt) || projects.length > 0, completedAt: workspace.onboardingCompletedAt ?? null, projects, goals });
 });
 
 app.post('/api/business/onboarding', requireAuth, (req: AuthedRequest, res) => {
