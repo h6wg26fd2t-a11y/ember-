@@ -153,6 +153,30 @@ export function createEmberServer(options: CreateEmberServerOptions = {}) {
   }, 60_000);
   automationSchedulerTimer.unref?.();
 
+  let integrationAutoSyncRunning = false;
+  const integrationAutoSyncTimer = setInterval(async () => {
+    if (integrationAutoSyncRunning || shuttingDown) return;
+    integrationAutoSyncRunning = true;
+    try {
+      const now = Date.now();
+      for (const integration of store.db.businessIntegrations) {
+        const lastSync = integration.lastSyncedAt ? Date.parse(integration.lastSyncedAt) : 0;
+        if (Number.isFinite(lastSync) && lastSync > 0 && now - lastSync < 15 * 60_000) continue;
+        try {
+          await syncStoredBusinessIntegration(store, integration);
+        } catch (error) {
+          console.error('[EMBER integrations] Scheduled sync failed:', integration.provider, error instanceof Error ? error.message : 'Unknown error');
+          // Avoid retrying a broken external store on every minute tick.
+          integration.lastSyncedAt = new Date().toISOString();
+          store.scheduleSave();
+        }
+      }
+    } finally {
+      integrationAutoSyncRunning = false;
+    }
+  }, 60_000);
+  integrationAutoSyncTimer.unref?.();
+
   const explicitAllowedWsOrigins = new Set<string>();
   const addAllowedOrigin = (raw: string | undefined) => {
     if (!raw) return;
