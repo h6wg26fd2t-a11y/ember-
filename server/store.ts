@@ -145,6 +145,7 @@ export interface StoredBusinessWebsiteDraft {
 
 export interface StoredBusinessIntegration {
   workspaceId: string;
+  projectId?: string;
   provider: 'shopify' | 'woocommerce';
   storeUrl: string;
   encryptedCredentials: string;
