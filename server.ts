@@ -1049,7 +1049,7 @@ app.post('/api/business/onboarding', requireAuth, (req: AuthedRequest, res) => {
   };
   store.db.businessProjects.push(project);
   store.db.businessGoals.push(goal);
-  workspace.onboardingCompletedAt = now;
+  workspace.onboardingCompletedAt = workspace.onboardingCompletedAt ?? now;
   workspace.updatedAt = now;
   store.scheduleSave();
   const projects = store.db.businessProjects.filter((item) => item.workspaceId === workspace.id).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
