@@ -22,3 +22,5 @@ services:
           property: connectionString
       - key: GEMINI_API_KEY
         sync: false
+      - key: EMBER_INTEGRATION_ENCRYPTION_KEY
+        sync: false
