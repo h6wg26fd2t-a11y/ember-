@@ -25,7 +25,7 @@ export default function StoreIntegrations({ canManage, projectId, onSynced }: { 
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Não foi possível carregar as integrações.');
     } finally { setBusy(null); }
-  }, []);
+  }, [projectId]);
 
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -35,8 +35,8 @@ export default function StoreIntegrations({ canManage, projectId, onSynced }: { 
     setBusy(provider); setNotice('');
     try {
       const payload = provider === 'shopify'
-        ? { storeUrl, accessToken }
-        : { storeUrl, consumerKey, consumerSecret };
+        ? { storeUrl, accessToken, projectId }
+        : { storeUrl, consumerKey, consumerSecret, projectId };
       const result = await api.connectBusinessStore(provider, payload);
       setIntegrations(current => [...current.filter(item => item.provider !== provider), result.integration]);
       setAccessToken(''); setConsumerKey(''); setConsumerSecret('');
