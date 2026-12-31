@@ -49,7 +49,7 @@ function writeJsonExclusive(file: string, value: unknown): void {
   } finally { fs.rmSync(temp, { force: true }); }
 }
 
-function readAndVerify(archive: string): PostgresBackupManifest {
+async function readAndVerify(archive: string): Promise<PostgresBackupManifest> {
   const sidecar = manifestPath(archive);
   const manifest = JSON.parse(fs.readFileSync(sidecar, 'utf8')) as PostgresBackupManifest;
   await verifyPostgresBackupManifest(archive, manifest);
@@ -82,7 +82,7 @@ async function backup(archivePath: string): Promise<void> {
 
 function verify(archivePath: string): void {
   const archive = path.resolve(archivePath);
-  const manifest = readAndVerify(archive);
+  const manifest = await readAndVerify(archive);
   console.log('Backup checksum and PostgreSQL archive structure are valid.');
   console.log(`Database: ${manifest.databaseName}; bytes: ${manifest.archiveBytes}; created: ${manifest.createdAt}`);
 }
