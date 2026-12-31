@@ -247,7 +247,7 @@ describe('Business website draft API', () => {
     }).expect(201);
     const imageUrl = uploaded.body.attachment.url as string;
     const filename = imageUrl.split('/').pop() as string;
-    const draft = { brand: 'Marca com imagem', headline: 'Imagem publicada', heroImageUrl: imageUrl, products: [{ name: 'Produto', imageUrl }] };
+    const draft = { brand: 'Marca com imagem', headline: 'Imagem publicada', heroImageUrl: imageUrl, products: [{ name: 'Produto', description: 'Descrição do produto', price: '10 €', imageUrl }] };
     const published = await request(ctx.app).post('/api/business/website/publish').set(auth).send({ draft }).expect(200);
     const publicPage = await request(ctx.app).get(published.body.url).expect(200);
     expect(publicPage.text).toContain(`/site/${published.body.slug}/assets/${filename}`);
