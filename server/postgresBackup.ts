@@ -41,7 +41,14 @@ export function parsePostgresUrl(raw: string): ParsedPostgresUrl {
   };
 }
 
-export function samePostgresDatabase(left: ParsedPostgresUrl, right: ParsedPostgresUrl): boolean {
+\nexport function assertBackupArchiveContents(listing: string): void {
+  for (const table of ['ember_state', 'ember_uploads']) {
+    const escaped = table.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\export function samePostgresDatabase');
+    const hasTableData = new RegExp('^\\\\s*\\\\d+;\\\\s*\\\\d+\\\\s+TABLE DATA\\\\s+public\\\\s+' + escaped + '\\\\s', 'm').test(listing);
+    if (!hasTableData) throw new Error(`Backup archive is incomplete: TABLE DATA for public.${table} is missing.`);
+  }
+}
+\nexport function samePostgresDatabase(left: ParsedPostgresUrl, right: ParsedPostgresUrl): boolean {
   return left.host.toLowerCase() === right.host.toLowerCase()
     && left.port === right.port
     && left.database === right.database;
@@ -50,13 +57,13 @@ export function samePostgresDatabase(left: ParsedPostgresUrl, right: ParsedPostg
 export function assertSafeRestoreTarget(
   source: ParsedPostgresUrl,
   target: ParsedPostgresUrl,
-  existingTables: string[]
+  existingObjects: string[]
 ): void {
   if (samePostgresDatabase(source, target)) {
     throw new Error('Restore refused: source and target point to the same PostgreSQL database.');
   }
-  if (existingTables.length > 0) {
-    throw new Error('Restore refused: target database is not empty. Use a new, empty database; existing data is never overwritten.');
+  if (existingObjects.length > 0) {
+    throw new Error('Restore refused: target database contains existing objects. Use a newly created, empty database; existing data is never overwritten.');
   }
 }
 
