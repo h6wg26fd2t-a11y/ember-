@@ -1060,6 +1060,25 @@ app.post('/api/business/onboarding', requireAuth, (req: AuthedRequest, res) => {
   res.status(201).json({ completed: true, completedAt: workspace.onboardingCompletedAt ?? now, projects, goals });
 });
 
+
+app.patch('/api/business/projects/:projectId/status', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (!membership || !['owner', 'admin', 'member'].includes(membership.role)) {
+    return res.status(403).json({ error: 'You do not have access to this workspace.' });
+  }
+  const status = req.body?.status;
+  if (status !== 'active' && status !== 'paused' && status !== 'completed') {
+    return res.status(400).json({ error: 'Estado de projeto inválido.' });
+  }
+  const projectId = String(req.params.projectId || '').trim();
+  const project = store.db.businessProjects.find((item) => item.id === projectId && item.workspaceId === workspace.id);
+  if (!project) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  project.status = status;
+  project.updatedAt = new Date().toISOString();
+  store.scheduleSave();
+  return res.json({ project });
+});
+
 // ========================
 // EMBER BUSINESS SALES IMPORT
 // ========================
