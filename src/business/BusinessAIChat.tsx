@@ -5,14 +5,15 @@ import { shouldOpenWebsiteStudio } from './businessAiIntent.ts';
 
 type ChatMessage = { role: 'user' | 'model'; content: string };
 const starters = [
-  'Analisa esta ideia de negócio.',
+  'Com base nos meus dados, qual é a prioridade desta semana?',
   'Como posso conseguir os primeiros clientes?',
   'Ajuda-me a melhorar as vendas.',
   'Quero criar o website da minha marca.',
 ];
 
-export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsite }: { workspaceId: string; businessName: string; onOpenWebsite?: (instruction: string) => void }) {
-  const storageKey = 'ember-ai-chat-' + workspaceId;
+export default function BusinessAIChat({ workspaceId, projectId, projectName, businessName, onOpenWebsite }: { workspaceId: string; projectId: string; projectName: string; businessName: string; onOpenWebsite?: (instruction: string) => void }) {
+  const storageKey = 'ember-ai-chat-' + workspaceId + '-' + (projectId || 'default');
+  const [loadedStorageKey, setLoadedStorageKey] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -24,18 +25,21 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    setLoadedStorageKey('');
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
-      if (Array.isArray(saved)) setMessages(saved.filter((item) =>
+      setMessages(Array.isArray(saved) ? saved.filter((item) =>
         item && (item.role === 'user' || item.role === 'model') && typeof item.content === 'string'
-      ).slice(-40));
+      ).slice(-40) : []);
     } catch { setMessages([]); }
+    setLoadedStorageKey(storageKey);
   }, [storageKey]);
 
   useEffect(() => {
+    if (loadedStorageKey !== storageKey) return;
     try { localStorage.setItem(storageKey, JSON.stringify(messages.slice(-40))); } catch { /* Local history is optional. */ }
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages, storageKey]);
+  }, [messages, storageKey, loadedStorageKey]);
 
   useEffect(() => () => { try { recognitionRef.current?.stop(); } catch { /* Already stopped. */ } }, []);
 
@@ -49,7 +53,7 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
     setSending(true);
     setError('');
     try {
-      const result = await api.chatWithBusinessAI(next.slice(-16));
+      const result = await api.chatWithBusinessAI(next.slice(-16), projectId);
       setMessages((current) => [...current, { role: 'model' as const, content: result.reply }].slice(-40));
       if (onOpenWebsite && shouldOpenWebsiteStudio(content)) onOpenWebsite(content);
     } catch (err) {
@@ -67,7 +71,7 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
     setSending(true);
     setError('');
     try {
-      const result = await api.chatWithBusinessAI(history);
+      const result = await api.chatWithBusinessAI(history, projectId);
       setMessages((current) => [...current, { role: 'model' as const, content: result.reply }].slice(-40));
       const lastUserMessage = history[history.length - 1]?.content || '';
       if (onOpenWebsite && shouldOpenWebsiteStudio(lastUserMessage)) onOpenWebsite(lastUserMessage);
@@ -144,7 +148,7 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
     <div className="flex items-center justify-between border-b border-white/[.07] px-4 py-4 sm:px-6">
       <div className="flex items-center gap-3">
         <div className="grid h-9 w-9 place-items-center rounded-xl border border-[#55b88a]/35 bg-[#55b88a]/[.07] text-[#a7ddc1]"><svg viewBox="0 0 32 32" className="h-5 w-5" aria-hidden="true"><path d="M24 5H9.5A3.5 3.5 0 0 0 6 8.5v15A3.5 3.5 0 0 0 9.5 27H24M7 16h13M7 9h17M7 23h17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
-        <div><div className="text-sm font-medium tracking-wide">EMBER AI</div><div className="mt-1 text-[10px] text-neutral-500">Assistente de {businessName || 'negócio'}</div></div>
+        <div><div className="text-sm font-medium tracking-wide">EMBER AI</div><div className="mt-1 text-[10px] text-neutral-500">{projectName || businessName || 'Negócio'} · {businessName || 'Workspace'}</div></div>
       </div>
       <div className="flex items-center gap-2">
         <button type="button" onClick={() => void diagnoseConnection()} disabled={diagnosing || sending} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] text-neutral-400 hover:border-[#55b88a]/35 hover:text-[#a7ddc1] disabled:opacity-40">{diagnosing ? 'A testar…' : 'Testar ligação'}</button>
@@ -164,7 +168,7 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
         </div>
         <p className="text-[10px] uppercase tracking-[.32em] text-[#69c99a]">EMBER · ASSISTENTE</p>
         <h2 className="mt-3 text-2xl font-medium tracking-tight sm:text-3xl">{listening ? 'Estou a ouvir.' : 'Em que posso ajudar?'}</h2>
-        <p className="mt-3 max-w-md text-sm leading-6 text-neutral-400">Fala ou escreve. Podemos trabalhar ideias, clientes, vendas e o website do teu negócio.</p>
+        <p className="mt-3 max-w-md text-sm leading-6 text-neutral-400">Analiso os dados deste projeto, identifico oportunidades e preparo próximos passos. Nada é executado sem a tua aprovação.</p>
         <button type="button" onClick={toggleVoice} disabled={sending} className={'mt-6 flex items-center gap-3 rounded-full px-6 py-3 text-sm font-medium transition '+(listening?'bg-[#a7ddc1] text-[#0b120e] shadow-[0_0_35px_rgba(61,169,130,.22)]':'border border-[#55b88a]/35 bg-[#55b88a]/[.08] text-[#a7ddc1] hover:bg-[#55b88a]/[.15]')}><span className="grid h-7 w-7 place-items-center rounded-full bg-black/15">{listening?<MicOff size={15}/>:<Mic size={15}/>}</span>{listening?'Parar de ouvir':'Conversar por voz'}</button>
         <div className="mt-9 grid w-full gap-2 text-left sm:grid-cols-2">{starters.map((item) => <button key={item} type="button" onClick={() => void send(item)} disabled={sending} className="group rounded-xl border border-white/[.07] bg-white/[.025] p-4 text-xs leading-5 text-neutral-300 transition hover:-translate-y-0.5 hover:border-[#55b88a]/35 hover:bg-[#55b88a]/[.06] disabled:opacity-50">{item}<span className="ml-2 text-[#55b88a] opacity-0 transition group-hover:opacity-100">↗</span></button>)}</div>
         {onOpenWebsite && <button type="button" onClick={() => onOpenWebsite('Cria um website completo para o meu negócio. Usa a informação do meu workspace e prepara uma primeira versão premium, responsiva e editável.')} className="mt-3 rounded-xl border border-[#55b88a]/35 bg-[#55b88a]/10 px-5 py-3 text-xs font-medium text-[#a7ddc1] hover:bg-[#55b88a]/15">Criar website com a EMBER AI ↗</button>}
