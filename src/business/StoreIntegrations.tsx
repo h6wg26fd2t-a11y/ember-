@@ -16,6 +16,8 @@ export default function StoreIntegrations({ canManage, projectId, onSynced }: { 
   const [busy, setBusy] = useState<Provider | 'load' | null>('load');
   const [notice, setNotice] = useState('');
   const lastSyncRef = useRef<Record<string, string | null>>({});
+  const onSyncedRef = useRef(onSynced);
+  useEffect(() => { onSyncedRef.current = onSynced; }, [onSynced]);
 
   const refresh = useCallback(async () => {
     setBusy('load');
@@ -29,11 +31,11 @@ export default function StoreIntegrations({ canManage, projectId, onSynced }: { 
       });
       setIntegrations(result.integrations);
       setEncryptionConfigured(result.encryptionConfigured);
-      if (changed) await onSynced();
+      if (changed) await onSyncedRef.current();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Não foi possível carregar as integrações.');
     } finally { setBusy(null); }
-  }, [projectId, onSynced]);
+  }, [projectId]);
 
   useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => { const timer = window.setInterval(() => { void refresh(); }, 60_000); return () => window.clearInterval(timer); }, [refresh]);
