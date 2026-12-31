@@ -21,6 +21,7 @@ import {
   verifyPassword,
   verifyResetCode,
   type StoredUser,
+  type StoredBusinessIntegration,
 } from './server/store.ts';
 import {
   RateLimiterRegistry,
@@ -1109,6 +1110,49 @@ function getProjectWebsiteDraft(workspaceId:string,projectId:string|null){
    ?? (projectId===null ? records.find(x=>!x.projectId) : undefined);
 }
 
+function getProjectStoreIntegration(workspaceId: string, projectId: string | null, provider: StoreProvider) {
+  const primaryProjectId = store.db.businessProjects
+    .filter(item => item.workspaceId === workspaceId)
+    .sort((a,b) => Date.parse(a.createdAt)-Date.parse(b.createdAt))[0]?.id ?? null;
+  const records = store.db.businessIntegrations.filter(item => item.workspaceId === workspaceId && item.provider === provider);
+  return records.find(item => Boolean(item.projectId) && item.projectId === projectId)
+    ?? (projectId === primaryProjectId ? records.find(item => !item.projectId) : undefined);
+}
+
+async function syncStoredBusinessIntegration(targetStore: EmberStore, integration: StoredBusinessIntegration, importedBy = 'system') {
+  const credentials = decryptStoreCredentials(integration.encryptedCredentials);
+  const rows = await syncStoreOrders(integration.provider, integration.storeUrl, credentials);
+  const now = new Date().toISOString();
+  const projects = targetStore.db.businessProjects.filter(item => item.workspaceId === integration.workspaceId)
+    .sort((a,b) => Date.parse(a.createdAt)-Date.parse(b.createdAt));
+  const targetProjectId = integration.projectId ?? projects[0]?.id ?? null;
+  if (rows.length > 0) {
+    const dataset = {
+      workspaceId: integration.workspaceId,
+      ...(targetProjectId ? { projectId: targetProjectId } : {}),
+      importedBy,
+      filename: integration.provider + '-sync.csv',
+      importedAt: now,
+      rows,
+    };
+    const existingIndex = targetStore.db.businessSales.findIndex(item =>
+      item.workspaceId === integration.workspaceId &&
+      (item.projectId === targetProjectId || (!item.projectId && targetProjectId === projects[0]?.id))
+    );
+    if (existingIndex >= 0) targetStore.db.businessSales[existingIndex] = dataset;
+    else targetStore.db.businessSales.push(dataset);
+    const automation = targetStore.db.businessAutomations.find(item =>
+      item.workspaceId === integration.workspaceId &&
+      (item.projectId === targetProjectId || (!item.projectId && targetProjectId === projects[0]?.id))
+    );
+    if (automation) { automation.actionDecisions = {}; automation.lastRun = null; automation.updatedAt = now; }
+  }
+  integration.lastSyncedAt = now;
+  integration.lastSyncCount = rows.length;
+  targetStore.scheduleSave();
+  return { imported: rows.length, importedAt: now, source: integration.provider, preservedPreviousDataset: rows.length === 0 };
+}
+
 function getStoreProvider(value: unknown): StoreProvider | null {
   return value === 'shopify' || value === 'woocommerce' ? value : null;
 }
@@ -1116,6 +1160,7 @@ function getStoreProvider(value: unknown): StoreProvider | null {
 function publicStoreIntegration(item: import('./server/store.ts').StoredBusinessIntegration) {
   return {
     provider: item.provider,
+    projectId: item.projectId ?? null,
     storeUrl: item.storeUrl,
     connectedAt: item.connectedAt,
     lastTestedAt: item.lastTestedAt,
@@ -1126,11 +1171,17 @@ function publicStoreIntegration(item: import('./server/store.ts').StoredBusiness
 
 app.get('/api/business/integrations', requireAuth, (req: AuthedRequest, res) => {
   const { workspace } = getBusinessWorkspaceForUser(req.user!);
+  const resolved = resolveBusinessProject(workspace.id, req.query.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const primaryProjectId = store.db.businessProjects.filter(item => item.workspaceId === workspace.id)
+    .sort((a,b) => Date.parse(a.createdAt)-Date.parse(b.createdAt))[0]?.id ?? null;
   const integrations = store.db.businessIntegrations
-    .filter((item) => item.workspaceId === workspace.id)
+    .filter(item => item.workspaceId === workspace.id &&
+      (item.projectId === (resolved.project?.id ?? null) ||
+       (!item.projectId && (resolved.project?.id ?? null) === primaryProjectId)))
     .map(publicStoreIntegration);
   res.setHeader('Cache-Control', 'no-store');
-  res.json({ integrations, encryptionConfigured: /^[a-f0-9]{64}$/i.test(process.env.EMBER_INTEGRATION_ENCRYPTION_KEY || '') });
+  return res.json({ integrations, encryptionConfigured: /^[a-f0-9]{64}$/i.test(process.env.EMBER_INTEGRATION_ENCRYPTION_KEY || '') });
 });
 
 app.post('/api/business/integrations/:provider/connect', requireAuth, makeRateLimitMiddleware(businessIntegrationLimiter, (req) => req.user!.id + ':' + req.params.provider), async (req: AuthedRequest, res) => {
@@ -1138,6 +1189,9 @@ app.post('/api/business/integrations/:provider/connect', requireAuth, makeRateLi
   if (membership.role !== 'owner' && membership.role !== 'admin') return res.status(403).json({ error: 'Só o proprietário ou um administrador pode ligar uma loja.' });
   const provider = getStoreProvider(req.params.provider);
   if (!provider) return res.status(404).json({ error: 'Fornecedor de loja não suportado.' });
+  const resolved = resolveBusinessProject(workspace.id, req.body?.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const projectId = resolved.project?.id ?? null;
   try {
     const storeUrl = normalizeStoreUrl(provider, req.body?.storeUrl);
     const credentials: StoreCredentials = provider === 'shopify'
@@ -1149,9 +1203,9 @@ app.post('/api/business/integrations/:provider/connect', requireAuth, makeRateLi
     const encryptedCredentials = encryptStoreCredentials(credentials);
     await testStoreConnection(provider, storeUrl, credentials);
     const connectedAt = new Date().toISOString();
-    const existing = store.db.businessIntegrations.find((item) => item.workspaceId === workspace.id && item.provider === provider);
-    const record = {
-      workspaceId: workspace.id, provider, storeUrl, encryptedCredentials, connectedAt,
+    const existing = getProjectStoreIntegration(workspace.id, projectId, provider);
+    const record: StoredBusinessIntegration = {
+      workspaceId: workspace.id, ...(projectId ? { projectId } : {}), provider, storeUrl, encryptedCredentials, connectedAt,
       lastTestedAt: connectedAt, lastSyncedAt: existing?.lastSyncedAt ?? null, lastSyncCount: existing?.lastSyncCount ?? 0,
     };
     if (existing) Object.assign(existing, record);
@@ -1171,9 +1225,17 @@ app.delete('/api/business/integrations/:provider', requireAuth, (req: AuthedRequ
   if (membership.role !== 'owner' && membership.role !== 'admin') return res.status(403).json({ error: 'Só o proprietário ou um administrador pode desligar uma loja.' });
   const provider = getStoreProvider(req.params.provider);
   if (!provider) return res.status(404).json({ error: 'Fornecedor de loja não suportado.' });
-  store.db.businessIntegrations = store.db.businessIntegrations.filter((item) => !(item.workspaceId === workspace.id && item.provider === provider));
+  const resolved = resolveBusinessProject(workspace.id, req.query.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const projectId = resolved.project?.id ?? null;
+  const primaryProjectId = store.db.businessProjects.filter(item => item.workspaceId === workspace.id)
+    .sort((a,b) => Date.parse(a.createdAt)-Date.parse(b.createdAt))[0]?.id ?? null;
+  store.db.businessIntegrations = store.db.businessIntegrations.filter(item =>
+    !(item.workspaceId === workspace.id && item.provider === provider &&
+      (item.projectId === projectId || (!item.projectId && projectId === primaryProjectId)))
+  );
   store.scheduleSave();
-  res.json({ ok: true });
+  return res.json({ ok: true });
 });
 
 app.post('/api/business/integrations/:provider/sync', requireAuth, makeRateLimitMiddleware(businessIntegrationLimiter, (req) => req.user!.id + ':' + req.params.provider), async (req: AuthedRequest, res) => {
@@ -1181,32 +1243,14 @@ app.post('/api/business/integrations/:provider/sync', requireAuth, makeRateLimit
   if (membership.role !== 'owner' && membership.role !== 'admin') return res.status(403).json({ error: 'Só o proprietário ou um administrador pode sincronizar a loja.' });
   const provider = getStoreProvider(req.params.provider);
   if (!provider) return res.status(404).json({ error: 'Fornecedor de loja não suportado.' });
-  const integration = store.db.businessIntegrations.find((item) => item.workspaceId === workspace.id && item.provider === provider);
-  if (!integration) return res.status(404).json({ error: 'Esta loja ainda não está ligada.' });
   const resolved = resolveBusinessProject(workspace.id, req.body?.projectId);
   if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const integration = getProjectStoreIntegration(workspace.id, resolved.project?.id ?? null, provider);
+  if (!integration) return res.status(404).json({ error: 'Esta loja ainda não está ligada a este projeto.' });
   try {
-    const credentials = decryptStoreCredentials(integration.encryptedCredentials);
-    const rows = await syncStoreOrders(provider, integration.storeUrl, credentials);
-    const now = new Date().toISOString();
-    if (rows.length > 0) {
-      const dataset = {
-        workspaceId: workspace.id, ...(resolved.project ? { projectId: resolved.project.id } : {}), importedBy: req.user!.id,
-        filename: provider + '-sync.csv', importedAt: now, rows,
-      };
-      const primaryProjectId = store.db.businessProjects.filter((item) => item.workspaceId === workspace.id).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))[0]?.id ?? null;
-      const targetProjectId = resolved.project?.id ?? null;
-      const existingIndex = store.db.businessSales.findIndex((item) => item.workspaceId === workspace.id && (item.projectId === targetProjectId || (!item.projectId && targetProjectId === primaryProjectId)));
-      if (existingIndex >= 0) store.db.businessSales[existingIndex] = dataset;
-      else store.db.businessSales.push(dataset);
-      const automation = getProjectAutomation(workspace.id, resolved.project?.id ?? null);
-      if (automation) { automation.actionDecisions = {}; automation.lastRun = null; automation.updatedAt = now; }
-    }
-    integration.lastSyncedAt = now;
-    integration.lastSyncCount = rows.length;
-    store.scheduleSave();
+    const result = await syncStoredBusinessIntegration(store, integration, req.user!.id);
     res.setHeader('Cache-Control', 'no-store');
-    return res.json({ imported: rows.length, importedAt: now, source: provider, preservedPreviousDataset: rows.length === 0 });
+    return res.json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Não foi possível sincronizar a loja.';
     const status = message.includes('not configured') ? 503 : 502;
