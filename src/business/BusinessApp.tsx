@@ -1,7 +1,7 @@
 import GrowthTree from './GrowthTree.tsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, setMemoryToken } from '../lib/api.ts';
-import { generateWeeklyActions } from './commerce.ts';
+import { calculateEmberCommission, generateWeeklyActions } from './commerce.ts';
 import { calculateSalesAnalytics } from './analytics.ts';
 import WebsiteStudio from './WebsiteStudio.tsx';
 import AdsStudio from './AdsStudio.tsx';
@@ -93,6 +93,7 @@ export default function BusinessApp(){
  useEffect(()=>{if(!user||!workspaceId)return;let active=true;api.getBusinessOnboarding().then(result=>{if(active){setBusinessProjects(result.projects||[]);setBusinessGoals(result.goals||[]);setActiveProjectId(current=>current&&result.projects?.some((project:any)=>project.id===current)?current:(result.projects?.[0]?.id||''))}}).catch(()=>{if(active){setBusinessProjects([]);setBusinessGoals([])}});return()=>{active=false}},[user,workspaceId]);
  useEffect(()=>{if(!user||!activeProjectId)return;let active=true;setSales([]);setActionDecisions({});setAutomationReport(null);Promise.all([api.getBusinessSales(activeProjectId),api.getBusinessAutomation(activeProjectId)]).then(([salesResult,automationResult])=>{if(!active)return;setSales(salesResult.dataset?.rows.map(row=>({date:row.date,orderId:row.orderId,product:row.product||'Sem produto',amount:row.total,currency:row.currency}))||[]);setIsDemo(false);setAutomation(automationResult.automation.weeklySummaryEnabled);setAutomationReport(automationResult.automation.lastRun);setActionDecisions(Object.fromEntries(Object.entries(automationResult.automation.actionDecisions||{}).map(([id,decision])=>[id,decision.status]))) }).catch(()=>{if(active)setNotice('Não foi possível carregar os dados deste projeto.')});return()=>{active=false}},[user,activeProjectId]);
  const currencies=[...new Set(sales.map(s=>s.currency))],hasMixedCurrencies=currencies.length>1,currency=currencies.length===1?currencies[0]:'EUR',revenue=hasMixedCurrencies?0:sales.reduce((a,s)=>a+s.amount,0),orders=new Set(sales.map(s=>s.orderId)).size,aov=orders&&!hasMixedCurrencies?revenue/orders:0;
+ const commissionEstimate=useMemo(()=>!isDemo&&sales.length>0&&!hasMixedCurrencies?calculateEmberCommission(revenue,currency):null,[isDemo,sales.length,hasMixedCurrencies,revenue,currency]);
  const products=useMemo(()=>hasMixedCurrencies?[]:Object.entries(sales.reduce<Record<string,number>>((a,s)=>(a[s.product]=(a[s.product]||0)+s.amount,a),{})).sort((a,b)=>b[1]-a[1]),[sales,hasMixedCurrencies]);
  const max=Math.max(1,...products.map(p=>p[1]));
  const analytics=useMemo(()=>calculateSalesAnalytics(sales,analyticsRange,Date.now(),hasMixedCurrencies),[sales,hasMixedCurrencies,analyticsRange]);
@@ -184,6 +185,10 @@ export default function BusinessApp(){
  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
   {[['Receita registada',hasMixedCurrencies?'—':money(revenue,currency),'Total das vendas importadas'],['Encomendas',String(orders),'IDs de encomenda únicos'],['Valor médio',hasMixedCurrencies?'—':money(aov,currency),'Receita por encomenda'],['Produtos analisados',String(products.length),'Produtos distintos nos dados importados']].map(([label,value,detail])=><div key={label} className="rounded-xl border border-white/[.07] bg-[#111713] p-5"><div className="text-[11px] text-neutral-500">{label}</div><div className="mt-3 text-2xl font-semibold tracking-tight text-[#edf3ed]">{value}</div><div className="mt-2 text-[10px] text-neutral-600">{detail}</div></div>)}
  </div>
+ {commissionEstimate&&<section aria-label="Estimativa da comissão EMBER" className="flex flex-col gap-4 rounded-2xl border border-[#789b80]/20 bg-[linear-gradient(120deg,#121b15,#101512_65%,#151b16)] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+  <div><div className="text-[9px] font-semibold uppercase tracking-[.2em] text-[#91b99a]">Comissão EMBER · estimativa</div><h3 className="mt-2 text-lg font-medium text-[#edf3ed]">2% sobre as vendas importadas</h3><p className="mt-1 max-w-2xl text-[11px] leading-5 text-[#a2b1a5]">Cálculo indicativo sobre a receita do conjunto importado; não inclui dados de demonstração nem mistura moedas.</p><p className="mt-2 text-[10px] leading-5 text-neutral-500">Não é uma cobrança, transferência ou valor em dívida. O CSV não identifica necessariamente pagamentos, reembolsos, cancelamentos, impostos ou custos.</p></div>
+  <div className="shrink-0 rounded-xl border border-[#789b80]/20 bg-black/20 px-5 py-4 sm:min-w-44 sm:text-right"><div className="text-[10px] text-neutral-500">Valor estimado · 2%</div><div className="mt-2 text-2xl font-semibold tracking-tight text-[#dce9de]">{money(commissionEstimate.commission,commissionEstimate.currency)}</div><div className="mt-1 text-[10px] text-neutral-600">Base: {money(commissionEstimate.eligibleRevenue,commissionEstimate.currency)}</div></div>
+ </section>}
  <div className="grid gap-4 xl:grid-cols-[1.15fr_.85fr]">
   <section className="rounded-2xl border border-white/[.07] bg-[#101512] p-5 sm:p-6">
    <div className="flex items-center justify-between gap-3"><div><div className="text-[9px] font-semibold uppercase tracking-[.18em] text-[#91ad95]">Catálogo vendido</div><h3 className="mt-2 text-base font-medium">Produtos por receita</h3></div><TrendingUp size={18} className="text-[#8fbd99]"/></div>
