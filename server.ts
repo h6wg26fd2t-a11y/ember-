@@ -1101,6 +1101,13 @@ function getProjectAutomation(workspaceId:string,projectId:string|null){
  const records=store.db.businessAutomations.filter(x=>x.workspaceId===workspaceId);
  return records.find(x=>x.projectId===projectId&&Boolean(x.projectId)) ?? (primary===projectId ? records.find(x=>!x.projectId) : undefined);
 }
+function getProjectWebsiteDraft(workspaceId:string,projectId:string|null){
+ const primary=store.db.businessProjects.filter(x=>x.workspaceId===workspaceId).sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt))[0]?.id??null;
+ const records=store.db.businessWebsiteDrafts.filter(x=>x.workspaceId===workspaceId);
+ return records.find(x=>Boolean(x.projectId)&&x.projectId===projectId)
+   ?? (projectId===primary ? records.find(x=>!x.projectId) : undefined)
+   ?? (projectId===null ? records.find(x=>!x.projectId) : undefined);
+}
 
 function getStoreProvider(value: unknown): StoreProvider | null {
   return value === 'shopify' || value === 'woocommerce' ? value : null;
@@ -1707,6 +1714,9 @@ function renderPublishedBusinessWebsite(draft: Record<string, unknown>, siteSlug
 app.post('/api/business/website/publish', requireAuth, (req: AuthedRequest, res) => {
   const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
   if (!membership || !['owner', 'admin'].includes(membership.role)) return res.status(403).json({ error: 'Só o proprietário ou um administrador pode publicar o website.' });
+  const resolvedProject = resolveBusinessProject(workspace.id, req.body?.projectId);
+  if (resolvedProject.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const projectId = resolvedProject.project?.id ?? null;
   const publishLimit = websitePublishLimiter.check('website-publish:' + req.user!.id);
   setRateLimitHeaders(res, publishLimit);
   if (!publishLimit.allowed) return res.status(429).json({ error: 'Atingiste o limite de publicações. Aguarda 15 minutos antes de tentar novamente.' });
@@ -1717,11 +1727,12 @@ app.post('/api/business/website/publish', requireAuth, (req: AuthedRequest, res)
   const serialized = JSON.stringify(draft);
   if (Buffer.byteLength(serialized, 'utf8') > 50_000) return res.status(413).json({ error: 'O website excede o limite permitido.' });
   const slugBase = brand.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 35) || 'negocio';
-  const slug = slugBase + '-' + workspace.id.replace(/[^a-zA-Z0-9]/g, '').slice(-6).toLowerCase();
+  const existing = getProjectWebsiteDraft(workspace.id, projectId);
+  const suffix = (projectId || workspace.id).replace(/[^a-zA-Z0-9]/g, '').slice(-6).toLowerCase();
+  const slug = existing?.publishedSlug || (slugBase + '-' + suffix);
   const publishedAt = new Date().toISOString();
-  const index = store.db.businessWebsiteDrafts.findIndex((item) => item.workspaceId === workspace.id);
-  const record = { workspaceId: workspace.id, updatedBy: req.user!.id, updatedAt: publishedAt, draft: JSON.parse(serialized) as Record<string, unknown>, publishedSlug: slug, publishedHtml: renderPublishedBusinessWebsite(draft as Record<string, unknown>, slug), publishedAt, publishedBy: req.user!.id };
-  if (index >= 0) store.db.businessWebsiteDrafts[index] = record;
+  const record = { workspaceId: workspace.id, ...(projectId ? { projectId } : {}), updatedBy: req.user!.id, updatedAt: publishedAt, draft: JSON.parse(serialized) as Record<string, unknown>, publishedSlug: slug, publishedHtml: renderPublishedBusinessWebsite(draft as Record<string, unknown>, slug), publishedAt, publishedBy: req.user!.id };
+  if (existing) Object.assign(existing, record);
   else store.db.businessWebsiteDrafts.push(record);
   store.scheduleSave();
   res.setHeader('Cache-Control', 'no-store');
@@ -1811,9 +1822,12 @@ app.get('/sitemap.xml', (_req, res) => {
 // ========================
 app.get('/api/business/website/draft', requireAuth, (req: AuthedRequest, res) => {
   const { workspace } = getBusinessWorkspaceForUser(req.user!);
-  const saved = store.db.businessWebsiteDrafts.find((item) => item.workspaceId === workspace.id);
+  const resolvedProject = resolveBusinessProject(workspace.id, req.query.projectId);
+  if (resolvedProject.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const saved = getProjectWebsiteDraft(workspace.id, resolvedProject.project?.id ?? null);
   res.setHeader('Cache-Control', 'no-store');
   res.json({
+    projectId: resolvedProject.project?.id ?? null,
     draft: saved?.draft ?? null,
     updatedAt: saved?.updatedAt ?? null,
     publishedUrl: saved?.publishedSlug ? '/site/' + saved.publishedSlug : null,
@@ -1824,6 +1838,9 @@ app.get('/api/business/website/draft', requireAuth, (req: AuthedRequest, res) =>
 
 app.put('/api/business/website/draft', requireAuth, (req: AuthedRequest, res) => {
   const { workspace } = getBusinessWorkspaceForUser(req.user!);
+  const resolvedProject = resolveBusinessProject(workspace.id, req.body?.projectId);
+  if (resolvedProject.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const projectId = resolvedProject.project?.id ?? null;
   const draft = req.body?.draft;
   if (!draft || typeof draft !== 'object' || Array.isArray(draft)) {
     return res.status(400).json({ error: 'O rascunho do website é inválido.' });
@@ -1854,14 +1871,16 @@ app.put('/api/business/website/draft', requireAuth, (req: AuthedRequest, res) =>
     return res.status(413).json({ error: 'O rascunho excede o limite de 64 KB.' });
   }
   const updatedAt = new Date().toISOString();
-  const existing = store.db.businessWebsiteDrafts.find((item) => item.workspaceId === workspace.id);
+  const existing = getProjectWebsiteDraft(workspace.id, projectId);
   if (existing) {
     existing.draft = JSON.parse(serialized) as Record<string, unknown>;
+    if (projectId) existing.projectId = projectId;
     existing.updatedBy = req.user!.id;
     existing.updatedAt = updatedAt;
   } else {
     store.db.businessWebsiteDrafts.push({
       workspaceId: workspace.id,
+      ...(projectId ? { projectId } : {}),
       updatedBy: req.user!.id,
       updatedAt,
       draft: JSON.parse(serialized) as Record<string, unknown>,
