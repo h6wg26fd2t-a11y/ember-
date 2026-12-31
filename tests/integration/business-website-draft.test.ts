@@ -240,6 +240,7 @@ describe('Business website draft API', () => {
     const other = await ctx.registerUser({ email: 'website-assets-other@ember.test', username: 'website_assets_other' });
     const auth = { Authorization: `Bearer ${owner.token}` };
     const otherAuth = { Authorization: `Bearer ${other.token}` };
+    await request(ctx.app).get('/api/business/website/draft').set(auth).expect(200);
     const imageBytes = Buffer.from('ember-public-image-test');
     const uploaded = await request(ctx.app).post('/api/upload').set(auth).send({
       name: 'marca.png', mimeType: 'image/png', dataBase64: imageBytes.toString('base64'),
