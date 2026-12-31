@@ -103,6 +103,12 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  updateBusinessProjectStatus: (projectId: string, status: 'active' | 'paused' | 'completed') =>
+    request<{ project: { id: string; workspaceId: string; name: string; description: string; type: string; status: 'active' | 'paused' | 'completed'; createdAt: string; updatedAt: string } }>(`/api/business/projects/${encodeURIComponent(projectId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }),
+
   updateBusinessWorkspace: (name: string) => request<{ workspace: { id: string; name: string; ownerId: string; createdAt: string; updatedAt: string }; membership: { workspaceId: string; userId: string; role: 'owner' | 'admin' | 'member'; joinedAt: string } }>('/api/business/workspace', {
     method: 'PATCH',
     body: JSON.stringify({ name }),
@@ -164,29 +170,29 @@ export const api = {
   getBusinessIntegrations: () => request<{ integrations: Array<{ provider: 'shopify' | 'woocommerce'; storeUrl: string; connectedAt: string; lastTestedAt: string | null; lastSyncedAt: string | null; lastSyncCount: number }>; encryptionConfigured: boolean }>('/api/business/integrations'),
   connectBusinessStore: (provider: 'shopify' | 'woocommerce', payload: { storeUrl: string; accessToken?: string; consumerKey?: string; consumerSecret?: string }) =>
     request<{ integration: { provider: 'shopify' | 'woocommerce'; storeUrl: string; connectedAt: string; lastTestedAt: string | null; lastSyncedAt: string | null; lastSyncCount: number } }>(`/api/business/integrations/${provider}/connect`, { method: 'POST', body: JSON.stringify(payload) }),
-  syncBusinessStore: (provider: 'shopify' | 'woocommerce') =>
-    request<{ imported: number; importedAt: string; source: string }>(`/api/business/integrations/${provider}/sync`, { method: 'POST', body: JSON.stringify({}) }),
+  syncBusinessStore: (provider: 'shopify' | 'woocommerce', projectId?: string) =>
+    request<{ imported: number; importedAt: string; source: string }>(`/api/business/integrations/${provider}/sync`, { method: 'POST', body: JSON.stringify({ projectId }) }),
   disconnectBusinessStore: (provider: 'shopify' | 'woocommerce') =>
     request<{ ok: boolean }>(`/api/business/integrations/${provider}`, { method: 'DELETE' }),
 
   exportBusinessWorkspaceBackup: () => request<Record<string, unknown>>('/api/business/backup'),
 
-  getBusinessSales: () => request<{ dataset: { workspaceId: string; importedBy: string; filename: string; importedAt: string; rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string }> } | null }>('/api/business/sales'),
+  getBusinessSales: (projectId?: string) => request<{ dataset: { workspaceId: string; importedBy: string; filename: string; importedAt: string; rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string }> } | null }>('/api/business/sales' + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : '')),
 
-  getBusinessAutomation: () => request<{ automation: { workspaceId: string; weeklySummaryEnabled: boolean; updatedAt: string; actionDecisions?: Record<string, { status: 'approved' | 'dismissed'; decidedBy: string; decidedAt: string }>; lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number; actions?: Array<{ id: string; title: string; evidence: string; recommendation: string; confidence: 'low' | 'medium' | 'high' }> } } }>('/api/business/automations'),
+  getBusinessAutomation: (projectId?: string) => request<{ automation: { workspaceId: string; weeklySummaryEnabled: boolean; updatedAt: string; actionDecisions?: Record<string, { status: 'approved' | 'dismissed'; decidedBy: string; decidedAt: string }>; lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number; actions?: Array<{ id: string; title: string; evidence: string; recommendation: string; confidence: 'low' | 'medium' | 'high' }> } } }>( '/api/business/automations' + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : '') ),
 
-  setBusinessActionDecision: (actionId: string, status: 'approved' | 'dismissed') => request<{ decision: { status: 'approved' | 'dismissed'; decidedBy: string; decidedAt: string } }>(`/api/business/actions/${encodeURIComponent(actionId)}/decision`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  setBusinessActionDecision: (actionId: string, status: 'approved' | 'dismissed', projectId?: string) => request<{ decision: { status: 'approved' | 'dismissed'; decidedBy: string; decidedAt: string } }>(`/api/business/actions/${encodeURIComponent(actionId)}/decision`, { method: 'PATCH', body: JSON.stringify({ status, projectId }) }),
 
-  updateBusinessAutomation: (weeklySummaryEnabled: boolean) => request<{ automation: { workspaceId: string; weeklySummaryEnabled: boolean; updatedAt: string; lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number; actions?: Array<{ id: string; title: string; evidence: string; recommendation: string; confidence: 'low' | 'medium' | 'high' }> } } }>('/api/business/automations', {
+  updateBusinessAutomation: (weeklySummaryEnabled: boolean, projectId?: string) => request<{ automation: { workspaceId: string; weeklySummaryEnabled: boolean; updatedAt: string; lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number; actions?: Array<{ id: string; title: string; evidence: string; recommendation: string; confidence: 'low' | 'medium' | 'high' }> } } }>('/api/business/automations', {
     method: 'PATCH',
-    body: JSON.stringify({ weeklySummaryEnabled }),
+    body: JSON.stringify({ weeklySummaryEnabled, projectId }),
   }),
 
-  runBusinessAutomation: () => request<{ report: { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number }; source: 'workspace-sales' | 'no-sales-data' }>('/api/business/automations/run', { method: 'POST' }),
+  runBusinessAutomation: (projectId?: string) => request<{ report: { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number }; source: 'workspace-sales' | 'no-sales-data' }>('/api/business/automations/run', { method: 'POST', body: JSON.stringify({ projectId }) }),
 
-  importBusinessSales: (csv: string, filename: string) => request<{ dataset: { workspaceId: string; importedBy: string; filename: string; importedAt: string; rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string }> }; metrics: { currency: string; revenue: number; orders: number; averageOrderValue: number } }>('/api/business/sales/import', {
+  importBusinessSales: (csv: string, filename: string, projectId?: string) => request<{ dataset: { workspaceId: string; importedBy: string; filename: string; importedAt: string; rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string }> }; metrics: { currency: string; revenue: number; orders: number; averageOrderValue: number } }>('/api/business/sales/import', {
     method: 'POST',
-    body: JSON.stringify({ csv, filename }),
+    body: JSON.stringify({ csv, filename, projectId }),
   }),
 
 

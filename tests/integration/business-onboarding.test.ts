@@ -48,17 +48,28 @@ describe('Business first-run onboarding API', () => {
     expect(legacyRestored.body.projects).toHaveLength(1);
   });
 
-  it('does not create duplicate first projects when onboarding is submitted twice', async () => {
+  it('allows creating multiple projects and goals in the same workspace', async () => {
     const { token } = await ctx.registerUser({ email: 'onboarding-repeat@ember.test', username: 'onboarding_repeat' });
     const auth = { Authorization: `Bearer ${token}` };
-    const payload = { projectName: 'Projeto inicial', description: '', projectType: 'Marca', goalTitle: 'Primeira meta', goalTarget: 500, dueDate: '' };
+    const firstPayload = { projectName: 'Projeto inicial', description: '', projectType: 'Marca', goalTitle: 'Primeira meta', goalTarget: 500, dueDate: '' };
+    const secondPayload = { projectName: 'Segunda loja', description: 'Nova operação', projectType: 'Loja online', goalTitle: 'Vender 100 unidades', goalTarget: 100, dueDate: '2027-04-30' };
 
-    await request(ctx.app).post('/api/business/onboarding').set(auth).send(payload).expect(201);
-    const repeated = await request(ctx.app).post('/api/business/onboarding').set(auth).send(payload).expect(200);
-    expect(repeated.body.projects).toHaveLength(1);
-    expect(repeated.body.goals).toHaveLength(1);
-    expect(ctx.store.db.businessProjects).toHaveLength(1);
-    expect(ctx.store.db.businessGoals).toHaveLength(1);
+    const first = await request(ctx.app).post('/api/business/onboarding').set(auth).send(firstPayload).expect(201);
+    const second = await request(ctx.app).post('/api/business/onboarding').set(auth).send(secondPayload).expect(201);
+
+    expect(second.body.projects).toHaveLength(2);
+    expect(second.body.goals).toHaveLength(2);
+    expect(second.body.projects.map((project: { name: string }) => project.name)).toEqual(['Projeto inicial', 'Segunda loja']);
+    expect(second.body.goals.map((goal: { projectId: string }) => goal.projectId)).toEqual(
+      second.body.projects.map((project: { id: string }) => project.id),
+    );
+    expect(second.body.projects[0].id).toBe(first.body.projects[0].id);
+    expect(ctx.store.db.businessProjects).toHaveLength(2);
+    expect(ctx.store.db.businessGoals).toHaveLength(2);
+
+    const restored = await request(ctx.app).get('/api/business/onboarding').set(auth).expect(200);
+    expect(restored.body.projects).toHaveLength(2);
+    expect(restored.body.goals).toHaveLength(2);
   });
 
   it('isolates projects and goals between workspaces and validates input', async () => {
@@ -74,8 +85,35 @@ describe('Business first-run onboarding API', () => {
 
     await request(ctx.app).post('/api/business/onboarding').set({ Authorization: `Bearer ${second.token}` })
       .send({ ...payload, goalTarget: -1 }).expect(400);
+    await request(ctx.app).post('/api/business/onboarding').set({ Authorization: `Bearer ${second.token}` })
+      .send({ ...payload, dueDate: '2027-02-29' }).expect(400);
+    await request(ctx.app).post('/api/business/onboarding').set({ Authorization: `Bearer ${second.token}` })
+      .send({ ...payload, dueDate: '2027-04-31' }).expect(400);
     await request(ctx.app).get('/api/business/onboarding').expect(401);
   });
+
+  it('updates project status only inside the authenticated workspace', async () => {
+    const first = await ctx.registerUser({ email: 'project-status-owner@ember.test', username: 'project_status_owner' });
+    const second = await ctx.registerUser({ email: 'project-status-other@ember.test', username: 'project_status_other' });
+    const payload = { projectName: 'Projeto controlado', description: '', projectType: 'Marca', goalTitle: 'Meta', goalTarget: 300, dueDate: '' };
+    const created = await request(ctx.app).post('/api/business/onboarding').set({ Authorization: `Bearer ${first.token}` }).send(payload).expect(201);
+    const projectId = created.body.projects[0].id;
+
+    await request(ctx.app).patch(`/api/business/projects/${projectId}/status`).set({ Authorization: `Bearer ${first.token}` }).send({ status: 'paused' }).expect(200)
+      .then((response) => expect(response.body.project.status).toBe('paused'));
+    await request(ctx.app).get('/api/business/onboarding').set({ Authorization: `Bearer ${first.token}` }).expect(200)
+      .then((response) => expect(response.body.projects[0].status).toBe('paused'));
+
+    await request(ctx.app).patch(`/api/business/projects/${projectId}/status`).set({ Authorization: `Bearer ${second.token}` }).send({ status: 'completed' }).expect(404);
+    await request(ctx.app).patch(`/api/business/projects/${projectId}/status`).set({ Authorization: `Bearer ${first.token}` }).send({ status: 'deleted' }).expect(400);
+    await request(ctx.app).patch(`/api/business/projects/${projectId}/status`).send({ status: 'completed' }).expect(401);
+
+    await request(ctx.app).patch(`/api/business/projects/${projectId}/status`).set({ Authorization: `Bearer ${first.token}` }).send({ status: 'completed' }).expect(200)
+      .then((response) => expect(response.body.project.status).toBe('completed'));
+    await request(ctx.app).patch(`/api/business/projects/${projectId}/status`).set({ Authorization: `Bearer ${first.token}` }).send({ status: 'active' }).expect(200)
+      .then((response) => expect(response.body.project.status).toBe('active'));
+  });
+
   it('exports only the authenticated workspace and excludes integration secrets', async () => {
     const { token, user } = await ctx.registerUser({ email: 'backup-owner@ember.test', username: 'backup_owner' });
     const auth = { Authorization: `Bearer ${token}` };

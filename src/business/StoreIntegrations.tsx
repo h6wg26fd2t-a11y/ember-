@@ -5,7 +5,7 @@ import { api } from '../lib/api.ts';
 type Provider = 'shopify' | 'woocommerce';
 type Integration = { provider: Provider; storeUrl: string; connectedAt: string; lastTestedAt: string | null; lastSyncedAt: string | null; lastSyncCount: number };
 
-export default function StoreIntegrations({ canManage, onSynced }: { canManage: boolean; onSynced: () => Promise<void> }) {
+export default function StoreIntegrations({ canManage, projectId, onSynced }: { canManage: boolean; projectId?: string; onSynced: () => Promise<void> }) {
   const [integrations, setIntegrations] = useState<Integration[]>([]);
   const [encryptionConfigured, setEncryptionConfigured] = useState(false);
   const [provider, setProvider] = useState<Provider>('shopify');
@@ -49,7 +49,7 @@ export default function StoreIntegrations({ canManage, onSynced }: { canManage: 
   const sync = async (name: Provider) => {
     setBusy(name); setNotice('');
     try {
-      const result = await api.syncBusinessStore(name);
+      const result = await api.syncBusinessStore(name, projectId);
       await refresh();
       if (result.imported > 0) await onSynced();
       setNotice(result.imported > 0 ? `Sincronização concluída: ${result.imported} encomendas importadas para a análise comercial.` : 'Não foram encontradas encomendas elegíveis. Os dados anteriores foram preservados.');
