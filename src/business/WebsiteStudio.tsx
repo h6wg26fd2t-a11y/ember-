@@ -41,7 +41,11 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
   setSaveStatus(workspaceId==='local'?'local':'loading');
   let cached:Draft=defaults;
   try{const value=localStorage.getItem(key);if(value)cached={...defaults,...JSON.parse(value)};}catch{/* Ignore an invalid local cache and recover from the server. */}
-  if(workspaceId==='local'){draftRef.current=cached;historyRef.current=[cached];historyIndexRef.current=0;setDraft(cached);savedDraftRef.current=JSON.stringify(cached);setSaveStatus('local');setDraftLoadedFor(workspaceId);return()=>{cancelled=true;};}
+  // Immediately switch the editor to this project's own cache and invalidate any save still in flight for the previous project.
+  saveAttemptRef.current+=1;
+  draftRef.current=cached;historyRef.current=[cached];historyIndexRef.current=0;setDraft(cached);
+  setPublishedUrl('');setPublishedNeedsRepublish(false);
+  if(workspaceId==='local'){savedDraftRef.current=JSON.stringify(cached);setSaveStatus('local');setDraftLoadedFor(workspaceId);return()=>{cancelled=true;};}
   api.getBusinessWebsiteDraft(projectId).then(({draft:saved,publishedUrl:siteUrl,needsRepublish})=>{
    if(cancelled)return;
    const loadedDraft=saved?{...defaults,...saved}:cached;
