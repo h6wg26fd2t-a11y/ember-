@@ -19,8 +19,8 @@ export default function StoreIntegrations({ canManage, projectId, onSynced }: { 
   const onSyncedRef = useRef(onSynced);
   useEffect(() => { onSyncedRef.current = onSynced; }, [onSynced]);
 
-  const refresh = useCallback(async () => {
-    setBusy('load');
+  const refresh = useCallback(async (silent = false) => {
+    if (!silent) setBusy('load');
     try {
       const result = await api.getBusinessIntegrations(projectId);
       const changed = result.integrations.some(item => {
@@ -34,11 +34,11 @@ export default function StoreIntegrations({ canManage, projectId, onSynced }: { 
       if (changed) await onSyncedRef.current();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Não foi possível carregar as integrações.');
-    } finally { setBusy(null); }
+    } finally { if (!silent) setBusy(null); }
   }, [projectId]);
 
   useEffect(() => { void refresh(); }, [refresh]);
-  useEffect(() => { const timer = window.setInterval(() => { void refresh(); }, 60_000); return () => window.clearInterval(timer); }, [refresh]);
+  useEffect(() => { const timer = window.setInterval(() => { void refresh(true); }, 60_000); return () => window.clearInterval(timer); }, [refresh]);
 
   const byProvider = (name: Provider) => integrations.find(item => item.provider === name);
   const connect = async (event: React.FormEvent) => {
@@ -61,7 +61,7 @@ export default function StoreIntegrations({ canManage, projectId, onSynced }: { 
     setBusy(name); setNotice('');
     try {
       const result = await api.syncBusinessStore(name, projectId);
-      await refresh();
+      await refresh(true);
       if (result.imported > 0) await onSynced();
       setNotice(result.imported > 0 ? `Sincronização concluída: ${result.imported} encomendas importadas para a análise comercial.` : 'Não foram encontradas encomendas elegíveis. Os dados anteriores foram preservados.');
     } catch (error) {
