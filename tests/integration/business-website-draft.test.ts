@@ -160,6 +160,19 @@ describe('Business website draft API', () => {
     expect(ctx.store.db.businessOrders[0].status).toBe('pending');
   });
 
+  it('rate limits repeated website publishing for the same owner', async () => {
+    const { token } = await ctx.registerUser({ email: 'website-publish-limit@ember.test', username: 'website_publish_limit' });
+    const auth = { Authorization: `Bearer ${token}` };
+    const draft = { brand: 'Rate Limited Studio', headline: 'A simple website.' };
+
+    for (let attempt = 0; attempt < 6; attempt++) {
+      await request(ctx.app).post('/api/business/website/publish').set(auth).send({ draft }).expect(200);
+    }
+    const limited = await request(ctx.app).post('/api/business/website/publish').set(auth).send({ draft }).expect(429);
+    expect(limited.body.error).toContain('15 minutos');
+    expect(ctx.store.db.businessWebsiteDrafts).toHaveLength(1);
+  });
+
   it('rejects unauthenticated, malformed and oversized drafts', async () => {
     await request(ctx.app).get('/api/business/website/draft').expect(401);
     const { token } = await ctx.registerUser({ email: 'website-validation@ember.test', username: 'website_validation' });
