@@ -1,5 +1,5 @@
 /**
- * PostgreSQL persistence for the EMBER JSON store. NOT YET WIRED into server.ts.
+ * PostgreSQL persistence adapter for the EMBER JSON working store. Wired into server.ts when DATABASE_URL is configured.
  * pg.Pool satisfies Queryable. restoreSnapshot() must run BEFORE createEmberServer().
  */
 import fs from 'node:fs';
