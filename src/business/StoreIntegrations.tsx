@@ -50,6 +50,7 @@ export default function StoreIntegrations({ canManage, projectId, onSynced }: { 
         : { storeUrl, consumerKey, consumerSecret, projectId };
       const result = await api.connectBusinessStore(provider, payload);
       setIntegrations(current => [...current.filter(item => item.provider !== provider), result.integration]);
+      lastSyncRef.current[`${projectId || 'default'}:${provider}`] = result.integration.lastSyncedAt;
       setAccessToken(''); setConsumerKey(''); setConsumerSecret('');
       setNotice(provider === 'shopify' ? 'Shopify ligado. A ligação foi testada com sucesso.' : 'WooCommerce ligado. A ligação foi testada com sucesso.');
     } catch (error) {
@@ -62,7 +63,6 @@ export default function StoreIntegrations({ canManage, projectId, onSynced }: { 
     try {
       const result = await api.syncBusinessStore(name, projectId);
       await refresh(true);
-      if (result.imported > 0) await onSynced();
       setNotice(result.imported > 0 ? `Sincronização concluída: ${result.imported} encomendas importadas para a análise comercial.` : 'Não foram encontradas encomendas elegíveis. Os dados anteriores foram preservados.');
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Não foi possível sincronizar a loja.');
