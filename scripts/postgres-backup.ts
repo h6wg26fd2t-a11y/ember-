@@ -52,7 +52,7 @@ function writeJsonExclusive(file: string, value: unknown): void {
 function readAndVerify(archive: string): PostgresBackupManifest {
   const sidecar = manifestPath(archive);
   const manifest = JSON.parse(fs.readFileSync(sidecar, 'utf8')) as PostgresBackupManifest;
-  verifyPostgresBackupManifest(archive, manifest);
+  await verifyPostgresBackupManifest(archive, manifest);
   run('pg_restore', ['--list', archive], process.env);
   return manifest;
 }
@@ -70,7 +70,7 @@ async function backup(archivePath: string): Promise<void> {
     const version = run('pg_dump', ['--version'], process.env);
     run('pg_dump', [...connection.args, '--format=custom', '--no-owner', '--no-acl', '--file', temp], connection.env);
     run('pg_restore', ['--list', temp], process.env);
-    const manifest = createPostgresBackupManifest(temp, connection.database, version);
+    const manifest = await createPostgresBackupManifest(temp, connection.database, version);
     fs.copyFileSync(temp, archive, fs.constants.COPYFILE_EXCL);
     fs.chmodSync(archive, 0o600);
     writeJsonExclusive(sidecar, manifest);
@@ -99,9 +99,10 @@ async function restore(archivePath: string): Promise<void> {
   let tables: string[] = [];
   try {
     const result = await pool.query(
-      `SELECT schemaname || '.' || tablename AS name
-       FROM pg_tables
-       WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
+      `SELECT n.nspname || '.' || c.relname AS name
+       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+       WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
+         AND c.relkind IN ('r', 'p', 'v', 'm', 'S', 'f')
        ORDER BY 1`
     );
     tables = result.rows.map((row) => String(row.name));
