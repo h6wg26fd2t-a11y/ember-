@@ -1007,13 +1007,6 @@ app.post('/api/business/onboarding', requireAuth, (req: AuthedRequest, res) => {
   if (!membership || !['owner', 'admin', 'member'].includes(membership.role)) {
     return res.status(403).json({ error: 'You do not have access to this workspace.' });
   }
-  if (workspace.onboardingCompletedAt || store.db.businessProjects.some((project) => project.workspaceId === workspace.id)) {
-    const projects = store.db.businessProjects.filter((project) => project.workspaceId === workspace.id);
-    const projectIds = new Set(projects.map((project) => project.id));
-    const goals = store.db.businessGoals.filter((goal) => goal.workspaceId === workspace.id && projectIds.has(goal.projectId));
-    return res.status(200).json({ completed: true, projects, goals });
-  }
-
   const name = typeof req.body?.projectName === 'string' ? req.body.projectName.trim() : '';
   const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
   const type = typeof req.body?.projectType === 'string' ? req.body.projectType.trim() : '';
@@ -1059,7 +1052,10 @@ app.post('/api/business/onboarding', requireAuth, (req: AuthedRequest, res) => {
   workspace.onboardingCompletedAt = now;
   workspace.updatedAt = now;
   store.scheduleSave();
-  res.status(201).json({ completed: true, completedAt: now, projects: [project], goals: [goal] });
+  const projects = store.db.businessProjects.filter((item) => item.workspaceId === workspace.id).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  const projectIds = new Set(projects.map((item) => item.id));
+  const goals = store.db.businessGoals.filter((item) => item.workspaceId === workspace.id && projectIds.has(item.projectId)).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  res.status(201).json({ completed: true, completedAt: workspace.onboardingCompletedAt ?? now, projects, goals });
 });
 
 // ========================
