@@ -80,7 +80,7 @@ async function backup(archivePath: string): Promise<void> {
   } finally { fs.rmSync(temp, { force: true }); }
 }
 
-function verify(archivePath: string): void {
+async function verify(archivePath: string): Promise<void> {
   const archive = path.resolve(archivePath);
   const manifest = await readAndVerify(archive);
   console.log('Backup checksum and PostgreSQL archive structure are valid.');
@@ -89,7 +89,7 @@ function verify(archivePath: string): void {
 
 async function restore(archivePath: string): Promise<void> {
   const archive = path.resolve(archivePath);
-  const manifest = readAndVerify(archive);
+  const manifest = await readAndVerify(archive);
   const sourceUrl = process.env.DATABASE_URL;
   const targetUrl = process.env.EMBER_RESTORE_DATABASE_URL;
   if (!sourceUrl || !targetUrl) fail('Set DATABASE_URL (source) and EMBER_RESTORE_DATABASE_URL (a separate empty target database).');
@@ -120,7 +120,7 @@ async function main(): Promise<void> {
     fail('Usage: bun run db:backup -- <backup.dump> | bun run db:backup:verify -- <backup.dump> | bun run db:backup:restore -- <backup.dump>');
   }
   if (command === 'backup') await backup(archive);
-  else if (command === 'verify') verify(archive);
+  else if (command === 'verify') await verify(archive);
   else await restore(archive);
 }
 
