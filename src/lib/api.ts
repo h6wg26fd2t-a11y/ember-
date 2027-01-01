@@ -94,6 +94,7 @@ export const api = {
   bootstrap: () => request<BootstrapPayload>('/api/bootstrap'),
 
   getPayPalConfig: () => request<{ enabled: boolean; clientId: string | null; workspaceId: string; userId: string; canManageBilling: boolean; environment: 'sandbox' | 'live'; proPlanId: string | null; businessPlanId: string | null; currentPlan: 'free' | 'pro' | 'business'; subscriptionStatus: string | null }>('/api/billing/paypal/config'),
+  createPayPalSubscription: (plan: 'pro' | 'business') => request<{ subscriptionId: string; approvalUrl: string }>('/api/billing/paypal/create', { method: 'POST', body: JSON.stringify({ plan }) }),
   activatePayPalSubscription: (payload: { subscriptionId: string; plan: 'pro' | 'business' }) => request<{ ok: boolean; plan: 'pro' | 'business'; status: string }>('/api/billing/paypal/activate', { method: 'POST', body: JSON.stringify(payload) }),
   cancelPayPalSubscription: () => request<{ ok: boolean; status: string }>('/api/billing/paypal/cancel', { method: 'POST' }),
 
