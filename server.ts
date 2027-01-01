@@ -1001,6 +1001,7 @@ app.get('/api/billing/paypal/config', requireAuth, async (req: AuthedRequest, re
     clientId: credentials?.clientId || null,
     workspaceId: workspace.id,
     userId: req.user!.id,
+    canManageBilling: store.db.businessWorkspaceMembers.some((item) => item.workspaceId === workspace.id && item.userId === req.user!.id && item.role === 'owner'),
     environment: getPayPalEnvironment(),
     proPlanId: credentials?.proPlanId || null,
     businessPlanId: credentials?.businessPlanId || null,
