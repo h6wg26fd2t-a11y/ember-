@@ -1003,6 +1003,11 @@ app.get('/api/auth/me', requireAuth, (req: AuthedRequest, res) => {
 // ========================
 // EMBER BUSINESS WORKSPACES
 // ========================
+function hasFounderBusinessAccess(user: StoredUser): boolean {
+  const founderEmail = process.env.EMBER_FOUNDER_EMAIL?.trim().toLowerCase();
+  return Boolean(founderEmail && user.email.trim().toLowerCase() === founderEmail);
+}
+
 function getOrCreateBusinessWorkspace(user: StoredUser) {
   const memberships = store.db.businessWorkspaceMembers.filter((m) => m.userId === user.id);
   const preferred = user.activeBusinessWorkspaceId ? memberships.find((membership) => membership.workspaceId === user.activeBusinessWorkspaceId) : undefined;
@@ -1129,10 +1134,11 @@ app.post('/api/billing/paypal/webhook', async (req: Request, res: Response) => {
 app.get('/api/billing/paypal/config', requireAuth, async (req: AuthedRequest, res) => {
   const credentials = getPayPalCredentials();
   const { workspace } = getOrCreateBusinessWorkspace(req.user!);
+  const founderAccess = hasFounderBusinessAccess(req.user!);
   const stored = store.db.businessSubscriptions.find((item) =>
     item.workspaceId === workspace.id && item.status === 'ACTIVE'
   );
-  if (stored && credentials) {
+  if (!founderAccess && stored && credentials) {
     try {
       const token = await getPayPalAccessToken();
       const remote = await getPayPalSubscription(stored.paypalSubscriptionId, token);
@@ -1160,12 +1166,17 @@ app.get('/api/billing/paypal/config', requireAuth, async (req: AuthedRequest, re
     environment: getPayPalEnvironment(),
     proPlanId: credentials?.proPlanId || null,
     businessPlanId: credentials?.businessPlanId || null,
-    currentPlan: active?.plan || 'free',
-    subscriptionStatus: active?.status || null,
+    currentPlan: founderAccess ? 'business' : active?.plan || 'free',
+    subscriptionStatus: founderAccess && !active ? 'FOUNDER' : active?.status || null,
+    founderAccess,
   });
 });
 
 app.post('/api/billing/paypal/create', requireAuth, async (req: AuthedRequest, res: Response) => {
+  if (hasFounderBusinessAccess(req.user!)) {
+    res.status(409).json({ error: 'Esta conta já tem acesso permanente ao EMBER Business.' });
+    return;
+  }
   const credentials = getPayPalCredentials();
   if (!credentials) { res.status(503).json({ error: 'Os pagamentos PayPal ainda não estão configurados.' }); return; }
   const plan = req.body?.plan === 'pro' || req.body?.plan === 'business' ? req.body.plan : null;
@@ -1233,6 +1244,10 @@ app.post('/api/billing/paypal/create', requireAuth, async (req: AuthedRequest, r
 });
 
 app.post('/api/billing/paypal/activate', requireAuth, async (req: AuthedRequest, res) => {
+  if (hasFounderBusinessAccess(req.user!)) {
+    res.status(409).json({ error: 'Esta conta já tem acesso permanente ao EMBER Business.' });
+    return;
+  }
   const credentials = getPayPalCredentials();
   if (!credentials) {
     res.status(503).json({ error: 'Os pagamentos PayPal ainda não estão configurados.' });

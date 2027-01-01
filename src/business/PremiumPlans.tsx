@@ -13,6 +13,7 @@ type PayPalConfig = {
   businessPlanId: string | null;
   currentPlan: 'free' | 'pro' | 'business';
   subscriptionStatus: string | null;
+  founderAccess?: boolean;
 };
 
 type PayPalSubscriptionActions = {
@@ -183,8 +184,11 @@ export default function PremiumPlans() {
     setNotice('');
     try {
       await api.cancelPayPalSubscription();
-      setConfig(current => current ? { ...current, currentPlan: 'free', subscriptionStatus: 'CANCELLED' } : current);
-      setNotice('Subscrição cancelada. O plano gratuito fica ativo.');
+      const refreshed = await api.getPayPalConfig();
+      setConfig(refreshed);
+      setNotice(refreshed.founderAccess
+        ? 'Subscrição cancelada. O acesso permanente ao EMBER Business mantém-se ativo.'
+        : 'Subscrição cancelada. O plano gratuito fica ativo.');
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Não foi possível cancelar a subscrição.');
     } finally {
@@ -212,6 +216,15 @@ export default function PremiumPlans() {
           </div>
         ))}
       </section>
+      {config?.founderAccess && (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#789b80]/30 bg-[#111813] px-5 py-4">
+          <div>
+            <div className="text-xs font-semibold text-[#c5d8c8]">Acesso fundador · EMBER Business</div>
+            <p className="mt-1 text-[11px] leading-5 text-neutral-400">Esta conta tem o plano Business desbloqueado permanentemente, sem mensalidade.</p>
+          </div>
+          <span className="rounded-full border border-[#789b80]/25 bg-[#789b80]/10 px-3 py-1.5 text-[10px] font-medium text-[#c5d8c8]">Ativo para sempre</span>
+        </section>
+      )}
       <section className="space-y-2">
         <div className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#a7c3ad]">Planos EMBER</div>
         <h2 className="text-2xl font-medium tracking-tight text-white sm:text-3xl">Começa com o que precisas. Cresce sem mudar de casa.</h2>
@@ -257,7 +270,7 @@ export default function PremiumPlans() {
                     <p className="py-2 text-center text-[11px] text-neutral-500">A verificar pagamento…</p>
                   ) : config?.currentPlan === (index === 1 ? 'pro' : 'business') ? (
                     <div className="rounded-lg border border-white/[.1] bg-white/[.04] px-3 py-3 text-center text-xs font-medium text-neutral-200">
-                      <span className="text-[#a7c3ad]">Plano ativo</span> · {plan.name}
+                      <span className="text-[#a7c3ad]">{config.founderAccess ? 'Acesso fundador' : 'Plano ativo'}</span> · {plan.name}
                     </div>
                   ) : config && config.currentPlan !== 'free' ? (
                     <p className="rounded-lg border border-white/[.08] bg-black/20 p-3 text-center text-[11px] leading-5 text-neutral-400">Já tens uma subscrição ativa. Cancela-a antes de mudares de plano.</p>
@@ -312,7 +325,7 @@ export default function PremiumPlans() {
           );
         })}
       </div>
-      {(config?.currentPlan === 'pro' || config?.currentPlan === 'business') && config.canManageBilling && (
+      {(config?.currentPlan === 'pro' || config?.currentPlan === 'business') && config.canManageBilling && config.subscriptionStatus === 'ACTIVE' && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[.08] bg-[#111312] p-4">
           <div><p className="text-xs font-medium text-neutral-200">Gerir subscrição</p><p className="mt-1 text-[11px] leading-5 text-neutral-500">A renovação é gerida pelo PayPal. Podes cancelar quando quiseres.</p></div>
           <button type="button" onClick={cancelSubscription} disabled={cancelling} className="rounded-lg border border-white/[.12] px-4 py-2 text-xs font-medium text-neutral-300 transition hover:bg-white/[.06] disabled:opacity-50">{cancelling ? 'A cancelar…' : 'Cancelar subscrição'}</button>
