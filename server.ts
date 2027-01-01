@@ -33,6 +33,7 @@ import {
   createEnvPasswordResetSender,
   type PasswordResetEmailSender,
 } from './server/mailer.ts';
+import { createPayPalAccessTokenProvider } from './server/paypalAuth.ts';
 import type {
   Category,
   Channel,
@@ -147,41 +148,20 @@ function getPayPalCredentials(): { clientId: string; clientSecret: string; proPl
     : null;
 }
 
-async function getPayPalAccessToken(): Promise<string> {
-  const credentials = getPayPalCredentials();
-  if (!credentials) throw new Error('PayPal subscriptions are not configured.');
-  const response = await fetch(`${getPayPalApiBase()}/v1/oauth2/token`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Basic ${Buffer.from(`${credentials.clientId}:${credentials.clientSecret}`).toString('base64')}`,
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Accept: 'application/json',
-    },
-    body: 'grant_type=client_credentials',
-    signal: AbortSignal.timeout(12_000),
-  });
-  const payload = await response.json().catch(() => ({})) as {
-    access_token?: string;
-    error?: string;
-    error_description?: string;
-    name?: string;
-    message?: string;
-    debug_id?: string;
-  };
-  if (!response.ok || !payload.access_token) {
-    // PayPal's OAuth response contains safe diagnostic fields, never credentials.
+const getPayPalAccessToken = createPayPalAccessTokenProvider({
+  getCredentials: () => {
+    const credentials = getPayPalCredentials();
+    return credentials ? { clientId: credentials.clientId, clientSecret: credentials.clientSecret } : null;
+  },
+  getApiBase: getPayPalApiBase,
+  onAuthFailure: (failure) => {
+    // PayPal diagnostics are safe to log; credentials and access tokens are never included.
     console.error('[EMBER PayPal] OAuth token request rejected:', JSON.stringify({
-      status: response.status,
-      error: payload.error || payload.name || 'unknown_error',
-      description: (payload.error_description || payload.message || '').slice(0, 240),
-      debugId: payload.debug_id || null,
+      ...failure,
       environment: getPayPalEnvironment(),
     }));
-    throw new Error('PayPal authentication failed.');
-  }
-  return payload.access_token;
-}
-
+  },
+});
 async function cancelPayPalSubscription(subscriptionId: string, accessToken: string): Promise<void> {
   const response = await fetch(`${getPayPalApiBase()}/v1/billing/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`, {
     method: 'POST',
