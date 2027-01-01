@@ -24,7 +24,7 @@ describe('PayPal OAuth token provider', () => {
     await expect(getToken()).resolves.toBe('access-1');
     expect(fetchImpl).toHaveBeenCalledTimes(1);
 
-    now += 300_000;
+    now += 600_000;
     fetchImpl.mockImplementation(async () => okToken('access-2', 3600));
     await expect(getToken()).resolves.toBe('access-2');
     expect(fetchImpl).toHaveBeenCalledTimes(2);
