@@ -66,12 +66,12 @@ export default function BusinessProjectsPanel({ initialProjects, initialGoals, o
 
   return <section className="rounded-xl border border-white/[.07] bg-[#111112] p-6">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><div className="flex items-center gap-2 text-sm font-semibold"><Layers3 size={16} className="text-[#9fc1a4]"/> Os meus projetos</div><p className="mt-2 text-xs leading-5 text-neutral-500">Cria e organiza vários negócios, marcas, lojas ou websites na tua conta.</p></div>
-      <button type="button" onClick={() => { setOpen(value => !value); setError(''); }} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#557b5d] px-4 text-xs font-semibold text-white hover:bg-[#668b70]"><Plus size={15}/>{open ? 'Fechar' : 'Novo projeto'}</button>
+      <div><div className="flex items-center gap-2 text-sm font-semibold"><Layers3 size={16} className="text-[#9fc1a4]"/> As minhas lojas e projetos</div><p className="mt-2 text-xs leading-5 text-neutral-500">Cria e organiza várias lojas, marcas e websites na tua conta. Cada projeto mantém os seus próprios dados.</p></div>
+      <button type="button" onClick={() => { setOpen(value => !value); setError(''); }} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#557b5d] px-4 text-xs font-semibold text-white hover:bg-[#668b70]"><Plus size={15}/>{open ? 'Fechar' : 'Nova loja'}</button>
     </div>
     {open && <form onSubmit={createProject} className="mt-5 space-y-4 rounded-xl border border-[#789b80]/20 bg-black/20 p-4">
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-xs text-neutral-400">Nome do projeto<input required maxLength={60} value={name} onChange={event => setName(event.target.value)} placeholder="Ex.: Nova loja online" className="mt-2 w-full rounded-lg border border-white/10 bg-[#090909] p-3 text-sm text-white"/></label>
+        <label className="text-xs text-neutral-400">Nome da loja ou projeto<input required maxLength={60} value={name} onChange={event => setName(event.target.value)} placeholder="Ex.: A minha segunda loja" className="mt-2 w-full rounded-lg border border-white/10 bg-[#090909] p-3 text-sm text-white"/></label>
         <label className="text-xs text-neutral-400">Tipo<select value={type} onChange={event => setType(event.target.value)} className="mt-2 w-full rounded-lg border border-white/10 bg-[#090909] p-3 text-sm text-white"><option>Loja online</option><option>Marca</option><option>Serviço</option><option>Website</option><option>Outro</option></select></label>
       </div>
       <label className="block text-xs text-neutral-400">Descrição (opcional)<input maxLength={180} value={description} onChange={event => setDescription(event.target.value)} placeholder="O que queres criar?" className="mt-2 w-full rounded-lg border border-white/10 bg-[#090909] p-3 text-sm text-white"/></label>
@@ -108,9 +108,9 @@ export default function BusinessProjectsPanel({ initialProjects, initialGoals, o
           </>}
           {project.status === 'completed' && <button type="button" disabled={updatingProjectId === project.id} onClick={() => void updateProjectStatus(project, 'active')} aria-label={`Reabrir projeto ${project.name}`} className="rounded-lg border border-[#789b80]/25 px-3 py-2 text-[10px] text-[#a9c5ad] hover:bg-[#789b80]/10 disabled:opacity-40">Reabrir</button>}
         </div>{projectGoals.map(goal => <div key={goal.id} className="mt-3 rounded-lg border border-white/[.06] bg-white/[.025] p-3"><p className="text-[10px] text-neutral-500">Meta inicial</p><p className="mt-1 text-xs text-neutral-200">{goal.title}</p><p className="mt-1 text-[10px] text-[#a9c5ad]">Objetivo: {new Intl.NumberFormat('pt-PT',{style:'currency',currency:goal.currency || 'EUR'}).format(goal.target)}</p>{goal.dueDate && <p className="mt-1 text-[10px] text-neutral-500">Prazo: {new Date(goal.dueDate + 'T00:00:00').toLocaleDateString('pt-PT')}</p>}</div>)}</article>; })}
-      {!projects.length && <div className="rounded-xl border border-dashed border-white/10 p-5 text-xs text-neutral-500 sm:col-span-2">Ainda não tens projetos. Cria o primeiro aqui.</div>}
+      {!projects.length && <div className="rounded-xl border border-dashed border-white/10 p-5 text-xs text-neutral-500 sm:col-span-2">Ainda não tens lojas ou projetos. Cria o primeiro aqui.</div>}
       {projects.length > 0 && filteredProjects.length === 0 && <div className="rounded-xl border border-dashed border-white/10 p-5 text-xs text-neutral-500 sm:col-span-2">Não encontrámos projetos com estes filtros. <button type="button" onClick={() => { setQuery(''); setStatusFilter('all'); }} className="ml-1 text-[#a9c5ad] underline underline-offset-2">Limpar filtros</button></div>}
     </div>
-    <p className="mt-4 text-[10px] leading-5 text-neutral-600">Podes adicionar novos projetos sempre que quiseres. A criação e organização de projetos está disponível gratuitamente.</p>
+    <p className="mt-4 text-[10px] leading-5 text-neutral-600">Podes adicionar novas lojas e projetos sempre que quiseres. A criação e organização de projetos está disponível gratuitamente.</p>
   </section>;
 }
