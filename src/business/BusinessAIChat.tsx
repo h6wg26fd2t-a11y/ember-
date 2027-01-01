@@ -140,7 +140,7 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
     window.speechSynthesis?.cancel?.();
   }
 
-  return <section className={"ember-ai-panel relative mx-auto flex max-w-5xl flex-col overflow-hidden rounded-[22px] border "+(compact?"h-[min(560px,calc(100dvh-230px))] min-h-[410px]":"h-[min(720px,calc(100dvh-180px))] min-h-[480px]")+" border border-[#55b88a]/20 bg-[radial-gradient(ellipse_at_50%_-20%,rgba(61,169,130,.12),transparent_58%),#0d0d0e] shadow-[0_28px_100px_rgba(0,0,0,.34)]">
+  return <section className={`ember-ai-panel relative mx-auto flex max-w-5xl flex-col overflow-hidden rounded-[22px] border ${compact ? "h-[min(560px,calc(100dvh-230px))] min-h-[410px]" : "h-[min(720px,calc(100dvh-180px))] min-h-[480px]"} border-[#55b88a]/20 bg-[radial-gradient(ellipse_at_50%_-20%,rgba(61,169,130,.12),transparent_58%),#0d0d0e] shadow-[0_28px_100px_rgba(0,0,0,.34)]`}>
     <div className="flex items-center justify-between border-b border-white/[.07] px-4 py-4 sm:px-6">
       <div className="flex items-center gap-3">
         <div className="grid h-9 w-9 place-items-center rounded-xl border border-[#55b88a]/35 bg-[#55b88a]/[.07] text-[#a7ddc1]"><svg viewBox="0 0 32 32" className="h-5 w-5" aria-hidden="true"><path d="M24 5H9.5A3.5 3.5 0 0 0 6 8.5v15A3.5 3.5 0 0 0 9.5 27H24M7 16h13M7 9h17M7 23h17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
@@ -157,8 +157,8 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
         <div className={"relative mb-4 grid "+(compact?"h-20 w-20":"h-28 w-28")+" place-items-center"}>
           <div className={'absolute inset-0 rounded-full border '+(listening?'border-[#55b88a]/55 animate-ping':'border-[#55b88a]/15')}/>
           <div className="ember-aurora-ring absolute inset-2 rounded-full border border-[#55b88a]/20 shadow-[0_0_40px_rgba(61,169,130,.12)]"/>
-          <div className={"absolute "+(compact?"inset-4":"inset-5")+" rounded-full bg-[radial-gradient(circle_at_36%_28%,rgba(255,255,255,.22),rgba(61,169,130,.12)_34%,rgba(25,21,15,.9)_72%)] shadow-[inset_0_0_25px_rgba(61,169,130,.1),0_0_35px_rgba(61,169,130,.16)]"/>
-          <div className={"relative grid "+(compact?"h-11 w-11":"h-14 w-14")+" place-items-center rounded-full border border-[#a7ddc1]/40 bg-[#101a14]/80 text-[#a7ddc1] shadow-[0_0_25px_rgba(61,169,130,.18)]"><Sparkles size={compact?19:23} strokeWidth={1.35}/></div>
+          <div className={`absolute ${compact ? "inset-4" : "inset-5"} rounded-full bg-[radial-gradient(circle_at_36%_28%,rgba(255,255,255,.22),rgba(61,169,130,.12)_34%,rgba(25,21,15,.9)_72%)] shadow-[inset_0_0_25px_rgba(61,169,130,.1),0_0_35px_rgba(61,169,130,.16)]`}/>
+          <div className={`relative grid ${compact ? "h-11 w-11" : "h-14 w-14"} place-items-center rounded-full border border-[#a7ddc1]/40 bg-[#101a14]/80 text-[#a7ddc1] shadow-[0_0_25px_rgba(61,169,130,.18)]`}><Sparkles size={compact?19:23} strokeWidth={1.35}/></div>
           <div className="absolute -right-1 top-6 h-2 w-2 rounded-full bg-[#69c99a] shadow-[0_0_15px_#69c99a]"/>
           <div className="absolute bottom-4 -left-1 h-1.5 w-1.5 rounded-full bg-[#69c99a]/80"/>
         </div>
