@@ -24,7 +24,7 @@ type PayPalSubscriptionActions = {
 };
 type PayPalButtonOptions = {
   fundingSource: string;
-  style?: { layout?: 'vertical'; shape?: 'rect'; label?: 'subscribe'; height?: number };
+  style?: { layout?: 'vertical'; shape?: 'rect'; label?: 'subscribe'; color?: 'black'; height?: number };
   createSubscription: (data: unknown, actions: PayPalSubscriptionActions) => Promise<string>;
   onApprove: (data: { subscriptionID?: string }) => Promise<void>;
   onCancel?: () => void;
@@ -130,7 +130,7 @@ export default function PremiumPlans() {
       if (!container) return;
       const button = paypal.Buttons({
         fundingSource,
-        style: { layout: 'vertical', shape: 'rect', label: 'subscribe', height: 42 },
+        style: { layout: 'vertical', shape: 'rect', label: 'subscribe', color: 'black', height: 42 },
         createSubscription: (_data, actions) => actions.subscription.create({
           plan_id: planId,
           custom_id: `${config.workspaceId}:${config.userId}`,
