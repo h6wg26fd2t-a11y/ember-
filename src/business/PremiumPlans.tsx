@@ -176,7 +176,6 @@ export default function PremiumPlans() {
   }, [sdkReady, config?.proPlanId, config?.businessPlanId, config?.workspaceId, config?.userId, config?.canManageBilling, config?.currentPlan]);
 
   const canCheckout = Boolean(config?.enabled && config.canManageBilling && config.proPlanId && config.businessPlanId);
-  const currentLabel = config?.currentPlan === 'pro' ? 'EMBER Pro ativo' : config?.currentPlan === 'business' ? 'EMBER Business ativo' : '';
 
   const cancelSubscription = async () => {
     if (!window.confirm('Queres mesmo cancelar a subscrição? O PayPal deixará de renovar este plano.')) return;
@@ -252,40 +251,42 @@ export default function PremiumPlans() {
                 ))}
               </ul>
               <div className="mt-7 rounded-lg border border-white/[.08] bg-black/20 px-4 py-3 text-center text-xs font-medium text-neutral-400">{plan.note}</div>
+              {index > 0 && (
+                <div className="mt-4 space-y-2">
+                  {loading ? (
+                    <p className="py-2 text-center text-[11px] text-neutral-500">A verificar pagamento…</p>
+                  ) : config?.currentPlan === (index === 1 ? 'pro' : 'business') ? (
+                    <div className="rounded-lg border border-white/[.1] bg-white/[.04] px-3 py-3 text-center text-xs font-medium text-neutral-200">
+                      <span className="text-[#a7c3ad]">Plano ativo</span> · {plan.name}
+                    </div>
+                  ) : config && config.currentPlan !== 'free' ? (
+                    <p className="rounded-lg border border-white/[.08] bg-black/20 p-3 text-center text-[11px] leading-5 text-neutral-400">Já tens uma subscrição ativa. Cancela-a antes de mudares de plano.</p>
+                  ) : !canCheckout ? (
+                    <p className="rounded-lg border border-white/[.08] bg-black/20 p-3 text-center text-[11px] leading-5 text-neutral-500">
+                      {config && !config.canManageBilling ? 'Só o proprietário pode gerir a subscrição.' : 'Pagamento temporariamente indisponível.'}
+                    </p>
+                  ) : (
+                    <>
+                      <p className="text-center text-[10px] text-neutral-500">Pagamento seguro · PayPal ou cartão</p>
+                      <div className="space-y-2">
+                        {index === 1 ? <><div ref={proPayPalRef} /><div ref={proCardRef} /></> : <><div ref={businessPayPalRef} /><div ref={businessCardRef} /></>}
+                      </div>
+                      {checkoutPlan === (index === 1 ? 'pro' : 'business') && <p className="text-center text-[11px] text-neutral-400">A confirmar com o PayPal…</p>}
+                    </>
+                  )}
+                </div>
+              )}
             </section>
           );
         })}
       </div>
-      <section className="rounded-2xl border border-white/[.08] bg-[#111312] p-6 sm:p-8">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div><div className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#a7c3ad]">Checkout seguro · PayPal e cartão</div><h2 className="mt-2 text-xl font-medium text-white">Escolhe o teu plano</h2><p className="mt-2 max-w-2xl text-xs leading-6 text-neutral-400">Escolhe PayPal ou cartão de débito/crédito quando esse método estiver disponível para a tua conta e região. Os dados do cartão são tratados pelo PayPal, nunca pelos servidores da EMBER.</p></div>
-          {currentLabel && <span className="rounded-full border border-[#789b80]/25 bg-[#789b80]/10 px-3 py-2 text-xs text-[#c6d9c9]">{currentLabel}</span>}
+      {(config?.currentPlan === 'pro' || config?.currentPlan === 'business') && config.canManageBilling && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[.08] bg-[#111312] p-4">
+          <div><p className="text-xs font-medium text-neutral-200">Gerir subscrição</p><p className="mt-1 text-[11px] leading-5 text-neutral-500">A renovação é gerida pelo PayPal. Podes cancelar quando quiseres.</p></div>
+          <button type="button" onClick={cancelSubscription} disabled={cancelling} className="rounded-lg border border-white/[.12] px-4 py-2 text-xs font-medium text-neutral-300 transition hover:bg-white/[.06] disabled:opacity-50">{cancelling ? 'A cancelar…' : 'Cancelar subscrição'}</button>
         </div>
-        {loading ? <p className="mt-5 text-xs text-neutral-500">A verificar disponibilidade do checkout…</p> : config && !config.canManageBilling ? <p className="mt-5 rounded-lg border border-white/[.07] bg-black/20 p-4 text-xs leading-6 text-neutral-400">Só o proprietário do espaço de trabalho pode gerir a subscrição.</p> : !canCheckout ? <p className="mt-5 rounded-lg border border-white/[.07] bg-black/20 p-4 text-xs leading-6 text-neutral-400">O checkout PayPal ainda não está configurado neste servidor. Confirma as credenciais e os IDs dos planos no ambiente Sandbox.</p> : config?.currentPlan !== 'free' ? <p className="mt-5 text-xs leading-6 text-neutral-400">Já existe uma subscrição ativa neste espaço de trabalho. Para evitar cobranças duplicadas, cancela primeiro a atual no PayPal antes de mudar de plano.</p> : (
-          <div className="mt-6 grid gap-5 md:grid-cols-2">
-            <div className="rounded-xl border border-[#789b80]/25 bg-[#141a16] p-4">
-              <div className="text-sm font-medium text-white">EMBER Pro · 9,99 €/mês</div>
-              <div className="mt-1 text-xs text-neutral-400">Para negócios que estão a crescer.</div>
-              <div className="mt-4 space-y-2"><div ref={proPayPalRef} /><div ref={proCardRef} /></div>
-              {checkoutPlan === 'pro' && <p className="mt-2 text-center text-[11px] text-neutral-400">A confirmar com o PayPal…</p>}
-            </div>
-            <div className="rounded-xl border border-[#b98a55]/25 bg-[#211b14]/50 p-4">
-              <div className="text-sm font-medium text-white">EMBER Business · 24,99 €/mês</div>
-              <div className="mt-1 text-xs text-neutral-400">Para operações com várias lojas e equipa.</div>
-              <div className="mt-4 space-y-2"><div ref={businessPayPalRef} /><div ref={businessCardRef} /></div>
-              {checkoutPlan === 'business' && <p className="mt-2 text-center text-[11px] text-neutral-400">A confirmar com o PayPal…</p>}
-            </div>
-          </div>
-        )}
-        {config?.currentPlan !== 'free' && config?.canManageBilling && (
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/[.08] bg-black/20 p-4">
-            <div><p className="text-xs font-medium text-neutral-200">Gerir subscrição</p><p className="mt-1 text-[11px] leading-5 text-neutral-500">Podes cancelar a renovação através da EMBER. O estado será confirmado pelo PayPal.</p></div>
-            <button type="button" onClick={cancelSubscription} disabled={cancelling} className="rounded-lg border border-white/[.12] px-4 py-2 text-xs font-medium text-neutral-300 transition hover:bg-white/[.06] disabled:opacity-50">{cancelling ? 'A cancelar…' : 'Cancelar subscrição'}</button>
-          </div>
-        )}
-        {notice && <p role="status" className="mt-4 rounded-lg border border-white/[.08] bg-black/20 p-3 text-xs leading-5 text-neutral-300">{notice}</p>}
-        <p className="mt-5 text-[10px] leading-5 text-neutral-600">A disponibilidade do pagamento por cartão depende da elegibilidade definida pelo PayPal para o comerciante e para o comprador. Os planos e preços são apresentados em euros. O checkout só fica disponível depois de configurados os planos EUR mensais no PayPal e de confirmada a elegibilidade da conta para subscrições. A comissão de 3% sobre vendas das lojas não está incluída neste checkout.</p>
-      </section>
+      )}
+      {notice && <p role="status" className="rounded-lg border border-white/[.08] bg-black/20 p-3 text-xs leading-5 text-neutral-300">{notice}</p>}
       <section className="rounded-xl border border-white/[.07] bg-white/[.025] px-5 py-4">
         <h3 className="text-xs font-medium text-neutral-200">O teu negócio não fica preso a um plano.</h3>
         <p className="mt-1 text-xs leading-5 text-neutral-500">Projetos ilimitados em todos os planos. Começa com uma loja e evolui para várias quando precisares. Os limites dos planos pagos ainda terão de ser aplicados tecnicamente antes do lançamento comercial.</p>
