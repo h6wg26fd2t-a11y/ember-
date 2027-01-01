@@ -1,6 +1,6 @@
 import GrowthTree from './GrowthTree.tsx';
 import React, { useEffect, useMemo, useState } from 'react';
-import { api, setMemoryToken } from '../lib/api.ts';
+import { ApiError, api, setMemoryToken } from '../lib/api.ts';
 import { generateWeeklyActions } from './commerce.ts';
 import { calculateSalesAnalytics } from './analytics.ts';
 import WebsiteStudio from './WebsiteStudio.tsx';
