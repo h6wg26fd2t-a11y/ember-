@@ -267,25 +267,19 @@ export default function PremiumPlans() {
                     </p>
                   ) : (
                     <>
-                      <div className="mb-3 rounded-xl border border-[#dce5f0] bg-white px-4 py-3 shadow-sm">
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-2.5">
-                            <img
-                              src="https://www.paypalobjects.com/paypal-ui/logos/svg/paypal-mark-color.svg"
-                              alt="Símbolo PayPal"
-                              className="h-8 w-8 shrink-0"
-                              loading="lazy"
-                            />
-                            <img
-                              src="https://www.paypalobjects.com/paypal-ui/logos/svg/paypal-wordmark-color.svg"
-                              alt="PayPal"
-                              className="h-[19px] w-auto"
-                              loading="lazy"
-                            />
-                          </div>
-                          <span className="rounded-full border border-[#d5e5dc] bg-[#f2f8f4] px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[.12em] text-[#426b52]">Checkout protegido</span>
+                      <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-white/[.07] bg-white/[.025] px-3 py-2.5">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <img
+                            src="https://www.paypalobjects.com/paypal-ui/logos/svg/paypal-mark-color.svg"
+                            alt="PayPal"
+                            className="h-5 w-5 shrink-0"
+                            loading="lazy"
+                          />
+                          <span className="text-xs font-medium text-neutral-200">PayPal</span>
+                          <span className="text-[11px] text-neutral-500">·</span>
+                          <span className="truncate text-[11px] text-neutral-500">Pagamento seguro</span>
                         </div>
-                        <p className="mt-2 text-[10px] leading-4 text-[#536273]">Escolhe PayPal ou cartão. O pagamento é processado em segurança pelo PayPal.</p>
+                        <span className="shrink-0 text-[10px] text-neutral-500">PayPal Checkout</span>
                       </div>
                       <div className="space-y-2">
                         {index === 1 ? <><div ref={proPayPalRef} /><div ref={proCardRef} /></> : <><div ref={businessPayPalRef} /><div ref={businessCardRef} /></>}
