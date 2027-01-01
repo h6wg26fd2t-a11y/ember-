@@ -28,7 +28,7 @@ const plans = [
     promise: 'Mais capacidade. Mais foco. Mais crescimento.',
     features: ['Tudo o que inclui o Gratuito','Mais conversas e trabalho com a EMBER AI','Análises mais profundas para encontrar oportunidades','Mais lojas e websites no mesmo espaço','Mais capacidade para campanhas e conteúdo','Mais espaço para organizar o trabalho e os projetos'],
     limits: ['300 mensagens à EMBER AI por dia','Até 3 lojas ligadas','Até 3 websites publicados','Até 3 utilizadores no espaço de trabalho','Até 5.000 encomendas por importação'],
-    note: 'Subscrição mensal', style: 'border-[#c77b86]/35 bg-[#1a1114]', icon: Zap,
+    note: 'Subscrição mensal', style: 'border-[#789b80]/30 bg-[#141a16]', icon: Zap,
   },
   {
     name: 'EMBER Business', eyebrow: 'Para quem gere mais', price: '24,99 €', cadence: '/ mês',
@@ -93,26 +93,26 @@ export default function PremiumPlans() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">
-      <section className="relative overflow-hidden rounded-2xl border border-[#78323d]/25 bg-[radial-gradient(ellipse_at_top_right,rgba(105,153,117,.2),transparent_48%),linear-gradient(135deg,#1a1114,#0e1110_70%)] p-6 sm:p-10">
-        <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.22em] text-[#c77b86]"><Sparkles size={15}/> Mais do que um assistente</div>
+      <section className="relative overflow-hidden rounded-2xl border border-white/[.08] bg-[radial-gradient(ellipse_at_top_right,rgba(105,153,117,.18),transparent_48%),linear-gradient(135deg,#151b16,#0e1110_70%)] p-6 sm:p-10">
+        <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.22em] text-[#a7c3ad]"><Sparkles size={15}/> Mais do que um assistente</div>
         <h2 className="mt-4 max-w-3xl text-3xl font-medium tracking-tight text-[#f0f4ef] sm:text-5xl sm:leading-[1.12]">Não precisas de mais um chatbot. Precisas de fazer o teu negócio avançar.</h2>
         <p className="mt-5 max-w-2xl text-sm leading-7 text-[#a6b0a8]">A EMBER junta inteligência, vendas e ferramentas de crescimento num só espaço. Percebe o que está a acontecer, descobre oportunidades e transforma ideias em próximos passos — sem precisares de montar tudo sozinho.</p>
         <div className="mt-7 flex flex-wrap items-center gap-3">
-          <span className="inline-flex items-center gap-2 rounded-full border border-[#78323d]/25 bg-[#78323d]/10 px-3 py-2 text-[11px] text-[#e2b9be]"><span className="h-1.5 w-1.5 rounded-full bg-[#d08b95]"/> Começa grátis · sem cartão</span>
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#789b80]/25 bg-[#789b80]/10 px-3 py-2 text-[11px] text-[#c6d9c9]"><span className="h-1.5 w-1.5 rounded-full bg-[#8eae94]"/> Começa grátis · sem cartão</span>
           <span className="text-[11px] text-neutral-500">Escolhe o plano quando fizer sentido para ti.</span>
         </div>
       </section>
       <section className="grid gap-3 md:grid-cols-3">
         {pillars.map(({icon:Icon,title,text}) => (
           <div key={title} className="rounded-xl border border-white/[.07] bg-white/[.025] p-5">
-            <Icon size={18} className="text-[#c77b86]"/>
+            <Icon size={18} className="text-[#a7c3ad]"/>
             <h3 className="mt-3 text-sm font-medium text-neutral-100">{title}</h3>
             <p className="mt-2 text-xs leading-6 text-neutral-500">{text}</p>
           </div>
         ))}
       </section>
       <section className="space-y-2">
-        <div className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#c77b86]">Planos EMBER</div>
+        <div className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#a7c3ad]">Planos EMBER</div>
         <h2 className="text-2xl font-medium tracking-tight text-white sm:text-3xl">Começa com o que precisas. Cresce sem mudar de casa.</h2>
         <p className="max-w-2xl text-sm leading-6 text-neutral-500">Todos os planos dão acesso às ferramentas essenciais da EMBER. O que muda é a capacidade para as usar e o tamanho da operação que consegues gerir.</p>
       </section>
@@ -123,7 +123,7 @@ export default function PremiumPlans() {
             <section key={plan.name} className={`flex flex-col rounded-2xl border p-6 sm:p-7 ${plan.style}`}>
               <div className="flex items-center justify-between gap-3">
                 <div className="text-[10px] font-semibold uppercase tracking-[.2em] text-neutral-400">{plan.eyebrow}</div>
-                <Icon size={17} className={index === 2 ? 'text-[#d5ad78]' : index === 1 ? 'text-[#c77b86]' : 'text-neutral-400'} />
+                <Icon size={17} className={index === 2 ? 'text-[#d5ad78]' : index === 1 ? 'text-[#a7c3ad]' : 'text-neutral-400'} />
               </div>
               <h3 className="mt-4 text-2xl font-medium text-white">{plan.name}</h3>
               <div className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -136,7 +136,7 @@ export default function PremiumPlans() {
               <ul className="mt-3 space-y-3">
                 {plan.features.map(item => (
                   <li key={item} className="flex items-start gap-2 text-xs leading-5 text-neutral-300">
-                    <Check size={15} className="mt-0.5 shrink-0 text-[#d08b95]"/>{item}
+                    <Check size={15} className="mt-0.5 shrink-0 text-[#a7c3ad]"/>{item}
                   </li>
                 ))}
               </ul>
@@ -156,19 +156,19 @@ export default function PremiumPlans() {
       </div>
       <section className="rounded-2xl border border-white/[.08] bg-[#111312] p-6 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div><div className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#c77b86]">Checkout seguro</div><h2 className="mt-2 text-xl font-medium text-white">Escolhe o teu plano</h2><p className="mt-2 max-w-2xl text-xs leading-6 text-neutral-400">Pagamento recorrente mensal processado pelo PayPal. Os dados do cartão são tratados pelo PayPal e não passam pelos servidores da EMBER.</p></div>
-          {currentLabel && <span className="rounded-full border border-[#78323d]/30 bg-[#78323d]/10 px-3 py-2 text-xs text-[#e2b9be]">{currentLabel}</span>}
+          <div><div className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#a7c3ad]">Checkout seguro</div><h2 className="mt-2 text-xl font-medium text-white">Escolhe o teu plano</h2><p className="mt-2 max-w-2xl text-xs leading-6 text-neutral-400">Pagamento recorrente mensal processado pelo PayPal. Os dados do cartão são tratados pelo PayPal e não passam pelos servidores da EMBER.</p></div>
+          {currentLabel && <span className="rounded-full border border-[#789b80]/25 bg-[#789b80]/10 px-3 py-2 text-xs text-[#c6d9c9]">{currentLabel}</span>}
         </div>
         {loading ? <p className="mt-5 text-xs text-neutral-500">A verificar disponibilidade do checkout…</p> : config && !config.canManageBilling ? <p className="mt-5 rounded-lg border border-white/[.07] bg-black/20 p-4 text-xs leading-6 text-neutral-400">Só o proprietário do espaço de trabalho pode gerir a subscrição.</p> : !canCheckout ? <p className="mt-5 rounded-lg border border-white/[.07] bg-black/20 p-4 text-xs leading-6 text-neutral-400">O checkout PayPal ainda não está configurado neste servidor. Confirma as credenciais e os IDs dos planos no ambiente Sandbox.</p> : config?.currentPlan !== 'free' ? <p className="mt-5 text-xs leading-6 text-neutral-400">Já existe uma subscrição ativa neste espaço de trabalho. Para evitar cobranças duplicadas, cancela primeiro a atual no PayPal antes de mudar de plano.</p> : (
           <div className="mt-6 grid gap-5 md:grid-cols-2">
-            <div className="rounded-xl border border-[#c77b86]/25 bg-[#1a1114] p-4"><div className="text-sm font-medium text-white">EMBER Pro · 9,99 €/mês</div><div className="mt-1 text-xs text-neutral-400">Para negócios que estão a crescer.</div><button type="button" onClick={() => startCheckout('pro')} disabled={checkoutPlan !== null} className="mt-4 flex min-h-11 w-full items-center justify-center rounded-lg bg-[#c77b86] px-4 py-3 text-xs font-semibold text-[#160d10] transition hover:bg-[#e2b9be] disabled:cursor-wait disabled:opacity-60">{checkoutPlan === 'pro' ? 'A ligar ao PayPal…' : 'Continuar com PayPal'}</button></div>
+            <div className="rounded-xl border border-[#789b80]/25 bg-[#141a16] p-4"><div className="text-sm font-medium text-white">EMBER Pro · 9,99 €/mês</div><div className="mt-1 text-xs text-neutral-400">Para negócios que estão a crescer.</div><button type="button" onClick={() => startCheckout('pro')} disabled={checkoutPlan !== null} className="mt-4 flex min-h-11 w-full items-center justify-center rounded-lg bg-[#789b80] px-4 py-3 text-xs font-semibold text-[#101711] transition hover:bg-[#91ad96] disabled:cursor-wait disabled:opacity-60">{checkoutPlan === 'pro' ? 'A ligar ao PayPal…' : 'Continuar com PayPal'}</button></div>
             <div className="rounded-xl border border-[#b98a55]/25 bg-[#211b14]/50 p-4"><div className="text-sm font-medium text-white">EMBER Business · 24,99 €/mês</div><div className="mt-1 text-xs text-neutral-400">Para operações com várias lojas e equipa.</div><button type="button" onClick={() => startCheckout('business')} disabled={checkoutPlan !== null} className="mt-4 flex min-h-11 w-full items-center justify-center rounded-lg bg-[#c49a68] px-4 py-3 text-xs font-semibold text-[#17120d] transition hover:bg-[#dbb784] disabled:cursor-wait disabled:opacity-60">{checkoutPlan === 'business' ? 'A ligar ao PayPal…' : 'Continuar com PayPal'}</button></div>
           </div>
         )}
         {config?.currentPlan !== 'free' && config?.canManageBilling && (
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/[.08] bg-black/20 p-4">
             <div><p className="text-xs font-medium text-neutral-200">Gerir subscrição</p><p className="mt-1 text-[11px] leading-5 text-neutral-500">Podes cancelar a renovação através da EMBER. O estado será confirmado pelo PayPal.</p></div>
-            <button type="button" onClick={cancelSubscription} disabled={cancelling} className="rounded-lg border border-red-400/20 px-4 py-2 text-xs font-medium text-red-200 transition hover:bg-red-400/10 disabled:opacity-50">{cancelling ? 'A cancelar…' : 'Cancelar subscrição'}</button>
+            <button type="button" onClick={cancelSubscription} disabled={cancelling} className="rounded-lg border border-white/[.12] px-4 py-2 text-xs font-medium text-neutral-300 transition hover:bg-white/[.06] disabled:opacity-50">{cancelling ? 'A cancelar…' : 'Cancelar subscrição'}</button>
           </div>
         )}
         {notice && <p role="status" className="mt-4 rounded-lg border border-white/[.08] bg-black/20 p-3 text-xs leading-5 text-neutral-300">{notice}</p>}
