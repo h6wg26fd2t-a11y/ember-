@@ -15,6 +15,7 @@ type PayPalConfig = {
   clientId: string | null;
   workspaceId: string;
   userId: string;
+  canManageBilling: boolean;
   environment: 'sandbox' | 'live';
   proPlanId: string | null;
   businessPlanId: string | null;
@@ -119,7 +120,7 @@ export default function PremiumPlans() {
     return () => { cancelled = true; };
   }, []);
 
-  const canCheckout = Boolean(config?.enabled && config.clientId && config.proPlanId && config.businessPlanId);
+  const canCheckout = Boolean(config?.enabled && config.canManageBilling && config.clientId && config.proPlanId && config.businessPlanId);
   const currentLabel = config?.currentPlan === 'pro' ? 'EMBER Pro ativo' : config?.currentPlan === 'business' ? 'EMBER Business ativo' : '';
 
   return (
@@ -190,7 +191,7 @@ export default function PremiumPlans() {
           <div><div className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#a8c9ae]">Checkout seguro</div><h2 className="mt-2 text-xl font-medium text-white">Escolhe o teu plano</h2><p className="mt-2 max-w-2xl text-xs leading-6 text-neutral-400">Pagamento recorrente mensal processado pelo PayPal. Os dados do cartão são tratados pelo PayPal e não passam pelos servidores da EMBER.</p></div>
           {currentLabel && <span className="rounded-full border border-[#789b80]/30 bg-[#789b80]/10 px-3 py-2 text-xs text-[#c2d8c5]">{currentLabel}</span>}
         </div>
-        {loading ? <p className="mt-5 text-xs text-neutral-500">A verificar disponibilidade do checkout…</p> : !canCheckout ? <p className="mt-5 rounded-lg border border-white/[.07] bg-black/20 p-4 text-xs leading-6 text-neutral-400">O checkout PayPal ainda não está configurado neste servidor. A integração fica preparada, mas não aceita pagamentos até serem configurados e testados os IDs dos planos e as credenciais do PayPal.</p> : config?.currentPlan !== 'free' ? <p className="mt-5 text-xs leading-6 text-neutral-400">Já existe uma subscrição ativa neste espaço de trabalho. Para evitar cobranças duplicadas, cancela primeiro a atual no PayPal antes de mudar de plano.</p> : (
+        {loading ? <p className="mt-5 text-xs text-neutral-500">A verificar disponibilidade do checkout…</p> : !config?.canManageBilling ? <p className="mt-5 rounded-lg border border-white/[.07] bg-black/20 p-4 text-xs leading-6 text-neutral-400">Só o proprietário do espaço de trabalho pode gerir a subscrição.</p> : !canCheckout ? <p className="mt-5 rounded-lg border border-white/[.07] bg-black/20 p-4 text-xs leading-6 text-neutral-400">O checkout PayPal ainda não está configurado neste servidor. A integração fica preparada, mas não aceita pagamentos até serem configurados e testados os IDs dos planos e as credenciais do PayPal.</p> : config?.currentPlan !== 'free' ? <p className="mt-5 text-xs leading-6 text-neutral-400">Já existe uma subscrição ativa neste espaço de trabalho. Para evitar cobranças duplicadas, cancela primeiro a atual no PayPal antes de mudar de plano.</p> : (
           <div className="mt-6 grid gap-5 md:grid-cols-2">
             <div className="rounded-xl border border-[#a8c9ae]/20 bg-[#151b16] p-4"><div className="text-sm font-medium text-white">EMBER Pro · 9,99 €/mês</div><div className="mt-1 text-xs text-neutral-400">Para negócios que estão a crescer.</div><div id="ember-paypal-pro" className="mt-4 min-h-11"/></div>
             <div className="rounded-xl border border-[#b98a55]/25 bg-[#211b14]/50 p-4"><div className="text-sm font-medium text-white">EMBER Business · 24,99 €/mês</div><div className="mt-1 text-xs text-neutral-400">Para operações com várias lojas e equipa.</div><div id="ember-paypal-business" className="mt-4 min-h-11"/></div>
