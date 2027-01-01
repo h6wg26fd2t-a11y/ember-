@@ -266,4 +266,25 @@ export default function BusinessApp(){
  {teamInvites.length>0&&<div className="mt-5 border-t border-white/[.06] pt-4"><div className="mb-2 text-[10px] uppercase tracking-wider text-neutral-500">Convites pendentes</div>{teamInvites.map(invite=><div key={invite.id} className="flex justify-between py-2 text-xs text-neutral-400"><span>{invite.email} · {invite.role}</span><span className="text-[10px]">Expira {new Date(invite.expiresAt).toLocaleDateString('pt-PT')}</span></div>)}</div>}</>:<p className="mt-4 text-xs text-neutral-500">A tua função não permite gerir membros. Contacta o proprietário ou um administrador.</p>}
  {teamBusy&&<p className="mt-3 text-[10px] text-neutral-500">A atualizar equipa…</p>}</div></div>}
  <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-white/[.06] pt-5 text-[10px] text-neutral-600"><span>EMBER BUSINESS · EARLY ACCESS</span><span>Os resultados dependem da qualidade dos dados fornecidos.</span></footer></div></main></div>
-}
+}  useEffect(() => {
+    if (!user || booting) return;
+    const params = new URLSearchParams(window.location.search);
+    const callback = params.get('paypal');
+    if (!callback) return;
+    const subscriptionId = params.get('subscription_id');
+    const plan = params.get('plan');
+    window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+    setSection('Plans');
+    if (callback === 'cancelled') { setNotice('Checkout cancelado. Não foi criada nenhuma subscrição.'); return; }
+    if (callback !== 'return' || !subscriptionId || (plan !== 'pro' && plan !== 'business')) {
+      setNotice('O PayPal regressou à EMBER, mas não foi possível validar os dados da subscrição.'); return;
+    }
+    let active = true;
+    api.activatePayPalSubscription({ subscriptionId, plan }).then(() => {
+      if (active) setNotice('Subscrição confirmada pelo PayPal. O teu plano foi atualizado.');
+    }).catch((error) => {
+      if (active) setNotice(error instanceof Error ? error.message : 'Não foi possível confirmar a subscrição no PayPal.');
+    });
+    return () => { active = false; };
+  }, [user, booting]);
+
