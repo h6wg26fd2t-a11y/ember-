@@ -109,8 +109,9 @@ export default function PremiumPlans() {
       }
       const script = document.createElement('script');
       script.id = 'ember-paypal-sdk';
-      const host = result.environment === 'sandbox' ? 'https://www.sandbox.paypal.com' : 'https://www.paypal.com';
-      script.src = `${host}/sdk/js?client-id=${encodeURIComponent(result.clientId!)}&currency=EUR&vault=true&intent=subscription&components=buttons&enable-funding=card`;
+      // The v5 JavaScript SDK is always loaded from www.paypal.com.
+      // Sandbox credentials select the Sandbox environment; the SDK script host does not change.
+      script.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(result.clientId!)}&currency=EUR&vault=true&intent=subscription&components=buttons&enable-funding=card`;
       script.async = true;
       script.onload = renderButtons;
       script.onerror = () => setNotice('Não foi possível carregar o PayPal.');
