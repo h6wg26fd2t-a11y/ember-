@@ -45,7 +45,7 @@ export function createPayPalAccessTokenProvider(options: PayPalTokenProviderOpti
       throw new Error('PayPal subscriptions are not configured.');
     }
 
-    const apiBase = options.getApiBase().replace(/\\/+$/, '');
+    const apiBase = options.getApiBase().replace(/\/+$/, '');
     const key = `${apiBase}:${credentials.clientId}`;
     const currentTime = now();
     if (cached?.key === key && currentTime < cached.refreshAt) return cached.token;
