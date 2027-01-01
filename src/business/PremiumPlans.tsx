@@ -60,6 +60,7 @@ export default function PremiumPlans() {
   const [config, setConfig] = useState<PayPalConfig | null>(null);
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
+  const [cancelling, setCancelling] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -122,6 +123,21 @@ export default function PremiumPlans() {
 
   const canCheckout = Boolean(config?.enabled && config.canManageBilling && config.clientId && config.proPlanId && config.businessPlanId);
   const currentLabel = config?.currentPlan === 'pro' ? 'EMBER Pro ativo' : config?.currentPlan === 'business' ? 'EMBER Business ativo' : '';
+
+  const cancelSubscription = async () => {
+    if (!window.confirm('Queres mesmo cancelar a subscrição? O PayPal deixará de renovar este plano.')) return;
+    setCancelling(true);
+    setNotice('');
+    try {
+      await api.cancelPayPalSubscription();
+      setConfig(current => current ? { ...current, currentPlan: 'free', subscriptionStatus: 'CANCELLED' } : current);
+      setNotice('Subscrição cancelada. O plano gratuito fica ativo.');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Não foi possível cancelar a subscrição.');
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">
@@ -195,6 +211,12 @@ export default function PremiumPlans() {
           <div className="mt-6 grid gap-5 md:grid-cols-2">
             <div className="rounded-xl border border-[#a8c9ae]/20 bg-[#151b16] p-4"><div className="text-sm font-medium text-white">EMBER Pro · 9,99 €/mês</div><div className="mt-1 text-xs text-neutral-400">Para negócios que estão a crescer.</div><div id="ember-paypal-pro" className="mt-4 min-h-11"/></div>
             <div className="rounded-xl border border-[#b98a55]/25 bg-[#211b14]/50 p-4"><div className="text-sm font-medium text-white">EMBER Business · 24,99 €/mês</div><div className="mt-1 text-xs text-neutral-400">Para operações com várias lojas e equipa.</div><div id="ember-paypal-business" className="mt-4 min-h-11"/></div>
+          </div>
+        )}
+        {config?.currentPlan !== 'free' && config?.canManageBilling && (
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/[.08] bg-black/20 p-4">
+            <div><p className="text-xs font-medium text-neutral-200">Gerir subscrição</p><p className="mt-1 text-[11px] leading-5 text-neutral-500">Podes cancelar a renovação através da EMBER. O estado será confirmado pelo PayPal.</p></div>
+            <button type="button" onClick={cancelSubscription} disabled={cancelling} className="rounded-lg border border-red-400/20 px-4 py-2 text-xs font-medium text-red-200 transition hover:bg-red-400/10 disabled:opacity-50">{cancelling ? 'A cancelar…' : 'Cancelar subscrição'}</button>
           </div>
         )}
         {notice && <p role="status" className="mt-4 rounded-lg border border-white/[.08] bg-black/20 p-3 text-xs leading-5 text-neutral-300">{notice}</p>}
