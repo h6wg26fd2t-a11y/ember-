@@ -143,6 +143,17 @@ export interface StoredBusinessWebsiteDraft {
   publishedBy?: string;
 }
 
+export interface StoredBusinessSubscription {
+  workspaceId: string;
+  userId: string;
+  paypalSubscriptionId: string;
+  plan: 'pro' | 'business';
+  status: 'ACTIVE' | 'SUSPENDED' | 'CANCELLED' | 'EXPIRED' | 'APPROVAL_PENDING' | 'SUPERSEDED';
+  payerId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface StoredBusinessIntegration {
   workspaceId: string;
   projectId?: string;
@@ -205,6 +216,7 @@ export interface DatabaseSchema {
   businessWebsiteDrafts: StoredBusinessWebsiteDraft[];
   businessOrders: StoredBusinessOrder[];
   businessIntegrations: StoredBusinessIntegration[];
+  businessSubscriptions: StoredBusinessSubscription[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -276,6 +288,7 @@ function emptyDb(): DatabaseSchema {
     businessWebsiteDrafts: [],
     businessOrders: [],
     businessIntegrations: [],
+    businessSubscriptions: [],
   };
 }
 
@@ -400,7 +413,7 @@ const REQUIRED_CORE_ARRAYS = [
   'notifications',
 ] as const;
 
-const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'businessWorkspaces', 'businessWorkspaceMembers', 'businessWorkspaceInvites', 'businessProjects', 'businessGoals', 'businessSales', 'businessAutomations', 'businessWebsiteDrafts', 'businessOrders', 'businessIntegrations'] as const;
+const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'businessWorkspaces', 'businessWorkspaceMembers', 'businessWorkspaceInvites', 'businessProjects', 'businessGoals', 'businessSales', 'businessAutomations', 'businessWebsiteDrafts', 'businessOrders', 'businessIntegrations', 'businessSubscriptions'] as const;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -452,6 +465,7 @@ function normalizeParsedDb(parsed: Record<string, unknown>): DatabaseSchema {
     businessWebsiteDrafts: Array.isArray(parsed.businessWebsiteDrafts) ? (parsed.businessWebsiteDrafts as StoredBusinessWebsiteDraft[]) : [],
     businessOrders: Array.isArray(parsed.businessOrders) ? (parsed.businessOrders as StoredBusinessOrder[]) : [],
     businessIntegrations: Array.isArray(parsed.businessIntegrations) ? (parsed.businessIntegrations as StoredBusinessIntegration[]) : [],
+    businessSubscriptions: Array.isArray(parsed.businessSubscriptions) ? (parsed.businessSubscriptions as StoredBusinessSubscription[]) : [],
   };
 }
 
