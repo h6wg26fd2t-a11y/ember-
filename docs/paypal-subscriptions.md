@@ -51,6 +51,7 @@ Copy the webhook ID into the private server environment variable `PAYPAL_WEBHOOK
 4. Complete a Pro or Business subscription.
 5. Confirm that the PayPal subscription is `ACTIVE` and that EMBER shows the selected plan.
 6. Confirm that a non-owner workspace member cannot activate a subscription, and that a forged subscription ID or wrong plan is rejected.
+7. Cancel the subscription from the EMBER Premium page and confirm that PayPal and EMBER both show it as cancelled.
 
 The server checks the subscription directly with PayPal, verifies its plan, active status, and a custom identifier bound to the signed-in user and workspace before saving an entitlement. The browser approval callback alone never grants paid access.
 
