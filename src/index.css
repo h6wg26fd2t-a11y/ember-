@@ -752,3 +752,134 @@
     margin-top: 14px;
   }
 }
+
+
+/* Mobile workspace repair: prevent the header controls and page panels from colliding. */
+@media (max-width: 767px) {
+  .ember-business-shell {
+    width: 100%;
+    min-width: 0;
+    overflow-x: clip;
+  }
+
+  .ember-business-shell > main {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .ember-business-shell > main > header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 10px;
+    height: auto;
+    min-height: calc(4rem + env(safe-area-inset-top, 0px));
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) 14px 10px;
+  }
+
+  .ember-business-shell > main > header > div:first-child {
+    flex: 1 1 100%;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .ember-business-shell > main > header > div:first-child > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ember-business-shell > main > header > div:last-child {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) 28px;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .ember-business-shell > main > header > div:last-child > button {
+    min-width: 0;
+    min-height: 40px;
+    justify-content: center;
+    white-space: nowrap;
+    font-size: 11px;
+  }
+
+  .ember-business-shell > main > header > div:last-child > select {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    height: 40px;
+    text-overflow: ellipsis;
+  }
+
+  .ember-business-shell > main > header > div:last-child > div {
+    flex: 0 0 28px;
+  }
+
+  .ember-business-shell main > div.mx-auto {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .ember-business-shell main :is(.grid, .flex) > * {
+    min-width: 0;
+  }
+
+  .ember-business-shell main :is(input, textarea, select, button) {
+    max-width: 100%;
+  }
+
+  .ember-business-shell main :is(h1, h2, h3, h4, p, span, label) {
+    overflow-wrap: anywhere;
+  }
+
+  .ember-business-shell main .ember-overview-metrics > div {
+    min-width: 0;
+  }
+
+  .ember-business-shell main .ember-overview-revenue {
+    min-width: 0;
+  }
+
+  .ember-business-shell main .ember-compact-disclosure,
+  .ember-business-shell main details {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+/* Narrow phones: stack dense toolbars and data cards rather than squeezing them. */
+@media (max-width: 420px) {
+  .ember-business-shell main > div.mx-auto {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+
+  .ember-business-shell main > div.mx-auto > div:first-child {
+    gap: 12px;
+  }
+
+  .ember-business-shell main .ember-overview-hero {
+    padding: 17px 14px;
+  }
+
+  .ember-business-shell main .ember-overview-metrics {
+    column-gap: 12px;
+  }
+
+  .ember-business-shell main .ember-overview-metrics > div {
+    flex: 1 1 calc(50% - 8px);
+  }
+
+  .ember-business-shell main :is(.rounded-xl, .rounded-2xl) {
+    max-width: 100%;
+  }
+}
