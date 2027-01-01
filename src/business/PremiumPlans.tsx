@@ -267,17 +267,25 @@ export default function PremiumPlans() {
                     </p>
                   ) : (
                     <>
-                      <div className="mb-3 rounded-xl border border-white/[.08] bg-white/[.025] px-4 py-3">
+                      <div className="mb-3 rounded-xl border border-[#dce5f0] bg-white px-4 py-3 shadow-sm">
                         <div className="flex items-center justify-between gap-3">
-                          <img
-                            src="https://www.paypalobjects.com/paypal-ui/logos/svg/paypal-wordmark-monotone.svg"
-                            alt="PayPal"
-                            className="h-[18px] w-auto opacity-90"
-                            loading="lazy"
-                          />
-                          <span className="text-[9px] font-semibold uppercase tracking-[.16em] text-neutral-500">Checkout protegido</span>
+                          <div className="flex items-center gap-2.5">
+                            <img
+                              src="https://www.paypalobjects.com/paypal-ui/logos/svg/paypal-mark-color.svg"
+                              alt="Símbolo PayPal"
+                              className="h-8 w-8 shrink-0"
+                              loading="lazy"
+                            />
+                            <img
+                              src="https://www.paypalobjects.com/paypal-ui/logos/svg/paypal-wordmark-color.svg"
+                              alt="PayPal"
+                              className="h-[19px] w-auto"
+                              loading="lazy"
+                            />
+                          </div>
+                          <span className="rounded-full border border-[#d5e5dc] bg-[#f2f8f4] px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[.12em] text-[#426b52]">Checkout protegido</span>
                         </div>
-                        <p className="mt-2 text-[10px] leading-4 text-neutral-500">Escolhe PayPal ou cartão. Os dados de pagamento são tratados pelo PayPal.</p>
+                        <p className="mt-2 text-[10px] leading-4 text-[#536273]">Escolhe PayPal ou cartão. O pagamento é processado em segurança pelo PayPal.</p>
                       </div>
                       <div className="space-y-2">
                         {index === 1 ? <><div ref={proPayPalRef} /><div ref={proCardRef} /></> : <><div ref={businessPayPalRef} /><div ref={businessCardRef} /></>}
