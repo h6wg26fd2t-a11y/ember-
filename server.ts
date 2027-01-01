@@ -1206,7 +1206,7 @@ app.post('/api/billing/paypal/create', requireAuth, async (req: AuthedRequest, r
       res.status(502).json({ error: 'O PayPal não devolveu o endereço de aprovação. Tenta novamente.' }); return;
     }
     const approval = new URL(approvalUrl);
-    if (approval.protocol !== 'https:' || !approval.hostname.endsWith('paypal.com')) {
+    if (approval.protocol !== 'https:' || !(approval.hostname === 'paypal.com' || approval.hostname.endsWith('.paypal.com'))) {
       res.status(502).json({ error: 'O PayPal devolveu um endereço de aprovação inválido.' }); return;
     }
     res.json({ subscriptionId: payload.id, approvalUrl: approval.toString() });
