@@ -1,4 +1,3 @@
-import GrowthTree from './GrowthTree.tsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ApiError, api, setMemoryToken } from '../lib/api.ts';
 import { calculateEmberCommission, generateWeeklyActions } from './commerce.ts';
