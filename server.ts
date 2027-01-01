@@ -999,6 +999,8 @@ app.get('/api/billing/paypal/config', requireAuth, async (req: AuthedRequest, re
   res.json({
     enabled: Boolean(credentials),
     clientId: credentials?.clientId || null,
+    workspaceId: workspace.id,
+    userId: req.user!.id,
     environment: getPayPalEnvironment(),
     proPlanId: credentials?.proPlanId || null,
     businessPlanId: credentials?.businessPlanId || null,
