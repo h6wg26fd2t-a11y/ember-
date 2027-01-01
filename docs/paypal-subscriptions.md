@@ -27,7 +27,23 @@ Use the Client ID and Secret from the same Sandbox app that owns the subscriptio
 
 For production, first complete PayPal account/business verification and confirm that Subscriptions are enabled for the merchant account. Then create matching live plans and configure the live credentials and IDs with `PAYPAL_ENV=live`.
 
-## 3. Test safely
+## 3. Configure the subscription webhook
+
+Create a webhook in the same PayPal app/environment used by the server and point it to:
+
+`https://YOUR-EMBER-DOMAIN/api/billing/paypal/webhook`
+
+Subscribe to these events:
+
+- `BILLING.SUBSCRIPTION.ACTIVATED`
+- `BILLING.SUBSCRIPTION.UPDATED`
+- `BILLING.SUBSCRIPTION.CANCELLED`
+- `BILLING.SUBSCRIPTION.SUSPENDED`
+- `BILLING.SUBSCRIPTION.EXPIRED`
+
+Copy the webhook ID into the private server environment variable `PAYPAL_WEBHOOK_ID`. Use a different webhook ID for Sandbox and Live. The endpoint asks PayPal to verify each notification's signature before it changes a subscription. It then fetches the subscription directly from PayPal and checks its workspace/user binding and plan.
+
+## 4. Test safely
 
 1. Keep `PAYPAL_ENV=sandbox` while testing.
 2. Sign in to EMBER with an owner account and open **Planos e Premium**.
