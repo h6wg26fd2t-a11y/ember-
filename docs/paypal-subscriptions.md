@@ -57,6 +57,6 @@ The server checks the subscription directly with PayPal, verifies its plan, acti
 ## Current limitations
 
 - This first step handles EMBER's own monthly subscriptions only. It does not collect the 3% commission from sellers' store sales or split marketplace funds.
-- The current plan status is refreshed against PayPal when the Premium page is opened. A dedicated verified PayPal webhook and self-service cancellation/upgrade flow should be added before commercial launch.
+- The current plan status is refreshed against PayPal when the Premium page is opened. A verified webhook keeps the stored status synchronized, and the workspace owner can cancel from the Premium page. Plan changes are done by cancelling the current plan and starting the new one; there is no proration or automatic migration.
 - The paid plan limits shown in the UI are not yet enforced across all application features.
 - Sandbox testing does not prove that the live PayPal account is eligible for subscriptions or card checkout. PayPal controls availability and payment methods.
