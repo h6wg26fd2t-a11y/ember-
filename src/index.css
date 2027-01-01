@@ -679,3 +679,76 @@
     padding: 12px 14px;
   }
 }
+
+
+/* Balanced compact layout: clearer hierarchy, calmer spacing, and touch-friendly disclosures. */
+.ember-business-shell main details {
+  border-color: rgba(205, 220, 208, .11);
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(20, 25, 21, .96), rgba(15, 18, 16, .96));
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+.ember-business-shell main details[open] {
+  border-color: rgba(137, 174, 144, .22);
+}
+.ember-business-shell main details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 42px;
+  padding: 3px 1px;
+  color: #e0e8e1;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.5;
+}
+.ember-business-shell main details > summary::after {
+  display: grid;
+  flex: 0 0 27px;
+  width: 27px;
+  height: 27px;
+  place-items: center;
+  margin-left: auto;
+  border: 1px solid rgba(145, 173, 149, .18);
+  border-radius: 9px;
+  background: rgba(120, 155, 128, .07);
+  color: #a9c2ad;
+  font-size: 17px;
+  line-height: 1;
+}
+.ember-business-shell main details[open] > summary {
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255,255,255,.055);
+}
+.ember-business-shell main details > summary:focus-visible {
+  outline-offset: 5px;
+}
+.ember-business-shell main details > summary + section,
+.ember-business-shell main details > summary + div,
+.ember-business-shell main details > summary + p {
+  margin-top: 15px;
+}
+.ember-business-shell main .ember-compact-disclosure {
+  padding: 15px 18px;
+  margin-top: 16px;
+  background: linear-gradient(135deg, rgba(19, 25, 20, .98), rgba(14, 17, 15, .98));
+}
+.ember-business-shell main .ember-overview-growth > summary {
+  min-height: 44px;
+  font-size: 12px;
+}
+@media (max-width: 767px) {
+  .ember-business-shell main details {
+    border-radius: 13px;
+  }
+  .ember-business-shell main details > summary {
+    min-height: 46px;
+    gap: 10px;
+    font-size: 12px;
+  }
+  .ember-business-shell main .ember-compact-disclosure {
+    padding: 13px 15px;
+    margin-top: 14px;
+  }
+}
