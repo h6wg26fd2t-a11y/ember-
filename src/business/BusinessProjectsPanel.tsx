@@ -4,9 +4,9 @@ import { api } from '../lib/api.ts';
 
 type Project = { id: string; name: string; description: string; type: string; status: 'active' | 'paused' | 'completed'; createdAt: string };
 type Goal = { id: string; workspaceId: string; projectId: string; title: string; target: number; currency: string; dueDate: string | null; createdAt: string; updatedAt: string };
-type Props = { initialProjects: Project[]; initialGoals: Goal[]; onProjectsChange: (projects: Project[]) => void; onGoalsChange: (goals: Goal[]) => void };
+type Props = { initialProjects: Project[]; initialGoals: Goal[]; onProjectsChange: (projects: Project[]) => void; onGoalsChange: (goals: Goal[]) => void; createRequest?: number };
 
-export default function BusinessProjectsPanel({ initialProjects, initialGoals, onProjectsChange, onGoalsChange }: Props) {
+export default function BusinessProjectsPanel({ initialProjects, initialGoals, onProjectsChange, onGoalsChange, createRequest = 0 }: Props) {
   const [projects, setProjects] = useState<Project[]>(initialProjects || []);
   const [goals, setGoals] = useState<Goal[]>(initialGoals || []);
   const [open, setOpen] = useState(false);
@@ -31,6 +31,7 @@ export default function BusinessProjectsPanel({ initialProjects, initialGoals, o
 
   useEffect(() => { setProjects(initialProjects || []); }, [initialProjects]);
   useEffect(() => { setGoals(initialGoals || []); }, [initialGoals]);
+  useEffect(() => { if (createRequest > 0) { setOpen(true); setError(''); } }, [createRequest]);
 
   async function createProject(event: React.FormEvent) {
     event.preventDefault();

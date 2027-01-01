@@ -145,6 +145,49 @@ describe('Business website draft API', () => {
     expect(listed.body.orders).toHaveLength(1);
   });
 
+
+  it('publishes the AI customer support widget and validates public chat input', async () => {
+    const { token } = await ctx.registerUser({ email: 'store-support@ember.test', username: 'store_support' });
+    const auth = { Authorization: `Bearer ${token}` };
+    const published = await request(ctx.app).post('/api/business/website/publish').set(auth).send({
+      draft: {
+        brand: 'North Studio',
+        category: 'Moda',
+        headline: 'Essentials, made to last.',
+        description: 'Peças essenciais para todos os dias.',
+        offer: 'Roupa minimalista.',
+        email: 'apoio@northstudio.test',
+        supportEnabled: true,
+        products: [{ name: 'Hoodie', description: 'Algodão macio', price: '79 €' }],
+      },
+    }).expect(200);
+
+    const page = await request(ctx.app).get(published.body.url).expect(200);
+    expect(page.text).toContain('ember-support-launcher');
+    expect(page.text).toContain('Falar com a loja');
+    expect(page.text).toContain('/api/public/sites/');
+
+    await request(ctx.app).post(`/api/public/sites/${published.body.slug}/support`)
+      .send({ messages: [] }).expect(400);
+    await request(ctx.app).post(`/api/public/sites/${published.body.slug}/support`)
+      .send({ messages: [{ role: 'model', content: 'Olá' }] }).expect(400);
+    await request(ctx.app).post(`/api/public/sites/${published.body.slug}/support`)
+      .send({ messages: [{ role: 'user', content: 'x'.repeat(1001) }] }).expect(400);
+  });
+
+  it('keeps the public AI support endpoint disabled when the store owner turns it off', async () => {
+    const { token } = await ctx.registerUser({ email: 'store-support-off@ember.test', username: 'store_support_off' });
+    const auth = { Authorization: `Bearer ${token}` };
+    const published = await request(ctx.app).post('/api/business/website/publish').set(auth).send({
+      draft: { brand: 'Quiet Store', supportEnabled: false, products: [] },
+    }).expect(200);
+
+    const page = await request(ctx.app).get(published.body.url).expect(200);
+    expect(page.text).not.toContain('ember-support-launcher');
+    await request(ctx.app).post(`/api/public/sites/${published.body.slug}/support`)
+      .send({ messages: [{ role: 'user', content: 'Olá' }] }).expect(404);
+  });
+
   it('rejects public orders with invalid products or quantities', async () => {
     const { token } = await ctx.registerUser({ email: 'invalid-order@ember.test', username: 'invalid_order_owner' });
     const auth = { Authorization: `Bearer ${token}` };

@@ -56,7 +56,7 @@ import { normalizeStoreUrl, encryptStoreCredentials, decryptStoreCredentials, te
 import { Pool } from 'pg';
 import { createSnapshotSync, loadUpload, restoreSnapshot, saveUpload, type Queryable } from './server/pgPersistence.ts';
 import { generateWebsiteCopy } from './server/websiteAi.ts';
-import { diagnoseGeminiConnection, hasGeminiApiKey, replyAsBusinessAI } from './server/businessAi.ts';
+import { diagnoseGeminiConnection, hasGeminiApiKey, replyAsBusinessAI, replyAsStoreSupportAI } from './server/businessAi.ts';
 import {
   canManageMember,
   canManageRole,
@@ -356,6 +356,7 @@ export function createEmberServer(options: CreateEmberServerOptions = {}) {
   const conversationCreateLimiter = limiters.create({ max: 20, windowMs: 60_000 });
   const userSearchLimiter = limiters.create({ max: 30, windowMs: 60_000 });
   const publicOrderLimiter = limiters.create({ max: 8, windowMs: 15 * 60_000 });
+  const publicStoreSupportLimiter = limiters.create({ max: 10, windowMs: 60_000 });
   const websitePublishLimiter = limiters.create({ max: 6, windowMs: 15 * 60_000 });
 
   // WebSocket event throttlers
@@ -1880,6 +1881,8 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
     : undefined;
   const dataset = getProjectSales(workspace.id, project?.id ?? null);
   const rows = dataset?.rows ?? [];
+  const websiteRecord = getProjectWebsiteDraft(workspace.id, project?.id ?? null);
+  const websiteDraft = websiteRecord?.draft ?? {};
   const websiteOrders = store.db.businessOrders.filter((order) => order.workspaceId === workspace.id);
   const commerceContext = buildBusinessAICommerceContext(
     rows.map((row) => ({ orderId: row.orderId, date: row.date, total: Number(row.total || 0), currency: row.currency || 'EUR', product: row.product })),
@@ -1894,6 +1897,13 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
       projectType: project?.type || '',
       description: project?.description || '',
       goal: goal ? goal.title + ' — ' + goal.target + ' ' + goal.currency : '',
+    },
+    website: {
+      draftExists: Boolean(websiteRecord?.draft),
+      published: Boolean(websiteRecord?.publishedHtml),
+      headline: typeof websiteDraft.headline === 'string' ? websiteDraft.headline.slice(0, 100) : '',
+      productCount: Array.isArray(websiteDraft.products) ? websiteDraft.products.length : 0,
+      customerSupportEnabled: websiteDraft.supportEnabled !== false,
     },
     sales: commerceContext,
     recommendations: generateWeeklyActions(rows),
@@ -2201,7 +2211,90 @@ function renderPublishedBusinessWebsite(draft: Record<string, unknown>, siteSlug
   const about = draft.showAbout === false ? '' : '<section class="section" id="sobre"><small>SOBRE O NEGÓCIO</small><h2>' + aboutHeadline + '</h2><p>' + aboutDescription + '</p></section>';
   const contact = draft.showContact === false ? '' : '<section class="section" id="contacto"><small>CONTACTOS</small><h2>Estamos por aqui.</h2><p><a href="mailto:' + email + '">' + email + '</a></p></section>';
   const ctaTarget = products ? '#colecao' : draft.showContact === false ? (draft.showAbout === false ? '#topo' : '#sobre') : '#contacto';
-  return '<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="' + seoDescription + '"><meta name="theme-color" content="' + accent + '"><link rel="canonical" href="' + websiteEscape(canonicalUrl) + '"><meta property="og:type" content="website"><meta property="og:url" content="' + websiteEscape(canonicalUrl) + '"><meta property="og:site_name" content="' + brand + '"><meta property="og:title" content="' + seoTitle + '"><meta property="og:description" content="' + seoDescription + '"><meta property="og:image" content="' + websiteEscape(socialImageUrl) + '"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="' + seoTitle + '"><meta name="twitter:description" content="' + seoDescription + '"><title>' + seoTitle + '</title><style>*{box-sizing:border-box}body{margin:0;background:#f4f1eb;color:#171613;font-family:Inter,Arial,sans-serif}header{height:76px;padding:0 7vw;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #dedbd4}header strong{letter-spacing:.18em;font-size:13px}nav{display:flex;gap:26px;font-size:11px;letter-spacing:.12em}nav a{color:#68645d;text-decoration:none}main{max-width:1180px;margin:auto;padding:80px 7vw}.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:8vw;align-items:center;min-height:440px}.hero.layout-centered{grid-template-columns:1fr;text-align:center;gap:30px}.hero.layout-centered .hero-copy{max-width:760px;margin:auto}.hero.layout-centered .hero p{margin-left:auto;margin-right:auto}.hero.layout-centered>.visual{width:min(100%,900px);margin:auto}.hero.layout-image-first{grid-template-columns:.9fr 1.1fr}.hero.layout-image-first>.visual{grid-column:1;grid-row:1}.hero.layout-image-first>.hero-copy{grid-column:2;grid-row:1}.eyebrow,small{font-size:10px;letter-spacing:.28em;color:#777168}.hero h1{font-size:clamp(42px,6vw,76px);line-height:1.02;letter-spacing:-.055em;font-weight:500;max-width:680px;margin:24px 0}.hero p,.section p{color:#68645d;line-height:1.8;max-width:440px}.cta{display:inline-block;margin-top:24px;background:' + accent + ';color:white;padding:16px 25px;text-decoration:none;font-size:11px;letter-spacing:.12em}.visual{background:linear-gradient(145deg,rgba(20,18,15,.08),rgba(20,18,15,.28)),url(&quot;' + websiteEscape(heroImage || imageUrls[0]) + '&quot;) center/cover;min-height:390px;box-shadow:0 25px 70px rgba(0,0,0,.12)}.section{padding:60px 0;border-top:1px solid #dedbd4}.generated-section.style-editorial{padding:76px 5vw;background:#ebe6dc}.generated-section.style-highlight{padding:64px 5vw;background:#171613;color:#fff;border-radius:4px}.generated-section.style-highlight p,.generated-section.style-highlight small{color:#d1c9bb}.generated-section.style-minimal{max-width:760px;margin:0 auto}.section h2{font-size:28px;font-weight:500}.products{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}.product-image{aspect-ratio:4/3;background-position:center;background-size:cover;margin-bottom:18px}.product h3{font-size:15px;font-weight:500}.product p{font-size:12px;line-height:1.6;color:#777}.product strong{font-size:12px}.add-cart{display:block;width:100%;margin-top:14px;padding:12px 14px;border:0;background:'+accent+';color:#fff;font-size:10px;letter-spacing:.08em;cursor:pointer}.cart-panel{display:none;margin-top:30px;padding:24px;background:#fff;border:1px solid #dedbd4}.cart-panel.open{display:block}.cart-row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #eee;font-size:12px}.cart-actions{display:flex;align-items:center;gap:10px;margin-top:18px;flex-wrap:wrap}.cart-actions button{padding:10px 14px;background:#dedbd4;color:#171613;border:0;font-size:10px;cursor:pointer}.order-form{display:grid;gap:12px;margin-top:24px;padding-top:20px;border-top:1px solid #dedbd4}.order-form h3{font-size:14px;font-weight:500}.order-form label{display:grid;gap:6px;font-size:11px;color:#68645d}.order-form input,.order-form textarea{width:100%;padding:12px;border:1px solid #dedbd4;background:#faf9f6;color:#171613;font:inherit;font-size:12px}.order-form textarea{min-height:72px;resize:vertical}.order-form>button{padding:14px 18px;border:0;background:'+accent+';color:#fff;border:0;text-decoration:none;font-size:10px;cursor:pointer}.buy-link{display:inline-block;margin-top:14px;padding:10px 14px;background:'+accent+';color:#fff;text-decoration:none;font-size:10px;letter-spacing:.08em}.order-form>button{color:#fff;cursor:pointer}footer{padding:32px 7vw;border-top:1px solid #dedbd4;color:#777;font-size:11px}@media(max-width:700px){.hero.layout-image-first{grid-template-columns:1fr}.hero.layout-image-first>.visual,.hero.layout-image-first>.hero-copy{grid-column:1;grid-row:auto}header{padding:0 22px}nav{gap:12px;font-size:9px}.hero{grid-template-columns:1fr;padding-top:35px;gap:35px}.products{grid-template-columns:1fr 1fr}main{padding:45px 22px}}@media(max-width:430px){.products{grid-template-columns:1fr}}'+animationCss+motionSafety+'</style></head><body><header><strong>' + brand.toUpperCase() + '</strong><nav>' + (products ? '<a href="#colecao">COLEÇÃO</a>' : '') + (draft.showAbout === false ? '' : '<a href="#sobre">SOBRE</a>') + (draft.showContact === false ? '' : '<a href="#contacto">CONTACTO</a>') + '</nav></header><main id="topo"><section class="hero layout-' + heroLayout + '"><div class="hero-copy"><div class="eyebrow">' + category.toUpperCase() + '</div><h1>' + headline + '</h1><p>' + description + '</p><a class="cta" href="' + ctaTarget + '">' + cta + '</a></div><div class="visual" role="img" aria-label="Imagem editorial da marca"' + (heroImage ? ' style="background-image:url(&quot;' + websiteEscape(heroImage) + '&quot;);background-position:' + heroImagePosition + '"' : '') + '></div></section>' + (products ? '<section class="section" id="colecao"><small>SELEÇÃO</small><h2>' + productSectionHeadline + '</h2><div class="products">' + products + '</div><div class="cart-panel" id="ember-cart" aria-live="polite"><h2>O teu carrinho</h2><p id="cart-empty">Ainda não adicionaste produtos.</p><div id="cart-items"></div><div class="cart-actions"><span id="cart-count">0 artigos</span><button type="button" id="cart-clear">Limpar carrinho</button></div><form id="cart-order" data-order-endpoint="/api/public/sites/' + websiteEscape(siteSlug) + '/orders" class="order-form"><h3>Dados para a encomenda</h3><label>Nome completo<input name="customerName" autocomplete="name" required maxlength="100" placeholder="O teu nome"></label><label>Email<input name="customerEmail" type="email" autocomplete="email" required maxlength="160" placeholder="nome@email.com"></label><label>Telefone (opcional)<input name="customerPhone" type="tel" autocomplete="tel" maxlength="40" placeholder="+351…"></label><label>Morada de entrega<textarea name="customerAddress" autocomplete="street-address" required maxlength="500" placeholder="Rua, código postal e localidade"></textarea></label><label>Observações (opcional)<textarea name="customerNote" maxlength="500" placeholder="Detalhes adicionais"></textarea></label><button type="submit">Enviar encomenda</button><p id="order-feedback" role="status">O pedido ficará registado na loja. O pagamento e a entrega são combinados diretamente com o negócio.</p></form></div></section>' : '') + generatedSections + (draft.valueHeadline || draft.closingHeadline ? '<section class="section" id="experiencia"><small>A EXPERIÊNCIA</small><h2>' + valueHeadline + '</h2><p>' + valueDescription + '</p><div style="margin-top:32px;padding:32px;background:' + accent + ';color:#fff"><h2 style="color:#fff">' + closingHeadline + '</h2><p style="color:rgba(255,255,255,.82)">' + closingDescription + '</p></div></section>' : '') + about + contact + '</main><footer>© ' + new Date().getFullYear() + ' ' + brand + ' · Todos os direitos reservados.</footer>' + (products ? '<script>(function(){const cart={};const panel=document.getElementById("ember-cart"),items=document.getElementById("cart-items"),empty=document.getElementById("cart-empty"),count=document.getElementById("cart-count"),order=document.getElementById("cart-order");function render(){items.textContent="";let total=0;Object.keys(cart).forEach(function(key){const card=document.querySelector("[data-product-index=\\\""+key+"\\\"]");if(!card)return;const row=document.createElement("div");row.className="cart-row";const label=document.createElement("span");label.textContent=card.querySelector("h3").textContent+" × "+cart[key];const remove=document.createElement("button");remove.type="button";remove.textContent="−";remove.setAttribute("aria-label","Remover uma unidade");remove.addEventListener("click",function(){cart[key]--;if(cart[key]<=0)delete cart[key];render();});const add=document.createElement("button");add.type="button";add.textContent="+";add.setAttribute("aria-label","Adicionar uma unidade");add.addEventListener("click",function(){if(cart[key]>=20){const feedback=document.getElementById("order-feedback");feedback.textContent="O limite é de 20 unidades por produto.";return;}cart[key]++;render();});row.append(label,remove,add);items.appendChild(row);total+=cart[key];});empty.hidden=total>0;count.textContent=total+(total===1?" artigo":" artigos");const lines=Object.keys(cart).map(function(key){const card=document.querySelector("[data-product-index=\\\""+key+"\\\"]");return card.querySelector("h3").textContent+" — quantidade: "+cart[key]+" — preço indicado: "+card.querySelector("strong").textContent;});order.dataset.items=lines.join("\\n");panel.classList.toggle("open",total>0);}document.querySelectorAll("[data-add-cart]").forEach(function(button){button.addEventListener("click",function(){const key=button.closest("[data-product-index]").getAttribute("data-product-index");if((cart[key]||0)>=20){document.getElementById("order-feedback").textContent="O limite é de 20 unidades por produto.";return;}cart[key]=(cart[key]||0)+1;render();panel.scrollIntoView({behavior:"smooth",block:"nearest"});});});order.addEventListener("submit",async function(event){event.preventDefault();if(!Object.keys(cart).length)return;const data=new FormData(order),button=order.querySelector("button[type=submit]"),feedback=document.getElementById("order-feedback");button.disabled=true;button.textContent="A enviar…";feedback.textContent="A registar a tua encomenda…";try{const response=await fetch(order.dataset.orderEndpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({customer:{name:data.get("customerName"),email:data.get("customerEmail"),phone:data.get("customerPhone"),address:data.get("customerAddress"),note:data.get("customerNote")},items:Object.keys(cart).map(function(key){return {productIndex:Number(key),quantity:cart[key]};})})});const result=await response.json().catch(function(){return {};});if(!response.ok)throw new Error(result.error||"Não foi possível registar a encomenda.");feedback.textContent="Encomenda registada com sucesso. Referência: "+result.reference+". A loja irá tratar do teu pedido.";order.reset();Object.keys(cart).forEach(function(key){delete cart[key];});render();}catch(error){feedback.textContent=error instanceof Error?error.message:"Não foi possível registar a encomenda. Tenta novamente.";}finally{button.disabled=false;button.textContent="Enviar encomenda";}});document.getElementById("cart-clear").addEventListener("click",function(){Object.keys(cart).forEach(function(key){delete cart[key];});render();});})();</script>' : '') + '<div id="ember-public-translate" style="display:none"></div><script>(function(){var supported=["en","es","fr","de","it","nl","pl","sv","da","no","fi","ro","el","tr","uk","ru","ar","hi","ja","ko","zh-CN","id","th","vi","cs","hu","he","hr","sk","bg"];var prefs=navigator.languages||[navigator.language||"pt"];var target="pt";for(var i=0;i<prefs.length;i++){var raw=String(prefs[i]||"").toLowerCase();var code=raw.indexOf("zh")===0?"zh-CN":raw.split("-")[0];if(code==="pt"){target="pt";break;}if(supported.indexOf(code)>=0){target=code;break;}}if(target==="pt")return;document.cookie="googtrans=/pt/"+target+";path=/;max-age=31536000;SameSite=Lax";window.emberPublicTranslateInit=function(){if(window.google&&window.google.translate){new window.google.translate.TranslateElement({pageLanguage:"pt",includedLanguages:supported.join(","),autoDisplay:false}, "ember-public-translate");}};var script=document.createElement("script");script.src="https://translate.google.com/translate_a/element.js?cb=emberPublicTranslateInit";script.async=true;document.head.appendChild(script);})();</script>' + '</body></html>';
+
+  const supportWidget = draft.supportEnabled === false || !siteSlug ? '' : `
+<style>
+#ember-support-launcher{position:fixed;z-index:9998;right:22px;bottom:22px;display:flex;align-items:center;gap:10px;padding:13px 17px;border:1px solid rgba(255,255,255,.16);border-radius:999px;background:#151b17;color:#fff;font:600 12px Inter,Arial,sans-serif;box-shadow:0 12px 38px rgba(0,0,0,.24);cursor:pointer}
+#ember-support-launcher span{width:8px;height:8px;border-radius:50%;background:#83b88d;box-shadow:0 0 0 4px rgba(131,184,141,.13)}
+#ember-support-panel{position:fixed;z-index:9999;right:22px;bottom:82px;width:min(370px,calc(100vw - 28px));height:min(520px,calc(100dvh - 112px));display:flex;flex-direction:column;overflow:hidden;border:1px solid #dcded9;border-radius:18px;background:#fbfcfa;color:#172019;font:13px Inter,Arial,sans-serif;box-shadow:0 22px 75px rgba(0,0,0,.28)}
+#ember-support-panel[hidden]{display:none}
+#ember-support-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;background:#172019;color:#fff}
+#ember-support-head strong{display:block;font-size:13px;font-weight:600}
+#ember-support-head small{display:block;margin-top:4px;color:#c1cdc2;font-size:10px;letter-spacing:0}
+#ember-support-close{width:30px;height:30px;border:1px solid rgba(255,255,255,.2);border-radius:8px;background:transparent;color:#fff;font-size:18px;cursor:pointer}
+#ember-support-messages{flex:1;min-height:0;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.ember-support-message{max-width:88%;padding:10px 12px;border-radius:13px;background:#edf1ed;color:#202820;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.ember-support-message.user{align-self:flex-end;background:#263f2d;color:#fff}
+#ember-support-form{display:flex;gap:8px;padding:12px;border-top:1px solid #e6e9e4}
+#ember-support-input{min-width:0;flex:1;padding:11px 12px;border:1px solid #d8ded8;border-radius:10px;background:#fff;color:#172019;font:inherit;outline:none}
+#ember-support-input:focus{border-color:#72977a;box-shadow:0 0 0 3px rgba(114,151,122,.13)}
+#ember-support-send{padding:0 14px;border:0;border-radius:10px;background:#263f2d;color:#fff;font:600 11px Inter,Arial,sans-serif;cursor:pointer}
+#ember-support-send:disabled{opacity:.5;cursor:wait}
+#ember-support-note{margin:0;padding:0 14px 12px;color:#79847a;font-size:9px;line-height:1.45}
+@media(max-width:480px){#ember-support-launcher{right:14px;bottom:14px}#ember-support-panel{right:14px;bottom:72px;width:calc(100vw - 28px);height:min(500px,calc(100dvh - 94px))}}
+</style>
+<button id="ember-support-launcher" type="button" aria-controls="ember-support-panel" aria-expanded="false"><span></span> Falar com a loja</button>
+<section id="ember-support-panel" role="dialog" aria-label="Assistente de apoio ao cliente" aria-modal="false" hidden>
+ <div id="ember-support-head"><div><strong>Assistente de ${websiteEscape(draft.brand || 'loja')}</strong><small>Respostas automáticas · Apoio ao cliente</small></div><button id="ember-support-close" type="button" aria-label="Fechar assistente">×</button></div>
+ <div id="ember-support-messages" aria-live="polite"><div class="ember-support-message">Olá! Sou o assistente virtual da loja. Como posso ajudar?</div></div>
+ <form id="ember-support-form"><input id="ember-support-input" maxlength="1000" autocomplete="off" placeholder="Escreve a tua pergunta…" aria-label="A tua pergunta" required><button id="ember-support-send" type="submit">Enviar</button></form>
+ <p id="ember-support-note">Assistente de IA: pode cometer erros. Não partilhes dados de pagamento ou palavras-passe.</p>
+</section>
+<script>
+(function(){
+ const slug=${JSON.stringify(siteSlug)};
+ const launcher=document.getElementById('ember-support-launcher');
+ const panel=document.getElementById('ember-support-panel');
+ const close=document.getElementById('ember-support-close');
+ const messagesEl=document.getElementById('ember-support-messages');
+ const form=document.getElementById('ember-support-form');
+ const input=document.getElementById('ember-support-input');
+ const send=document.getElementById('ember-support-send');
+ const history=[];
+ let busy=false;
+ function addMessage(role,text){
+  const node=document.createElement('div');
+  node.className='ember-support-message'+(role==='user'?' user':'');
+  node.textContent=text;
+  messagesEl.appendChild(node);
+  messagesEl.scrollTop=messagesEl.scrollHeight;
+ }
+ function toggle(open){
+  panel.hidden=!open;
+  launcher.setAttribute('aria-expanded',String(open));
+  if(open)input.focus();
+ }
+ launcher.addEventListener('click',()=>toggle(panel.hidden));
+ close.addEventListener('click',()=>toggle(false));
+ form.addEventListener('submit',async function(event){
+  event.preventDefault();
+  const content=input.value.trim();
+  if(!content||busy)return;
+  history.push({role:'user',content});
+  addMessage('user',content);
+  input.value='';
+  busy=true;send.disabled=true;send.textContent='…';
+  const typing=document.createElement('div');
+  typing.className='ember-support-message';
+  typing.textContent='A preparar resposta…';
+  messagesEl.appendChild(typing);messagesEl.scrollTop=messagesEl.scrollHeight;
+  try{
+   const response=await fetch('/api/public/sites/'+encodeURIComponent(slug)+'/support',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:history.slice(-8)})});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(data.error||'Não foi possível responder neste momento.');
+   const reply=String(data.reply||'Não consegui preparar uma resposta. Contacta diretamente a loja.').slice(0,3000);
+   history.push({role:'model',content:reply});
+   typing.textContent=reply;
+  }catch(error){
+   typing.textContent=error instanceof Error?error.message:'O assistente está indisponível. Consulta a secção Contactos do website.';
+  }finally{
+   busy=false;send.disabled=false;send.textContent='Enviar';input.focus();
+  }
+ });
+})();
+</script>`;
+
+  return '<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="' + seoDescription + '"><meta name="theme-color" content="' + accent + '"><link rel="canonical" href="' + websiteEscape(canonicalUrl) + '"><meta property="og:type" content="website"><meta property="og:url" content="' + websiteEscape(canonicalUrl) + '"><meta property="og:site_name" content="' + brand + '"><meta property="og:title" content="' + seoTitle + '"><meta property="og:description" content="' + seoDescription + '"><meta property="og:image" content="' + websiteEscape(socialImageUrl) + '"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="' + seoTitle + '"><meta name="twitter:description" content="' + seoDescription + '"><title>' + seoTitle + '</title><style>*{box-sizing:border-box}body{margin:0;background:#f4f1eb;color:#171613;font-family:Inter,Arial,sans-serif}header{height:76px;padding:0 7vw;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #dedbd4}header strong{letter-spacing:.18em;font-size:13px}nav{display:flex;gap:26px;font-size:11px;letter-spacing:.12em}nav a{color:#68645d;text-decoration:none}main{max-width:1180px;margin:auto;padding:80px 7vw}.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:8vw;align-items:center;min-height:440px}.hero.layout-centered{grid-template-columns:1fr;text-align:center;gap:30px}.hero.layout-centered .hero-copy{max-width:760px;margin:auto}.hero.layout-centered .hero p{margin-left:auto;margin-right:auto}.hero.layout-centered>.visual{width:min(100%,900px);margin:auto}.hero.layout-image-first{grid-template-columns:.9fr 1.1fr}.hero.layout-image-first>.visual{grid-column:1;grid-row:1}.hero.layout-image-first>.hero-copy{grid-column:2;grid-row:1}.eyebrow,small{font-size:10px;letter-spacing:.28em;color:#777168}.hero h1{font-size:clamp(42px,6vw,76px);line-height:1.02;letter-spacing:-.055em;font-weight:500;max-width:680px;margin:24px 0}.hero p,.section p{color:#68645d;line-height:1.8;max-width:440px}.cta{display:inline-block;margin-top:24px;background:' + accent + ';color:white;padding:16px 25px;text-decoration:none;font-size:11px;letter-spacing:.12em}.visual{background:linear-gradient(145deg,rgba(20,18,15,.08),rgba(20,18,15,.28)),url(&quot;' + websiteEscape(heroImage || imageUrls[0]) + '&quot;) center/cover;min-height:390px;box-shadow:0 25px 70px rgba(0,0,0,.12)}.section{padding:60px 0;border-top:1px solid #dedbd4}.generated-section.style-editorial{padding:76px 5vw;background:#ebe6dc}.generated-section.style-highlight{padding:64px 5vw;background:#171613;color:#fff;border-radius:4px}.generated-section.style-highlight p,.generated-section.style-highlight small{color:#d1c9bb}.generated-section.style-minimal{max-width:760px;margin:0 auto}.section h2{font-size:28px;font-weight:500}.products{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}.product-image{aspect-ratio:4/3;background-position:center;background-size:cover;margin-bottom:18px}.product h3{font-size:15px;font-weight:500}.product p{font-size:12px;line-height:1.6;color:#777}.product strong{font-size:12px}.add-cart{display:block;width:100%;margin-top:14px;padding:12px 14px;border:0;background:'+accent+';color:#fff;font-size:10px;letter-spacing:.08em;cursor:pointer}.cart-panel{display:none;margin-top:30px;padding:24px;background:#fff;border:1px solid #dedbd4}.cart-panel.open{display:block}.cart-row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #eee;font-size:12px}.cart-actions{display:flex;align-items:center;gap:10px;margin-top:18px;flex-wrap:wrap}.cart-actions button{padding:10px 14px;background:#dedbd4;color:#171613;border:0;font-size:10px;cursor:pointer}.order-form{display:grid;gap:12px;margin-top:24px;padding-top:20px;border-top:1px solid #dedbd4}.order-form h3{font-size:14px;font-weight:500}.order-form label{display:grid;gap:6px;font-size:11px;color:#68645d}.order-form input,.order-form textarea{width:100%;padding:12px;border:1px solid #dedbd4;background:#faf9f6;color:#171613;font:inherit;font-size:12px}.order-form textarea{min-height:72px;resize:vertical}.order-form>button{padding:14px 18px;border:0;background:'+accent+';color:#fff;border:0;text-decoration:none;font-size:10px;cursor:pointer}.buy-link{display:inline-block;margin-top:14px;padding:10px 14px;background:'+accent+';color:#fff;text-decoration:none;font-size:10px;letter-spacing:.08em}.order-form>button{color:#fff;cursor:pointer}footer{padding:32px 7vw;border-top:1px solid #dedbd4;color:#777;font-size:11px}@media(max-width:700px){.hero.layout-image-first{grid-template-columns:1fr}.hero.layout-image-first>.visual,.hero.layout-image-first>.hero-copy{grid-column:1;grid-row:auto}header{padding:0 22px}nav{gap:12px;font-size:9px}.hero{grid-template-columns:1fr;padding-top:35px;gap:35px}.products{grid-template-columns:1fr 1fr}main{padding:45px 22px}}@media(max-width:430px){.products{grid-template-columns:1fr}}'+animationCss+motionSafety+'</style></head><body><header><strong>' + brand.toUpperCase() + '</strong><nav>' + (products ? '<a href="#colecao">COLEÇÃO</a>' : '') + (draft.showAbout === false ? '' : '<a href="#sobre">SOBRE</a>') + (draft.showContact === false ? '' : '<a href="#contacto">CONTACTO</a>') + '</nav></header><main id="topo"><section class="hero layout-' + heroLayout + '"><div class="hero-copy"><div class="eyebrow">' + category.toUpperCase() + '</div><h1>' + headline + '</h1><p>' + description + '</p><a class="cta" href="' + ctaTarget + '">' + cta + '</a></div><div class="visual" role="img" aria-label="Imagem editorial da marca"' + (heroImage ? ' style="background-image:url(&quot;' + websiteEscape(heroImage) + '&quot;);background-position:' + heroImagePosition + '"' : '') + '></div></section>' + (products ? '<section class="section" id="colecao"><small>SELEÇÃO</small><h2>' + productSectionHeadline + '</h2><div class="products">' + products + '</div><div class="cart-panel" id="ember-cart" aria-live="polite"><h2>O teu carrinho</h2><p id="cart-empty">Ainda não adicionaste produtos.</p><div id="cart-items"></div><div class="cart-actions"><span id="cart-count">0 artigos</span><button type="button" id="cart-clear">Limpar carrinho</button></div><form id="cart-order" data-order-endpoint="/api/public/sites/' + websiteEscape(siteSlug) + '/orders" class="order-form"><h3>Dados para a encomenda</h3><label>Nome completo<input name="customerName" autocomplete="name" required maxlength="100" placeholder="O teu nome"></label><label>Email<input name="customerEmail" type="email" autocomplete="email" required maxlength="160" placeholder="nome@email.com"></label><label>Telefone (opcional)<input name="customerPhone" type="tel" autocomplete="tel" maxlength="40" placeholder="+351…"></label><label>Morada de entrega<textarea name="customerAddress" autocomplete="street-address" required maxlength="500" placeholder="Rua, código postal e localidade"></textarea></label><label>Observações (opcional)<textarea name="customerNote" maxlength="500" placeholder="Detalhes adicionais"></textarea></label><button type="submit">Enviar encomenda</button><p id="order-feedback" role="status">O pedido ficará registado na loja. O pagamento e a entrega são combinados diretamente com o negócio.</p></form></div></section>' : '') + generatedSections + (draft.valueHeadline || draft.closingHeadline ? '<section class="section" id="experiencia"><small>A EXPERIÊNCIA</small><h2>' + valueHeadline + '</h2><p>' + valueDescription + '</p><div style="margin-top:32px;padding:32px;background:' + accent + ';color:#fff"><h2 style="color:#fff">' + closingHeadline + '</h2><p style="color:rgba(255,255,255,.82)">' + closingDescription + '</p></div></section>' : '') + about + contact + '</main><footer>© ' + new Date().getFullYear() + ' ' + brand + ' · Todos os direitos reservados.</footer>' + (products ? '<script>(function(){const cart={};const panel=document.getElementById("ember-cart"),items=document.getElementById("cart-items"),empty=document.getElementById("cart-empty"),count=document.getElementById("cart-count"),order=document.getElementById("cart-order");function render(){items.textContent="";let total=0;Object.keys(cart).forEach(function(key){const card=document.querySelector("[data-product-index=\\\""+key+"\\\"]");if(!card)return;const row=document.createElement("div");row.className="cart-row";const label=document.createElement("span");label.textContent=card.querySelector("h3").textContent+" × "+cart[key];const remove=document.createElement("button");remove.type="button";remove.textContent="−";remove.setAttribute("aria-label","Remover uma unidade");remove.addEventListener("click",function(){cart[key]--;if(cart[key]<=0)delete cart[key];render();});const add=document.createElement("button");add.type="button";add.textContent="+";add.setAttribute("aria-label","Adicionar uma unidade");add.addEventListener("click",function(){if(cart[key]>=20){const feedback=document.getElementById("order-feedback");feedback.textContent="O limite é de 20 unidades por produto.";return;}cart[key]++;render();});row.append(label,remove,add);items.appendChild(row);total+=cart[key];});empty.hidden=total>0;count.textContent=total+(total===1?" artigo":" artigos");const lines=Object.keys(cart).map(function(key){const card=document.querySelector("[data-product-index=\\\""+key+"\\\"]");return card.querySelector("h3").textContent+" — quantidade: "+cart[key]+" — preço indicado: "+card.querySelector("strong").textContent;});order.dataset.items=lines.join("\\n");panel.classList.toggle("open",total>0);}document.querySelectorAll("[data-add-cart]").forEach(function(button){button.addEventListener("click",function(){const key=button.closest("[data-product-index]").getAttribute("data-product-index");if((cart[key]||0)>=20){document.getElementById("order-feedback").textContent="O limite é de 20 unidades por produto.";return;}cart[key]=(cart[key]||0)+1;render();panel.scrollIntoView({behavior:"smooth",block:"nearest"});});});order.addEventListener("submit",async function(event){event.preventDefault();if(!Object.keys(cart).length)return;const data=new FormData(order),button=order.querySelector("button[type=submit]"),feedback=document.getElementById("order-feedback");button.disabled=true;button.textContent="A enviar…";feedback.textContent="A registar a tua encomenda…";try{const response=await fetch(order.dataset.orderEndpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({customer:{name:data.get("customerName"),email:data.get("customerEmail"),phone:data.get("customerPhone"),address:data.get("customerAddress"),note:data.get("customerNote")},items:Object.keys(cart).map(function(key){return {productIndex:Number(key),quantity:cart[key]};})})});const result=await response.json().catch(function(){return {};});if(!response.ok)throw new Error(result.error||"Não foi possível registar a encomenda.");feedback.textContent="Encomenda registada com sucesso. Referência: "+result.reference+". A loja irá tratar do teu pedido.";order.reset();Object.keys(cart).forEach(function(key){delete cart[key];});render();}catch(error){feedback.textContent=error instanceof Error?error.message:"Não foi possível registar a encomenda. Tenta novamente.";}finally{button.disabled=false;button.textContent="Enviar encomenda";}});document.getElementById("cart-clear").addEventListener("click",function(){Object.keys(cart).forEach(function(key){delete cart[key];});render();});})();</script>' : '') + '<div id="ember-public-translate" style="display:none"></div><script>(function(){var supported=["en","es","fr","de","it","nl","pl","sv","da","no","fi","ro","el","tr","uk","ru","ar","hi","ja","ko","zh-CN","id","th","vi","cs","hu","he","hr","sk","bg"];var prefs=navigator.languages||[navigator.language||"pt"];var target="pt";for(var i=0;i<prefs.length;i++){var raw=String(prefs[i]||"").toLowerCase();var code=raw.indexOf("zh")===0?"zh-CN":raw.split("-")[0];if(code==="pt"){target="pt";break;}if(supported.indexOf(code)>=0){target=code;break;}}if(target==="pt")return;document.cookie="googtrans=/pt/"+target+";path=/;max-age=31536000;SameSite=Lax";window.emberPublicTranslateInit=function(){if(window.google&&window.google.translate){new window.google.translate.TranslateElement({pageLanguage:"pt",includedLanguages:supported.join(","),autoDisplay:false}, "ember-public-translate");}};var script=document.createElement("script");script.src="https://translate.google.com/translate_a/element.js?cb=emberPublicTranslateInit";script.async=true;document.head.appendChild(script);})();</script>' + supportWidget + '</body></html>';
 }
 app.post('/api/business/website/publish', requireAuth, (req: AuthedRequest, res) => {
   const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
@@ -2214,6 +2307,7 @@ app.post('/api/business/website/publish', requireAuth, (req: AuthedRequest, res)
   if (!publishLimit.allowed) return res.status(429).json({ error: 'Atingiste o limite de publicações. Aguarda 15 minutos antes de tentar novamente.' });
   const draft = req.body?.draft;
   if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return res.status(400).json({ error: 'O rascunho do website é inválido.' });
+  if ('supportEnabled' in draft && typeof draft.supportEnabled !== 'boolean') return res.status(400).json({ error: 'Campo inválido: supportEnabled' });
   const brand = typeof draft.brand === 'string' ? draft.brand.trim().slice(0, 50) : '';
   if (brand.length < 2) return res.status(400).json({ error: 'Indica o nome da marca antes de publicar.' });
   const serialized = JSON.stringify(draft);
@@ -2275,6 +2369,76 @@ app.get('/site/:slug', (req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
   return res.type('html').send(published.publishedDraft ? renderPublishedBusinessWebsite(published.publishedDraft, slug) : published.publishedHtml);
 });
+app.post('/api/public/sites/:slug/support', async (req, res) => {
+  const slug = String(req.params.slug || '').toLowerCase();
+  const rate = publicStoreSupportLimiter.check('public-store-support:' + clientIp(req) + ':' + slug);
+  setRateLimitHeaders(res, rate);
+  if (!rate.allowed) return res.status(429).json({ error: 'Recebeste demasiadas mensagens. Aguarda um minuto e tenta novamente.' });
+
+  const published = store.db.businessWebsiteDrafts.find((item) => item.publishedSlug === slug && item.publishedHtml);
+  const draft = published?.publishedDraft || published?.draft;
+  if (!published || !draft || draft.supportEnabled === false) return res.status(404).json({ error: 'O assistente desta loja não está disponível.' });
+
+  const rawMessages = req.body?.messages;
+  if (!Array.isArray(rawMessages) || rawMessages.length < 1 || rawMessages.length > 8) {
+    return res.status(400).json({ error: 'A conversa deve incluir entre 1 e 8 mensagens recentes.' });
+  }
+  const messages = rawMessages.map((item: unknown) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+    const message = item as Record<string, unknown>;
+    if ((message.role !== 'user' && message.role !== 'model') || typeof message.content !== 'string') return null;
+    const content = message.content.trim();
+    if (!content || content.length > 1000) return null;
+    return { role: message.role, content };
+  });
+  if (messages.some((message) => message === null) || messages[messages.length - 1]?.role !== 'user') {
+    return res.status(400).json({ error: 'Uma ou mais mensagens são inválidas.' });
+  }
+
+  const rawProducts = Array.isArray(draft.products) ? draft.products.slice(0, 8) : [];
+  const products = rawProducts.filter((raw) => raw && typeof raw === 'object' && !Array.isArray(raw)).map((raw) => {
+    const product = raw as Record<string, unknown>;
+    return {
+      name: typeof product.name === 'string' ? product.name.slice(0, 100) : '',
+      description: typeof product.description === 'string' ? product.description.slice(0, 240) : '',
+      price: typeof product.price === 'string' ? product.price.slice(0, 30) : '',
+    };
+  }).filter((product) => product.name);
+
+  try {
+    const reply = await replyAsStoreSupportAI({
+      messages: messages as Array<{ role: 'user' | 'model'; content: string }>,
+      store: {
+        brand: typeof draft.brand === 'string' ? draft.brand.slice(0, 50) : 'A loja',
+        category: typeof draft.category === 'string' ? draft.category.slice(0, 70) : '',
+        headline: typeof draft.headline === 'string' ? draft.headline.slice(0, 100) : '',
+        description: typeof draft.description === 'string' ? draft.description.slice(0, 350) : '',
+        offer: typeof draft.offer === 'string' ? draft.offer.slice(0, 180) : '',
+        contactEmail: typeof draft.email === 'string' ? draft.email.slice(0, 120) : '',
+        products,
+      },
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ reply, provider: 'gemini' });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : '';
+    const errorRecord = error && typeof error === 'object' ? error as { status?: unknown; code?: unknown; message?: unknown; name?: unknown } : {};
+    const safeMessage = String(errorRecord.message ?? code ?? 'Unknown Gemini error')
+      .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_API_KEY]')
+      .slice(0, 300);
+    const providerStatus = Number(errorRecord.status ?? errorRecord.code ?? 0)
+      || Number(safeMessage.match(/(?:\"code\"|status)[\\\"':= ]+(429|500|502|503|504)/i)?.[1] ?? 0);
+    console.error('[EMBER store support] Gemini request failed', {
+      name: String(errorRecord.name ?? 'Error').slice(0, 80),
+      status: providerStatus,
+      message: safeMessage,
+    });
+    if (code === 'AI_NOT_CONFIGURED') return res.status(503).json({ error: 'O assistente automático está temporariamente indisponível. Consulta os contactos da loja.' });
+    if (code === 'AI_INVALID_RESPONSE') return res.status(502).json({ error: 'Não foi possível preparar uma resposta segura. Tenta novamente ou contacta a loja.' });
+    return res.status(503).json({ error: 'O assistente está temporariamente indisponível. Consulta os contactos da loja.' });
+  }
+});
+
 app.post('/api/public/sites/:slug/orders', (req, res) => {
   const rate = publicOrderLimiter.check('public-order:' + clientIp(req));
   setRateLimitHeaders(res, rate);
@@ -2380,7 +2544,7 @@ app.put('/api/business/website/draft', requireAuth, (req: AuthedRequest, res) =>
   for (const [field, maxLength] of Object.entries(textLimits)) {
     if (field in draft && (typeof draft[field] !== 'string' || (draft[field] as string).length > maxLength)) return res.status(400).json({ error: 'Campo inválido: ' + field });
   }
-  for (const field of ['showAbout', 'showContact']) {
+  for (const field of ['showAbout', 'showContact', 'supportEnabled']) {
     if (field in draft && typeof draft[field] !== 'boolean') return res.status(400).json({ error: 'Campo inválido: ' + field });
   }
   if ('products' in draft) {
