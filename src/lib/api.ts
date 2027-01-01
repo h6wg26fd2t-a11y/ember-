@@ -93,7 +93,7 @@ export const api = {
 
   bootstrap: () => request<BootstrapPayload>('/api/bootstrap'),
 
-  getPayPalConfig: () => request<{ enabled: boolean; clientId: string | null; workspaceId: string; userId: string; environment: 'sandbox' | 'live'; proPlanId: string | null; businessPlanId: string | null; currentPlan: 'free' | 'pro' | 'business'; subscriptionStatus: string | null }>('/api/billing/paypal/config'),
+  getPayPalConfig: () => request<{ enabled: boolean; clientId: string | null; workspaceId: string; userId: string; canManageBilling: boolean; environment: 'sandbox' | 'live'; proPlanId: string | null; businessPlanId: string | null; currentPlan: 'free' | 'pro' | 'business'; subscriptionStatus: string | null }>('/api/billing/paypal/config'),
   activatePayPalSubscription: (payload: { subscriptionId: string; plan: 'pro' | 'business' }) => request<{ ok: boolean; plan: 'pro' | 'business'; status: string }>('/api/billing/paypal/activate', { method: 'POST', body: JSON.stringify(payload) }),
 
   getBusinessWorkspace: () => request<{ workspace: { id: string; name: string; ownerId: string; createdAt: string; updatedAt: string }; membership: { workspaceId: string; userId: string; role: 'owner' | 'admin' | 'member'; joinedAt: string } }>('/api/business/workspace'),
