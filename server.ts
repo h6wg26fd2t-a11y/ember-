@@ -165,6 +165,22 @@ async function getPayPalAccessToken(): Promise<string> {
   return payload.access_token;
 }
 
+async function cancelPayPalSubscription(subscriptionId: string, accessToken: string): Promise<void> {
+  const response = await fetch(`${getPayPalApiBase()}/v1/billing/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ reason: 'Subscription cancelled by the EMBER workspace owner.' }),
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!response.ok && response.status !== 204) {
+    throw new Error('PayPal could not cancel this subscription.');
+  }
+}
+
 async function getPayPalSubscription(subscriptionId: string, accessToken: string): Promise<PayPalSubscriptionSnapshot> {
   const response = await fetch(`${getPayPalApiBase()}/v1/billing/subscriptions/${encodeURIComponent(subscriptionId)}`, {
     headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
@@ -1008,6 +1024,49 @@ function getOrCreateBusinessWorkspace(user: StoredUser) {
 app.get('/api/business/workspace', requireAuth, (req: AuthedRequest, res) => {
   const { workspace, membership } = getOrCreateBusinessWorkspace(req.user!);
   res.json({ workspace, membership });
+});
+
+app.post('/api/billing/paypal/cancel', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const credentials = getPayPalCredentials();
+  if (!credentials) {
+    res.status(503).json({ error: 'Os pagamentos PayPal ainda não estão configurados.' });
+    return;
+  }
+  const { workspace, membership } = getOrCreateBusinessWorkspace(req.user!);
+  if (membership.role !== 'owner') {
+    res.status(403).json({ error: 'Só o proprietário do espaço de trabalho pode cancelar a subscrição.' });
+    return;
+  }
+  const active = store.db.businessSubscriptions.find((item) =>
+    item.workspaceId === workspace.id && item.status === 'ACTIVE'
+  );
+  if (!active) {
+    res.status(404).json({ error: 'Não existe uma subscrição ativa para cancelar.' });
+    return;
+  }
+
+  try {
+    const accessToken = await getPayPalAccessToken();
+    const remote = await getPayPalSubscription(active.paypalSubscriptionId, accessToken);
+    if (remote.id !== active.paypalSubscriptionId ||
+        remote.custom_id !== `${workspace.id}:${req.user!.id}`) {
+      res.status(403).json({ error: 'Não foi possível confirmar a titularidade desta subscrição.' });
+      return;
+    }
+    if (remote.status === 'ACTIVE' || remote.status === 'SUSPENDED') {
+      await cancelPayPalSubscription(active.paypalSubscriptionId, accessToken);
+    } else if (remote.status !== 'CANCELLED' && remote.status !== 'EXPIRED') {
+      res.status(409).json({ error: 'O estado atual da subscrição não permite cancelamento.' });
+      return;
+    }
+    active.status = 'CANCELLED';
+    active.updatedAt = new Date().toISOString();
+    store.scheduleSave();
+    res.json({ ok: true, status: 'CANCELLED' });
+  } catch (error) {
+    console.error('[EMBER PayPal] Subscription cancellation failed:', error instanceof Error ? error.message : 'Unknown error');
+    res.status(502).json({ error: 'Não foi possível cancelar a subscrição no PayPal. Tenta novamente.' });
+  }
 });
 
 app.post('/api/billing/paypal/webhook', async (req: Request, res: Response) => {
