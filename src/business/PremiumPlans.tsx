@@ -267,22 +267,41 @@ export default function PremiumPlans() {
                     </p>
                   ) : (
                     <>
-                      <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-white/[.07] bg-white/[.025] px-3 py-2.5">
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <img
-                            src="https://www.paypalobjects.com/paypal-ui/logos/svg/paypal-mark-color.svg"
-                            alt="PayPal"
-                            className="h-5 w-5 shrink-0"
-                            loading="lazy"
-                          />
-                          <span className="text-xs font-medium text-neutral-200">PayPal</span>
-                          <span className="text-[11px] text-neutral-500">·</span>
-                          <span className="truncate text-[11px] text-neutral-500">Pagamento seguro</span>
+                      <div className="overflow-hidden rounded-xl border border-white/[.09] bg-[#0d100e]">
+                        <div className="border-b border-white/[.07] px-4 py-3.5">
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="text-[10px] font-semibold uppercase tracking-[.17em] text-neutral-500">Resumo da subscrição</span>
+                            <span className="rounded-full border border-[#789b80]/20 bg-[#789b80]/10 px-2 py-1 text-[9px] font-medium text-[#b8d0bd]">Mensal</span>
+                          </div>
+                          <div className="mt-3 flex items-end justify-between gap-3">
+                            <div>
+                              <p className="text-sm font-medium text-neutral-100">{plan.name}</p>
+                              <p className="mt-1 text-[10px] text-neutral-500">Renovação mensal · cancelas quando quiseres</p>
+                            </div>
+                            <p className="whitespace-nowrap text-lg font-semibold tracking-tight text-white">{plan.price}<span className="ml-1 text-[10px] font-normal text-neutral-500">/ mês</span></p>
+                          </div>
                         </div>
-                        <span className="shrink-0 text-[10px] text-neutral-500">PayPal Checkout</span>
-                      </div>
-                      <div className="space-y-2">
-                        {index === 1 ? <><div ref={proPayPalRef} /><div ref={proCardRef} /></> : <><div ref={businessPayPalRef} /><div ref={businessCardRef} /></>}
+                        <div className="px-4 py-3.5">
+                          <div className="mb-3 flex items-center justify-between gap-3">
+                            <span className="text-[10px] font-semibold uppercase tracking-[.17em] text-neutral-500">Finalizar pagamento</span>
+                            <div className="flex items-center gap-1.5">
+                              <img
+                                src="https://www.paypalobjects.com/paypal-ui/logos/svg/paypal-mark-color.svg"
+                                alt="PayPal"
+                                className="h-4 w-4"
+                                loading="lazy"
+                              />
+                              <span className="text-[10px] font-medium text-neutral-400">PayPal</span>
+                            </div>
+                          </div>
+                          <div className="space-y-2">
+                            {index === 1 ? <><div ref={proPayPalRef} /><div ref={proCardRef} /></> : <><div ref={businessPayPalRef} /><div ref={businessCardRef} /></>}
+                          </div>
+                          <div className="mt-3 flex items-start gap-2 border-t border-white/[.06] pt-3">
+                            <Check size={12} className="mt-0.5 shrink-0 text-[#91b49a]" />
+                            <p className="text-[10px] leading-4 text-neutral-500">Os dados de pagamento são tratados diretamente pelo PayPal. A EMBER não recebe os dados do teu cartão.</p>
+                          </div>
+                        </div>
                       </div>
                       {checkoutPlan === (index === 1 ? 'pro' : 'business') && <p className="text-center text-[11px] text-neutral-400">A confirmar com o PayPal…</p>}
                     </>
