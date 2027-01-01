@@ -1881,6 +1881,8 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
     : undefined;
   const dataset = getProjectSales(workspace.id, project?.id ?? null);
   const rows = dataset?.rows ?? [];
+  const websiteRecord = getProjectWebsiteDraft(workspace.id, project?.id ?? null);
+  const websiteDraft = websiteRecord?.draft ?? {};
   const websiteOrders = store.db.businessOrders.filter((order) => order.workspaceId === workspace.id);
   const commerceContext = buildBusinessAICommerceContext(
     rows.map((row) => ({ orderId: row.orderId, date: row.date, total: Number(row.total || 0), currency: row.currency || 'EUR', product: row.product })),
@@ -1895,6 +1897,13 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
       projectType: project?.type || '',
       description: project?.description || '',
       goal: goal ? goal.title + ' — ' + goal.target + ' ' + goal.currency : '',
+    },
+    website: {
+      draftExists: Boolean(websiteRecord?.draft),
+      published: Boolean(websiteRecord?.publishedHtml),
+      headline: typeof websiteDraft.headline === 'string' ? websiteDraft.headline.slice(0, 100) : '',
+      productCount: Array.isArray(websiteDraft.products) ? websiteDraft.products.length : 0,
+      customerSupportEnabled: websiteDraft.supportEnabled !== false,
     },
     sales: commerceContext,
     recommendations: generateWeeklyActions(rows),
