@@ -622,3 +622,60 @@
 @keyframes emberSkeletonShimmer{to{transform:translateX(100%)}}
 .ember-business-shell button[aria-pressed]:active,.ember-business-shell button[role="switch"]:active{transform:scale(.965);transition-duration:80ms}
 @media(prefers-reduced-motion:reduce){.ember-tab-pill__thumb,.ember-search-expand,.ember-search-expand__input,.ember-skeleton-line::after,.ember-origin-menu-open,.ember-business-shell button[aria-pressed],.ember-business-shell button[role="switch"]{animation:none!important;transition:none!important}}
+
+/* Compact workspace: keep secondary information available without making every page a long scroll. */
+.ember-compact-disclosure {
+  padding: 14px 18px;
+  margin-top: 14px;
+}
+.ember-compact-disclosure > summary,
+.ember-business-shell main details > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.ember-compact-disclosure > summary::-webkit-details-marker,
+.ember-business-shell main details > summary::-webkit-details-marker {
+  display: none;
+}
+.ember-compact-disclosure > summary::after,
+.ember-business-shell main details > summary::after {
+  content: "+";
+  float: right;
+  margin-left: 12px;
+  color: #91ad95;
+  font-size: 15px;
+  line-height: 1;
+}
+.ember-compact-disclosure[open] > summary::after,
+.ember-business-shell main details[open] > summary::after {
+  content: "−";
+}
+.ember-business-shell main details:not(.ember-overview-growth) {
+  box-shadow: none;
+}
+.ember-business-shell main details > summary {
+  -webkit-tap-highlight-color: transparent;
+}
+.ember-business-shell main details > summary:focus-visible {
+  outline: 2px solid rgba(137,174,144,.55);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+.ember-business-shell main .ember-overview-priority {
+  padding-top: 22px;
+}
+@media (max-width: 767px) {
+  .ember-business-shell main > div.mx-auto {
+    padding-top: 14px;
+    padding-bottom: 20px;
+  }
+  .ember-business-shell main .ember-overview-hero {
+    padding: 18px 16px;
+  }
+  .ember-business-shell main .ember-overview-priority {
+    padding-top: 18px;
+  }
+  .ember-business-shell main .ember-compact-disclosure {
+    padding: 12px 14px;
+  }
+}
