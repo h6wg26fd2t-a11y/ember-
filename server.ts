@@ -175,6 +175,45 @@ async function getPayPalSubscription(subscriptionId: string, accessToken: string
   return payload;
 }
 
+async function verifyPayPalWebhook(req: Request): Promise<boolean> {
+  const credentials = getPayPalCredentials();
+  const webhookId = process.env.PAYPAL_WEBHOOK_ID?.trim();
+  if (!credentials || !webhookId) return false;
+
+  const header = (name: string) => {
+    const value = req.header(name);
+    return typeof value === 'string' ? value : '';
+  };
+  const transmissionId = header('paypal-transmission-id');
+  const transmissionTime = header('paypal-transmission-time');
+  const certUrl = header('paypal-cert-url');
+  const authAlgo = header('paypal-auth-algo');
+  const transmissionSig = header('paypal-transmission-sig');
+  if (![transmissionId, transmissionTime, certUrl, authAlgo, transmissionSig].every(Boolean)) return false;
+
+  const accessToken = await getPayPalAccessToken();
+  const response = await fetch(`${getPayPalApiBase()}/v1/notifications/verify-webhook-signature`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({
+      auth_algo: authAlgo,
+      cert_url: certUrl,
+      transmission_id: transmissionId,
+      transmission_sig: transmissionSig,
+      transmission_time: transmissionTime,
+      webhook_id: webhookId,
+      webhook_event: req.body,
+    }),
+    signal: AbortSignal.timeout(12_000),
+  });
+  const result = await response.json().catch(() => ({})) as { verification_status?: string };
+  return response.ok && result.verification_status === 'SUCCESS';
+}
+
 function normalizeHttpOrigin(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed || trimmed === 'null') return null;
@@ -969,6 +1008,66 @@ function getOrCreateBusinessWorkspace(user: StoredUser) {
 app.get('/api/business/workspace', requireAuth, (req: AuthedRequest, res) => {
   const { workspace, membership } = getOrCreateBusinessWorkspace(req.user!);
   res.json({ workspace, membership });
+});
+
+app.post('/api/billing/paypal/webhook', async (req: Request, res: Response) => {
+  try {
+    const verified = await verifyPayPalWebhook(req);
+    if (!verified) {
+      res.status(401).json({ error: 'Assinatura do webhook PayPal inválida.' });
+      return;
+    }
+
+    const event = req.body as { id?: string; event_type?: string; resource?: { id?: string } };
+    const subscriptionId = typeof event?.resource?.id === 'string' ? event.resource.id : '';
+    const supportedEvents = new Set([
+      'BILLING.SUBSCRIPTION.ACTIVATED',
+      'BILLING.SUBSCRIPTION.UPDATED',
+      'BILLING.SUBSCRIPTION.CANCELLED',
+      'BILLING.SUBSCRIPTION.SUSPENDED',
+      'BILLING.SUBSCRIPTION.EXPIRED',
+    ]);
+    if (!subscriptionId || !supportedEvents.has(String(event?.event_type || ''))) {
+      res.status(200).json({ received: true, ignored: true });
+      return;
+    }
+
+    const stored = store.db.businessSubscriptions.find((item) => item.paypalSubscriptionId === subscriptionId);
+    if (!stored) {
+      res.status(200).json({ received: true, ignored: true });
+      return;
+    }
+
+    const accessToken = await getPayPalAccessToken();
+    const remote = await getPayPalSubscription(subscriptionId, accessToken);
+    const credentials = getPayPalCredentials();
+    if (!credentials || remote.id !== subscriptionId ||
+        remote.custom_id !== `${stored.workspaceId}:${stored.userId}`) {
+      res.status(200).json({ received: true, ignored: true });
+      return;
+    }
+
+    const plan = remote.plan_id === credentials.proPlanId ? 'pro'
+      : remote.plan_id === credentials.businessPlanId ? 'business'
+      : null;
+    const validStatuses: StoredBusinessSubscription['status'][] = [
+      'ACTIVE', 'SUSPENDED', 'CANCELLED', 'EXPIRED', 'APPROVAL_PENDING', 'SUPERSEDED',
+    ];
+    if (!plan || !validStatuses.includes(remote.status as StoredBusinessSubscription['status'])) {
+      res.status(200).json({ received: true, ignored: true });
+      return;
+    }
+
+    stored.plan = plan;
+    stored.status = remote.status as StoredBusinessSubscription['status'];
+    stored.payerId = remote.subscriber?.payer_id || stored.payerId;
+    stored.updatedAt = new Date().toISOString();
+    store.scheduleSave();
+    res.status(200).json({ received: true });
+  } catch (error) {
+    console.error('[EMBER PayPal] Webhook processing failed:', error instanceof Error ? error.message : 'Unknown error');
+    res.status(500).json({ error: 'Não foi possível processar o webhook PayPal.' });
+  }
 });
 
 app.get('/api/billing/paypal/config', requireAuth, async (req: AuthedRequest, res) => {
