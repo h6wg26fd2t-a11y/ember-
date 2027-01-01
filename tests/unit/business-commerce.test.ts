@@ -37,15 +37,15 @@ describe("EMBER Business commerce core", () => {
     expect(() => calculateCommerceMetrics(preview.rows)).toThrow(/different currencies/);
   });
 
-  it("calculates the 2% EMBER commission estimate and rounds to cents", () => {
+  it("calculates the 3% EMBER commission estimate and rounds to cents", () => {
     expect(calculateEmberCommission(125)).toEqual({
-      rate: 0.02,
+      rate: 0.03,
       eligibleRevenue: 125,
-      commission: 2.5,
+      commission: 3.75,
       currency: "EUR",
     });
-    expect(calculateEmberCommission(19.99).commission).toBe(0.4);
-    expect(calculateEmberCommission(125, "USD")).toMatchObject({ currency: "USD", commission: 2.5 });
+    expect(calculateEmberCommission(19.99).commission).toBe(0.6);
+    expect(calculateEmberCommission(125, "USD")).toMatchObject({ currency: "USD", commission: 3.75 });
     expect(() => calculateEmberCommission(125, "EURO")).toThrow(/3-letter code/);
     expect(() => calculateEmberCommission(-1)).toThrow(/non-negative/);
   });
