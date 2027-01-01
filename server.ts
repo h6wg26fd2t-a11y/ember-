@@ -1173,14 +1173,14 @@ app.get('/api/billing/paypal/config', requireAuth, async (req: AuthedRequest, re
 });
 
 app.post('/api/billing/paypal/create', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const credentials = getPayPalCredentials();
-  if (!credentials) { res.status(503).json({ error: 'Os pagamentos PayPal ainda não estão configurados.' }); return; }
-  const plan = req.body?.plan === 'pro' || req.body?.plan === 'business' ? req.body.plan : null;
-  if (!plan) { res.status(400).json({ error: 'Seleciona um plano válido.' }); return; }
   if (hasFounderBusinessAccess(req.user!)) {
     res.status(409).json({ error: 'Esta conta já tem acesso permanente ao EMBER Business.' });
     return;
   }
+  const credentials = getPayPalCredentials();
+  if (!credentials) { res.status(503).json({ error: 'Os pagamentos PayPal ainda não estão configurados.' }); return; }
+  const plan = req.body?.plan === 'pro' || req.body?.plan === 'business' ? req.body.plan : null;
+  if (!plan) { res.status(400).json({ error: 'Seleciona um plano válido.' }); return; }
   const { workspace, membership } = getOrCreateBusinessWorkspace(req.user!);
   if (membership.role !== 'owner') { res.status(403).json({ error: 'Só o proprietário do espaço de trabalho pode alterar o plano.' }); return; }
   const active = store.db.businessSubscriptions.find((item) => item.workspaceId === workspace.id && item.status === 'ACTIVE');
