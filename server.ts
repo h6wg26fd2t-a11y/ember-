@@ -160,8 +160,25 @@ async function getPayPalAccessToken(): Promise<string> {
     body: 'grant_type=client_credentials',
     signal: AbortSignal.timeout(12_000),
   });
-  const payload = await response.json().catch(() => ({})) as { access_token?: string };
-  if (!response.ok || !payload.access_token) throw new Error('PayPal authentication failed.');
+  const payload = await response.json().catch(() => ({})) as {
+    access_token?: string;
+    error?: string;
+    error_description?: string;
+    name?: string;
+    message?: string;
+    debug_id?: string;
+  };
+  if (!response.ok || !payload.access_token) {
+    // PayPal's OAuth response contains safe diagnostic fields, never credentials.
+    console.error('[EMBER PayPal] OAuth token request rejected:', JSON.stringify({
+      status: response.status,
+      error: payload.error || payload.name || 'unknown_error',
+      description: (payload.error_description || payload.message || '').slice(0, 240),
+      debugId: payload.debug_id || null,
+      environment: getPayPalEnvironment(),
+    }));
+    throw new Error('PayPal authentication failed.');
+  }
   return payload.access_token;
 }
 
