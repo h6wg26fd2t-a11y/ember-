@@ -176,7 +176,7 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
         </div>
         {message.role === 'user' && <div className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[.07] text-neutral-400"><User size={14}/></div>}
       </div>)}</div>}
-      {sending && <div className="mx-auto flex max-w-3xl items-center gap-3 text-xs text-neutral-500"><div className="grid h-8 w-8 place-items-center rounded-full border border-[#55b88a]/25 text-[#69c99a]"><Sparkles size={14}/></div>A preparar uma resposta…</div>}
+      {sending && <div role="status" aria-label="A EMBER está a preparar uma resposta" className="mx-auto flex max-w-3xl items-start gap-3"><div className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[#55b88a]/25 text-[#69c99a]"><Sparkles size={14}/></div><div className="ember-ai-skeleton mt-1 flex-1 space-y-2 rounded-2xl border border-white/[.07] bg-[#171718] p-4"><span className="ember-skeleton-line w-3/4"/><span className="ember-skeleton-line w-full"/><span className="ember-skeleton-line w-2/5"/></div></div>}
       {diagnostic && <div role="status" className="mx-auto max-w-3xl rounded-lg border border-[#55b88a]/20 bg-[#55b88a]/[.06] p-3 text-xs leading-5 text-[#a7ddc1]">{diagnostic}</div>}
       {error && <div role="alert" className="mx-auto max-w-3xl rounded-lg border border-red-500/20 bg-red-500/[.06] p-3 text-xs leading-5 text-red-200">{error} <button type="button" onClick={() => void retryLastMessage()} disabled={sending} className="ml-2 underline disabled:opacity-50">Tentar novamente</button></div>}
       <div ref={bottomRef}/>
