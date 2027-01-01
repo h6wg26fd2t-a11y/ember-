@@ -91,6 +91,27 @@ export default function BusinessApp(){
  useEffect(()=>{localStorage.setItem(STORAGE,JSON.stringify({business,site,automation}))},[business,site,automation]);
  useEffect(()=>{if(section!=='Settings'||!user||workspaceRole==='member')return;let active=true;setTeamBusy(true);api.getBusinessWorkspaceMembers().then(result=>{if(active){setTeamMembers(result.members);setTeamInvites(result.invites)}}).catch(error=>{if(active)setNotice(error instanceof Error?error.message:'Não foi possível carregar a equipa.')}).finally(()=>{if(active)setTeamBusy(false)});return()=>{active=false}},[section,user,workspaceRole]);
  useEffect(()=>{if(!user||!workspaceId)return;let active=true;let initialized=false;const key='ember-orders-known:'+workspaceId;const poll=async()=>{try{const result=await api.getBusinessOrders();if(!active)return;const ids=(result.orders||[]).map((order:any)=>order.id);const knownRaw=localStorage.getItem(key);if(!initialized){initialized=true;if(!knownRaw){localStorage.setItem(key,JSON.stringify(ids));setUnreadOrders(0);return}}const known=new Set<string>(JSON.parse(localStorage.getItem(key)||'[]'));const fresh=ids.filter((id:string)=>!known.has(id));if(section==='Orders'){ids.forEach((id:string)=>known.add(id));localStorage.setItem(key,JSON.stringify([...known]));setUnreadOrders(0)}else if(fresh.length){fresh.forEach((id:string)=>known.add(id));localStorage.setItem(key,JSON.stringify([...known]));setUnreadOrders(value=>value+fresh.length);setNotice(fresh.length===1?'Recebeste uma nova encomenda. Abre Orders para consultar os detalhes.':'Recebeste '+fresh.length+' novas encomendas. Abre Orders para consultar os detalhes.')}}catch{/* Notifications must never interrupt the workspace. */}};void poll();const timer=window.setInterval(()=>void poll(),25000);return()=>{active=false;window.clearInterval(timer)}},[user,workspaceId,section]);
+  useEffect(() => {
+    if (!user || booting) return;
+    const params = new URLSearchParams(window.location.search);
+    const callback = params.get('paypal');
+    if (!callback) return;
+    const subscriptionId = params.get('subscription_id');
+    const plan = params.get('plan');
+    window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+    setSection('Plans');
+    if (callback === 'cancelled') { setNotice('Checkout cancelado. Não foi criada nenhuma subscrição.'); return; }
+    if (callback !== 'return' || !subscriptionId || (plan !== 'pro' && plan !== 'business')) {
+      setNotice('O PayPal regressou à EMBER, mas não foi possível validar os dados da subscrição.'); return;
+    }
+    let active = true;
+    api.activatePayPalSubscription({ subscriptionId, plan }).then(() => {
+      if (active) setNotice('Subscrição confirmada pelo PayPal. O teu plano foi atualizado.');
+    }).catch((error) => {
+      if (active) setNotice(error instanceof Error ? error.message : 'Não foi possível confirmar a subscrição no PayPal.');
+    });
+    return () => { active = false; };
+  }, [user, booting]);
  useEffect(()=>{if(!user||!workspaceId)return;let active=true;api.getBusinessOnboarding().then(result=>{if(active){setBusinessProjects(result.projects||[]);setBusinessGoals(result.goals||[]);setActiveProjectId(current=>current&&result.projects?.some((project:any)=>project.id===current)?current:(result.projects?.[0]?.id||''))}}).catch(()=>{if(active){setBusinessProjects([]);setBusinessGoals([])}});return()=>{active=false}},[user,workspaceId]);
  useEffect(()=>{if(!user||!activeProjectId)return;let active=true;setSales([]);setActionDecisions({});setAutomationReport(null);Promise.all([api.getBusinessSales(activeProjectId),api.getBusinessAutomation(activeProjectId)]).then(([salesResult,automationResult])=>{if(!active)return;setSales(salesResult.dataset?.rows.map(row=>({date:row.date,orderId:row.orderId,product:row.product||'Sem produto',amount:row.total,currency:row.currency}))||[]);setIsDemo(false);setAutomation(automationResult.automation.weeklySummaryEnabled);setAutomationReport(automationResult.automation.lastRun);setActionDecisions(Object.fromEntries(Object.entries(automationResult.automation.actionDecisions||{}).map(([id,decision])=>[id,decision.status]))) }).catch(()=>{if(active)setNotice('Não foi possível carregar os dados deste projeto.')});return()=>{active=false}},[user,activeProjectId]);
  const currencies=[...new Set(sales.map(s=>s.currency))],hasMixedCurrencies=currencies.length>1,currency=currencies.length===1?currencies[0]:'EUR',revenue=hasMixedCurrencies?0:sales.reduce((a,s)=>a+s.amount,0),orders=new Set(sales.map(s=>s.orderId)).size,aov=orders&&!hasMixedCurrencies?revenue/orders:0;

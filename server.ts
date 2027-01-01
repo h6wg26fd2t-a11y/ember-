@@ -1168,6 +1168,54 @@ app.get('/api/billing/paypal/config', requireAuth, async (req: AuthedRequest, re
   });
 });
 
+app.post('/api/billing/paypal/create', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const credentials = getPayPalCredentials();
+  if (!credentials) { res.status(503).json({ error: 'Os pagamentos PayPal ainda não estão configurados.' }); return; }
+  const plan = req.body?.plan === 'pro' || req.body?.plan === 'business' ? req.body.plan : null;
+  if (!plan) { res.status(400).json({ error: 'Seleciona um plano válido.' }); return; }
+  const { workspace, membership } = getOrCreateBusinessWorkspace(req.user!);
+  if (membership.role !== 'owner') { res.status(403).json({ error: 'Só o proprietário do espaço de trabalho pode alterar o plano.' }); return; }
+  const active = store.db.businessSubscriptions.find((item) => item.workspaceId === workspace.id && item.status === 'ACTIVE');
+  if (active) { res.status(409).json({ error: 'Este espaço já tem uma subscrição ativa. Cancela-a antes de iniciar outra.' }); return; }
+  try {
+    const accessToken = await getPayPalAccessToken();
+    const appUrl = (process.env.PUBLIC_APP_URL?.trim() || 'https://ember-business-app.onrender.com').replace(/\/+$/, '');
+    const expectedPlanId = plan === 'pro' ? credentials.proPlanId : credentials.businessPlanId;
+    const response = await fetch(`${getPayPalApiBase()}/v1/billing/subscriptions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', Accept: 'application/json', Prefer: 'return=representation', 'PayPal-Request-Id': createId('ember-sub') },
+      body: JSON.stringify({
+        plan_id: expectedPlanId,
+        custom_id: `${workspace.id}:${req.user!.id}`,
+        application_context: {
+          brand_name: 'EMBER Business', locale: 'pt-PT', user_action: 'SUBSCRIBE_NOW',
+          return_url: `${appUrl}/?paypal=return&plan=${plan}`,
+          cancel_url: `${appUrl}/?paypal=cancelled`,
+        },
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const payload = await response.json().catch(() => ({})) as { id?: string; links?: Array<{ href?: string; rel?: string }> };
+    if (!response.ok) {
+      console.error('[EMBER PayPal] Subscription creation rejected:', response.status);
+      res.status(502).json({ error: 'O PayPal não conseguiu iniciar a subscrição. Confirma os planos e as permissões da aplicação Sandbox.' }); return;
+    }
+    const approvalUrl = payload.links?.find((link) => link.rel === 'approve')?.href;
+    if (!payload.id || !approvalUrl) {
+      console.error('[EMBER PayPal] Subscription creation returned no approval link.');
+      res.status(502).json({ error: 'O PayPal não devolveu o endereço de aprovação. Tenta novamente.' }); return;
+    }
+    const approval = new URL(approvalUrl);
+    if (approval.protocol !== 'https:' || !(approval.hostname === 'paypal.com' || approval.hostname.endsWith('.paypal.com'))) {
+      res.status(502).json({ error: 'O PayPal devolveu um endereço de aprovação inválido.' }); return;
+    }
+    res.json({ subscriptionId: payload.id, approvalUrl: approval.toString() });
+  } catch (error) {
+    console.error('[EMBER PayPal] Subscription creation failed:', error instanceof Error ? error.message : 'Unknown error');
+    res.status(502).json({ error: 'Não foi possível iniciar o checkout PayPal. Tenta novamente.' });
+  }
+});
+
 app.post('/api/billing/paypal/activate', requireAuth, async (req: AuthedRequest, res) => {
   const credentials = getPayPalCredentials();
   if (!credentials) {
