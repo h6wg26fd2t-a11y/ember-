@@ -21,6 +21,17 @@ describe("EMBER Business commerce core", () => {
     expect(preview.rows[0]).toMatchObject({ total: 1234.5, product: "Camisa, edição especial" });
   });
 
+  it("preserves line breaks inside quoted product fields", () => {
+    const preview = previewSalesCsv('order_id,date,total,currency,product\nA1,2026-12-01,25,EUR,"Camisa\nedição especial"\nA2,2026-12-02,10,EUR,Sapatos');
+    expect(preview.issues).toHaveLength(0);
+    expect(preview.rows).toHaveLength(2);
+    expect(preview.rows[0].product).toBe("Camisa\nedição especial");
+  });
+
+  it("rejects unclosed quoted fields", () => {
+    expect(() => previewSalesCsv('order_id,date,total,product\nA1,2026-12-01,25,"Camisa')).toThrow(/unclosed quoted field/);
+  });
+
   it("reports invalid rows and ignores duplicate order IDs", () => {
     const preview = previewSalesCsv("order_id,date,total\nA1,2026-12-01,10\nA1,2026-12-02,20\nA2,not-a-date,-4");
     expect(preview.rows).toHaveLength(1);

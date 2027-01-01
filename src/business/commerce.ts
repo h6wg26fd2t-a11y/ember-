@@ -76,14 +76,43 @@ function parseDate(value: string): string | null {
   return value.trim() && Number.isFinite(date.getTime()) ? date.toISOString() : null;
 }
 
+function parseCsvRecords(csv: string, delimiter: string): string[][] {
+  const records: string[][] = [];
+  let record: string[] = [];
+  let field = "";
+  let quoted = false;
+  for (let i = 0; i < csv.length; i++) {
+    const char = csv[i];
+    if (char === '"') {
+      if (quoted && csv[i + 1] === '"') { field += '"'; i++; }
+      else quoted = !quoted;
+    } else if (char === delimiter && !quoted) {
+      record.push(field.trim()); field = "";
+    } else if ((char === "\n" || char === "\r") && !quoted) {
+      record.push(field.trim()); field = "";
+      if (record.some((value) => value.length > 0)) records.push(record);
+      record = [];
+      if (char === "\r" && csv[i + 1] === "\n") i++;
+    } else {
+      field += char;
+    }
+  }
+  if (quoted) throw new Error("CSV contains an unclosed quoted field.");
+  record.push(field.trim());
+  if (record.some((value) => value.length > 0)) records.push(record);
+  return records;
+}
+
 export function previewSalesCsv(csv: string): CsvPreview {
   if (typeof csv !== "string" || csv.length > 5_000_000) {
     throw new Error("CSV is missing or exceeds the 5 MB limit.");
   }
-  const lines = csv.replace(/^\uFEFF/, "").split(/\r?\n/).filter((line) => line.trim());
-  if (lines.length < 2) throw new Error("CSV must contain a header and at least one order.");
-  const delimiter = detectCsvDelimiter(lines[0]);
-  const headers = splitCsvLine(lines[0], delimiter).map((h) => h.toLowerCase().replace(/[\s-]+/g, "_"));
+  const normalized = csv.replace(/^\uFEFF/, "");
+  const firstLine = normalized.split(/\r?\n/, 1)[0] ?? "";
+  const delimiter = detectCsvDelimiter(firstLine);
+  const records = parseCsvRecords(normalized, delimiter);
+  if (records.length < 2) throw new Error("CSV must contain a header and at least one order.");
+  const headers = records[0].map((h) => h.toLowerCase().replace(/[\s-]+/g, "_"));
   const indexes: Record<string, number> = {};
   for (const [field, names] of Object.entries(aliases)) {
     indexes[field] = headers.findIndex((h) => names.includes(h));
@@ -96,13 +125,8 @@ export function previewSalesCsv(csv: string): CsvPreview {
   const issues: CsvIssue[] = [];
   const seen = new Set<string>();
   const duplicates: string[] = [];
-  for (let i = 1; i < lines.length; i++) {
-    let cells: string[];
-    try { cells = splitCsvLine(lines[i], delimiter); }
-    catch (error) {
-      issues.push({ row: i + 1, field: "row", message: error instanceof Error ? error.message : "Invalid CSV row." });
-      continue;
-    }
+  for (let i = 1; i < records.length; i++) {
+    const cells = records[i];
     const get = (field: string) => indexes[field] >= 0 ? (cells[indexes[field]] ?? "").trim() : "";
     const orderId = get("orderId");
     const date = parseDate(get("date"));
