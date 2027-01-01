@@ -653,8 +653,10 @@ button[class*="bg-"][class*="primary"] {
 
 
 /* EMBER micro-interactions — restrained, quick and touch-friendly. */
-.ember-tab-pill{--ember-tab-index:0;position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;min-width:180px;padding:4px;border:1px solid rgba(220,232,223,.09);border-radius:12px;background:rgba(0,0,0,.24)}
-.ember-tab-pill__thumb{position:absolute;z-index:0;top:4px;bottom:4px;left:4px;width:calc((100% - 8px)/3);border:1px solid rgba(137,174,144,.25);border-radius:8px;background:linear-gradient(145deg,rgba(120,155,128,.22),rgba(120,155,128,.09));box-shadow:inset 0 1px rgba(255,255,255,.045),0 3px 12px rgba(0,0,0,.14);transform:translateX(calc(var(--ember-tab-index)*100%));transition:transform 360ms cubic-bezier(.22,1,.36,1);pointer-events:none}
+.ember-tab-pill{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;min-width:180px;padding:4px;border:1px solid rgba(220,232,223,.09);border-radius:12px;background:rgba(0,0,0,.24)}
+.ember-tab-pill__thumb{position:absolute;z-index:0;top:4px;bottom:4px;left:4px;width:calc((100% - 8px)/3);border:1px solid rgba(137,174,144,.25);border-radius:8px;background:linear-gradient(145deg,rgba(120,155,128,.22),rgba(120,155,128,.09));box-shadow:inset 0 1px rgba(255,255,255,.045),0 3px 12px rgba(0,0,0,.14);transform:translateX(0);transition:transform 360ms cubic-bezier(.22,1,.36,1);pointer-events:none}
+.ember-tab-pill__thumb.is-second{transform:translateX(100%)}
+.ember-tab-pill__thumb.is-third{transform:translateX(200%)}
 .ember-search-expand{display:flex;align-items:center;width:42px;max-width:100%;min-height:42px;overflow:hidden;border:1px solid rgba(255,255,255,.10);border-radius:10px;background:#111512;transition:width 360ms cubic-bezier(.22,1,.36,1),border-color 180ms ease,background-color 180ms ease}
 .ember-search-expand.is-open{width:min(100%,22rem);border-color:rgba(105,201,154,.4);background:#101612}
 .ember-search-expand__trigger{display:grid;flex:0 0 40px;width:40px;height:40px;place-items:center;color:#a7c2aa;transition:color 160ms ease,transform 180ms ease}
