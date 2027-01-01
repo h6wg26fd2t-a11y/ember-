@@ -267,7 +267,18 @@ export default function PremiumPlans() {
                     </p>
                   ) : (
                     <>
-                      <p className="text-center text-[10px] text-neutral-500">Pagamento seguro · PayPal ou cartão</p>
+                      <div className="mb-3 rounded-xl border border-white/[.08] bg-white/[.025] px-4 py-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <img
+                            src="https://www.paypalobjects.com/paypal-ui/logos/svg/paypal-wordmark-monotone.svg"
+                            alt="PayPal"
+                            className="h-[18px] w-auto opacity-90"
+                            loading="lazy"
+                          />
+                          <span className="text-[9px] font-semibold uppercase tracking-[.16em] text-neutral-500">Checkout protegido</span>
+                        </div>
+                        <p className="mt-2 text-[10px] leading-4 text-neutral-500">Escolhe PayPal ou cartão. Os dados de pagamento são tratados pelo PayPal.</p>
+                      </div>
                       <div className="space-y-2">
                         {index === 1 ? <><div ref={proPayPalRef} /><div ref={proCardRef} /></> : <><div ref={businessPayPalRef} /><div ref={businessCardRef} /></>}
                       </div>
