@@ -259,7 +259,7 @@ export default function PremiumPlans() {
                     <div className="rounded-lg border border-white/[.1] bg-white/[.04] px-3 py-3 text-center text-xs font-medium text-neutral-200">
                       <span className="text-[#a7c3ad]">Plano ativo</span> · {plan.name}
                     </div>
-                  ) : config?.currentPlan !== 'free' ? (
+                  ) : config && config.currentPlan !== 'free' ? (
                     <p className="rounded-lg border border-white/[.08] bg-black/20 p-3 text-center text-[11px] leading-5 text-neutral-400">Já tens uma subscrição ativa. Cancela-a antes de mudares de plano.</p>
                   ) : !canCheckout ? (
                     <p className="rounded-lg border border-white/[.08] bg-black/20 p-3 text-center text-[11px] leading-5 text-neutral-500">
