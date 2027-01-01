@@ -127,6 +127,7 @@ export function previewSalesCsv(csv: string): CsvPreview {
   const duplicates: string[] = [];
   for (let i = 1; i < records.length; i++) {
     const cells = records[i];
+    const get = (field: string) => indexes[field] >= 0 ? (cells[indexes[field]] ?? "").trim() : "";
     const orderId = get("orderId");
     const date = parseDate(get("date"));
     const total = parseSalesAmount(get("total"));
