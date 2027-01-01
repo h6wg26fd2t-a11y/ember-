@@ -224,7 +224,7 @@ export function generateWeeklyActions(orders: SalesOrder[]): WeeklyAction[] {
 
 
 /** EMBER's proposed platform fee. Accounting estimate only; it does not collect or transfer money. */
-export const EMBER_COMMISSION_RATE = 0.02;
+export const EMBER_COMMISSION_RATE = 0.03;
 
 export function calculateEmberCommission(revenue: number, currency = "EUR") {
   if (!Number.isFinite(revenue) || revenue < 0) {
