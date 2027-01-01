@@ -1212,9 +1212,28 @@ app.post('/api/billing/paypal/create', requireAuth, async (req: AuthedRequest, r
       }),
       signal: AbortSignal.timeout(15_000),
     });
-    const payload = await response.json().catch(() => ({})) as { id?: string; links?: Array<{ href?: string; rel?: string }> };
+    const payload = await response.json().catch(() => ({})) as {
+      id?: string;
+      links?: Array<{ href?: string; rel?: string }>;
+      name?: string;
+      message?: string;
+      debug_id?: string;
+      details?: Array<{ issue?: string; description?: string }>;
+    };
     if (!response.ok) {
-      console.error('[EMBER PayPal] Subscription creation rejected:', response.status);
+      // PayPal error payloads contain useful API diagnostics. Log only non-secret fields.
+      console.error('[EMBER PayPal] Subscription creation rejected:', JSON.stringify({
+        status: response.status,
+        name: payload.name || 'unknown_error',
+        message: (payload.message || '').slice(0, 240),
+        details: (payload.details || []).slice(0, 5).map((detail) => ({
+          issue: (detail.issue || '').slice(0, 100),
+          description: (detail.description || '').slice(0, 240),
+        })),
+        debugId: payload.debug_id || null,
+        environment: getPayPalEnvironment(),
+        plan: plan,
+      }));
       res.status(502).json({ error: 'O PayPal não conseguiu iniciar a subscrição. Confirma os planos e as permissões da aplicação Sandbox.' }); return;
     }
     const approvalUrl = payload.links?.find((link) => link.rel === 'approve')?.href;
