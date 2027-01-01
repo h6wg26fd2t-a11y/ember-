@@ -1,85 +1,49 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { api } from '../lib/api.ts';
 import { ArrowUpRight, Check, Crown, Layers3, Sparkles, Zap } from 'lucide-react';
+
+declare global {
+  interface Window {
+    paypal?: {
+      Buttons: (options: Record<string, unknown>) => { render: (selector: string) => Promise<void> };
+    };
+  }
+}
+
+type PayPalConfig = {
+  enabled: boolean;
+  clientId: string | null;
+  environment: 'sandbox' | 'live';
+  proPlanId: string | null;
+  businessPlanId: string | null;
+  currentPlan: 'free' | 'pro' | 'business';
+  subscriptionStatus: string | null;
+};
 
 const plans = [
   {
-    name: 'Gratuito',
-    eyebrow: 'Experimenta a diferença',
-    price: '0 €',
-    cadence: 'para sempre',
+    name: 'Gratuito', eyebrow: 'Experimenta a diferença', price: '0 €', cadence: 'para sempre',
     description: 'Deixa de gerir às cegas. Junta os dados, as ideias e as ferramentas essenciais do teu negócio num só lugar.',
     promise: 'Conhece melhor o teu negócio.',
-    features: [
-      'EMBER AI para pensar contigo e responder às tuas dúvidas',
-      'Análise de vendas e desempenho da loja',
-      'Recomendações semanais com motivos e impacto esperado',
-      'Criador de websites com edição e publicação',
-      'Criação de textos e conceitos para campanhas',
-      'Ligação a Shopify ou WooCommerce',
-      'Gestão de encomendas e projetos',
-    ],
-    limits: [
-      '30 mensagens à EMBER AI por dia',
-      '1 loja ligada',
-      '1 website publicado',
-      '1 utilizador no espaço de trabalho',
-      'Até 500 encomendas por importação',
-    ],
-    note: 'Começa já · sem cartão',
-    style: 'border-white/[.09] bg-[#111312]',
-    icon: Check,
+    features: ['EMBER AI para pensar contigo e responder às tuas dúvidas','Análise de vendas e desempenho da loja','Recomendações semanais com motivos e impacto esperado','Criador de websites com edição e publicação','Criação de textos e conceitos para campanhas','Ligação a Shopify ou WooCommerce','Gestão de encomendas e projetos'],
+    limits: ['30 mensagens à EMBER AI por dia','1 loja ligada','1 website publicado','1 utilizador no espaço de trabalho','Até 500 encomendas por importação'],
+    note: 'Começa já · sem cartão', style: 'border-white/[.09] bg-[#111312]', icon: Check,
   },
   {
-    name: 'EMBER Pro',
-    eyebrow: 'A escolha para crescer',
-    price: '9,99 €',
-    cadence: '/ mês · preço previsto',
+    name: 'EMBER Pro', eyebrow: 'A escolha para crescer', price: '9,99 €', cadence: '/ mês',
     description: 'Para quem já vende e quer gastar menos tempo a descobrir o próximo passo — e mais tempo a fazer o negócio avançar.',
     promise: 'Mais capacidade. Mais foco. Mais crescimento.',
-    features: [
-      'Tudo o que inclui o Gratuito',
-      'Mais conversas e trabalho com a EMBER AI',
-      'Análises mais profundas para encontrar oportunidades',
-      'Mais lojas e websites no mesmo espaço',
-      'Mais capacidade para campanhas e conteúdo',
-      'Mais espaço para organizar o trabalho e os projetos',
-    ],
-    limits: [
-      '300 mensagens à EMBER AI por dia',
-      'Até 3 lojas ligadas',
-      'Até 3 websites publicados',
-      'Até 3 utilizadores no espaço de trabalho',
-      'Até 5.000 encomendas por importação',
-    ],
-    note: 'Plano pago em preparação',
-    style: 'border-[#a8c9ae]/35 bg-[#151b16]',
-    icon: Zap,
+    features: ['Tudo o que inclui o Gratuito','Mais conversas e trabalho com a EMBER AI','Análises mais profundas para encontrar oportunidades','Mais lojas e websites no mesmo espaço','Mais capacidade para campanhas e conteúdo','Mais espaço para organizar o trabalho e os projetos'],
+    limits: ['300 mensagens à EMBER AI por dia','Até 3 lojas ligadas','Até 3 websites publicados','Até 3 utilizadores no espaço de trabalho','Até 5.000 encomendas por importação'],
+    note: 'Subscrição mensal', style: 'border-[#a8c9ae]/35 bg-[#151b16]', icon: Zap,
   },
   {
-    name: 'EMBER Business',
-    eyebrow: 'Para quem gere mais',
-    price: '24,99 €',
-    cadence: '/ mês · preço previsto',
+    name: 'EMBER Business', eyebrow: 'Para quem gere mais', price: '24,99 €', cadence: '/ mês',
     description: 'Uma visão central para várias lojas, marcas e pessoas. Menos ferramentas dispersas; mais controlo sobre a operação.',
     promise: 'Um centro de comando para o teu negócio.',
-    features: [
-      'Tudo o que inclui o EMBER Pro',
-      'Maior capacidade de utilização da EMBER AI',
-      'Gestão de várias lojas e websites num só espaço',
-      'Mais lugares para a tua equipa trabalhar em conjunto',
-      'Maior capacidade para analisar encomendas e vendas',
-      'Acesso antecipado a novas funcionalidades',
-    ],
-    limits: [
-      '1.000 mensagens à EMBER AI por dia',
-      'Até 10 lojas ligadas',
-      'Até 10 websites publicados',
-      'Até 10 utilizadores no espaço de trabalho',
-      'Até 25.000 encomendas por importação',
-    ],
-    note: 'Plano pago em preparação',
-    style: 'border-[#b98a55]/35 bg-[linear-gradient(145deg,#211b14,#121312)]',
-    icon: Crown,
+    features: ['Tudo o que inclui o EMBER Pro','Maior capacidade de utilização da EMBER AI','Gestão de várias lojas e websites num só espaço','Mais lugares para a tua equipa trabalhar em conjunto','Maior capacidade para analisar encomendas e vendas','Acesso antecipado a novas funcionalidades'],
+    limits: ['1.000 mensagens à EMBER AI por dia','Até 10 lojas ligadas','Até 10 websites publicados','Até 10 utilizadores no espaço de trabalho','Até 25.000 encomendas por importação'],
+    note: 'Subscrição mensal', style: 'border-[#b98a55]/35 bg-[linear-gradient(145deg,#211b14,#121312)]', icon: Crown,
   },
 ];
 
@@ -90,6 +54,72 @@ const pillars = [
 ];
 
 export default function PremiumPlans() {
+  const [config, setConfig] = useState<PayPalConfig | null>(null);
+  const [notice, setNotice] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    api.getPayPalConfig().then(async (result) => {
+      if (cancelled) return;
+      setConfig(result);
+      setLoading(false);
+      if (!result.enabled || !result.clientId || !result.proPlanId || !result.businessPlanId) return;
+
+      const renderButtons = () => {
+        if (cancelled || !window.paypal) return;
+        const mount = (selector: string, planId: string, tier: 'pro' | 'business') => {
+          const container = document.querySelector(selector);
+          if (!container || container.getAttribute('data-mounted') === 'true') return;
+          container.setAttribute('data-mounted', 'true');
+          window.paypal!.Buttons({
+            style: { layout: 'vertical', shape: 'rect', label: 'subscribe', color: tier === 'pro' ? 'silver' : 'gold', height: 42 },
+            createSubscription: (_data: unknown, actions: any) => actions.subscription.create({
+              plan_id: planId,
+              custom_id: `${(window as any).__emberWorkspaceId || ''}:${(window as any).__emberUserId || ''}`,
+            }),
+            onApprove: async (data: { subscriptionID?: string }) => {
+              if (!data.subscriptionID) { setNotice('O PayPal não devolveu a referência da subscrição.'); return; }
+              try {
+                await api.activatePayPalSubscription({ subscriptionId: data.subscriptionID, plan: tier });
+                setConfig(current => current ? { ...current, currentPlan: tier, subscriptionStatus: 'ACTIVE' } : current);
+                setNotice('Subscrição confirmada. O teu plano foi atualizado.');
+              } catch (error) {
+                setNotice(error instanceof Error ? error.message : 'Não foi possível confirmar a subscrição.');
+              }
+            },
+            onCancel: () => setNotice('O pagamento foi cancelado. Não foi feita qualquer alteração ao plano.'),
+            onError: () => setNotice('O PayPal não conseguiu concluir o checkout. Tenta novamente.'),
+          }).render(selector).catch(() => setNotice('Não foi possível carregar o checkout PayPal.'));
+        };
+        mount('#ember-paypal-pro', result.proPlanId!, 'pro');
+        mount('#ember-paypal-business', result.businessPlanId!, 'business');
+      };
+
+      if (window.paypal) { renderButtons(); return; }
+      const existing = document.getElementById('ember-paypal-sdk') as HTMLScriptElement | null;
+      if (existing) {
+        existing.addEventListener('load', renderButtons, { once: true });
+        existing.addEventListener('error', () => setNotice('Não foi possível carregar o PayPal.'), { once: true });
+        return;
+      }
+      const script = document.createElement('script');
+      script.id = 'ember-paypal-sdk';
+      const host = result.environment === 'sandbox' ? 'https://www.sandbox.paypal.com' : 'https://www.paypal.com';
+      script.src = `${host}/sdk/js?client-id=${encodeURIComponent(result.clientId!)}&currency=EUR&vault=true&intent=subscription&components=buttons`;
+      script.async = true;
+      script.onload = renderButtons;
+      script.onerror = () => setNotice('Não foi possível carregar o PayPal.');
+      document.head.appendChild(script);
+    }).catch((error) => {
+      if (!cancelled) { setLoading(false); setNotice(error instanceof Error ? error.message : 'Não foi possível carregar os pagamentos.'); }
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  const canCheckout = Boolean(config?.enabled && config.clientId && config.proPlanId && config.businessPlanId);
+  const currentLabel = config?.currentPlan === 'pro' ? 'EMBER Pro ativo' : config?.currentPlan === 'business' ? 'EMBER Business ativo' : '';
+
   return (
     <div className="mx-auto max-w-6xl space-y-8">
       <section className="relative overflow-hidden rounded-2xl border border-[#789b80]/25 bg-[radial-gradient(ellipse_at_top_right,rgba(105,153,117,.2),transparent_48%),linear-gradient(135deg,#151b16,#0e1110_70%)] p-6 sm:p-10">
@@ -101,7 +131,6 @@ export default function PremiumPlans() {
           <span className="text-[11px] text-neutral-500">Escolhe o plano quando fizer sentido para ti.</span>
         </div>
       </section>
-
       <section className="grid gap-3 md:grid-cols-3">
         {pillars.map(({icon:Icon,title,text}) => (
           <div key={title} className="rounded-xl border border-white/[.07] bg-white/[.025] p-5">
@@ -111,13 +140,11 @@ export default function PremiumPlans() {
           </div>
         ))}
       </section>
-
       <section className="space-y-2">
         <div className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#a8c9ae]">Planos EMBER</div>
         <h2 className="text-2xl font-medium tracking-tight text-white sm:text-3xl">Começa com o que precisas. Cresce sem mudar de casa.</h2>
         <p className="max-w-2xl text-sm leading-6 text-neutral-500">Todos os planos dão acesso às ferramentas essenciais da EMBER. O que muda é a capacidade para as usar e o tamanho da operação que consegues gerir.</p>
       </section>
-
       <div className="grid gap-4 lg:grid-cols-3">
         {plans.map((plan, index) => {
           const Icon = plan.icon;
@@ -156,11 +183,24 @@ export default function PremiumPlans() {
           );
         })}
       </div>
+      <section className="rounded-2xl border border-white/[.08] bg-[#111312] p-6 sm:p-8">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div><div className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#a8c9ae]">Checkout seguro</div><h2 className="mt-2 text-xl font-medium text-white">Escolhe o teu plano</h2><p className="mt-2 max-w-2xl text-xs leading-6 text-neutral-400">Pagamento recorrente mensal processado pelo PayPal. Os dados do cartão são tratados pelo PayPal e não passam pelos servidores da EMBER.</p></div>
+          {currentLabel && <span className="rounded-full border border-[#789b80]/30 bg-[#789b80]/10 px-3 py-2 text-xs text-[#c2d8c5]">{currentLabel}</span>}
+        </div>
+        {loading ? <p className="mt-5 text-xs text-neutral-500">A verificar disponibilidade do checkout…</p> : !canCheckout ? <p className="mt-5 rounded-lg border border-white/[.07] bg-black/20 p-4 text-xs leading-6 text-neutral-400">O checkout PayPal ainda não está configurado neste servidor. A integração fica preparada, mas não aceita pagamentos até serem configurados e testados os IDs dos planos e as credenciais do PayPal.</p> : config?.currentPlan !== 'free' ? <p className="mt-5 text-xs leading-6 text-neutral-400">Já existe uma subscrição ativa neste espaço de trabalho. Para evitar cobranças duplicadas, cancela primeiro a atual no PayPal antes de mudar de plano.</p> : (
+          <div className="mt-6 grid gap-5 md:grid-cols-2">
+            <div className="rounded-xl border border-[#a8c9ae]/20 bg-[#151b16] p-4"><div className="text-sm font-medium text-white">EMBER Pro · 9,99 €/mês</div><div className="mt-1 text-xs text-neutral-400">Para negócios que estão a crescer.</div><div id="ember-paypal-pro" className="mt-4 min-h-11"/></div>
+            <div className="rounded-xl border border-[#b98a55]/25 bg-[#211b14]/50 p-4"><div className="text-sm font-medium text-white">EMBER Business · 24,99 €/mês</div><div className="mt-1 text-xs text-neutral-400">Para operações com várias lojas e equipa.</div><div id="ember-paypal-business" className="mt-4 min-h-11"/></div>
+          </div>
+        )}
+        {notice && <p role="status" className="mt-4 rounded-lg border border-white/[.08] bg-black/20 p-3 text-xs leading-5 text-neutral-300">{notice}</p>}
+        <p className="mt-5 text-[10px] leading-5 text-neutral-600">Os planos e preços são apresentados em euros. O checkout só fica disponível depois de configurados os planos EUR mensais no PayPal e de confirmada a elegibilidade da conta para subscrições. A comissão de 3% sobre vendas das lojas não está incluída neste checkout.</p>
+      </section>
       <section className="rounded-xl border border-white/[.07] bg-white/[.025] px-5 py-4">
         <h3 className="text-xs font-medium text-neutral-200">O teu negócio não fica preso a um plano.</h3>
-        <p className="mt-1 text-xs leading-5 text-neutral-500">Projetos ilimitados em todos os planos. Começa com uma loja e evolui para várias quando precisares. Os limites dos planos pagos são propostas e serão confirmados antes do lançamento.</p>
+        <p className="mt-1 text-xs leading-5 text-neutral-500">Projetos ilimitados em todos os planos. Começa com uma loja e evolui para várias quando precisares. Os limites dos planos pagos ainda terão de ser aplicados tecnicamente antes do lançamento comercial.</p>
       </section>
-      <p className="text-center text-[10px] leading-5 text-neutral-600">Os preços e limites apresentados são propostas iniciais. Os limites dos planos pagos ainda não são aplicados tecnicamente. Pagamentos e acesso pago só serão ativados depois da integração, configuração e testes do Stripe. Não existe checkout nem qualquer cobrança ativa nesta versão.</p>
     </div>
   );
 }
