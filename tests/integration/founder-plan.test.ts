@@ -48,6 +48,22 @@ describe('Private founder Business entitlement', () => {
     });
   });
 
+  it('does not send the founder through paid PayPal checkout', async () => {
+    const founder = await ctx.registerUser({
+      email: 'cabralfrancisco499@gmail.com',
+      username: 'founder_checkout',
+    });
+
+    await request(ctx.app)
+      .post('/api/billing/paypal/create')
+      .set({ Authorization: `Bearer ${founder.token}` })
+      .send({ plan: 'business' })
+      .expect(409)
+      .then((response) => {
+        expect(response.body.error).toContain('acesso permanente');
+      });
+  });
+
   it('does not grant founder access when the environment setting is absent', async () => {
     vi.stubEnv('EMBER_FOUNDER_EMAIL', '');
     const user = await ctx.registerUser({
