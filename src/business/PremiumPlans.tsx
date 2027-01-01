@@ -325,7 +325,7 @@ export default function PremiumPlans() {
           );
         })}
       </div>
-      {(config?.currentPlan === 'pro' || config?.currentPlan === 'business') && config.canManageBilling && !config.founderAccess && (
+      {(config?.currentPlan === 'pro' || config?.currentPlan === 'business') && config.canManageBilling && config.subscriptionStatus === 'ACTIVE' && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[.08] bg-[#111312] p-4">
           <div><p className="text-xs font-medium text-neutral-200">Gerir subscrição</p><p className="mt-1 text-[11px] leading-5 text-neutral-500">A renovação é gerida pelo PayPal. Podes cancelar quando quiseres.</p></div>
           <button type="button" onClick={cancelSubscription} disabled={cancelling} className="rounded-lg border border-white/[.12] px-4 py-2 text-xs font-medium text-neutral-300 transition hover:bg-white/[.06] disabled:opacity-50">{cancelling ? 'A cancelar…' : 'Cancelar subscrição'}</button>
