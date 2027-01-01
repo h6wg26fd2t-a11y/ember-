@@ -13,6 +13,8 @@ declare global {
 type PayPalConfig = {
   enabled: boolean;
   clientId: string | null;
+  workspaceId: string;
+  userId: string;
   environment: 'sandbox' | 'live';
   proPlanId: string | null;
   businessPlanId: string | null;
@@ -76,7 +78,7 @@ export default function PremiumPlans() {
             style: { layout: 'vertical', shape: 'rect', label: 'subscribe', color: tier === 'pro' ? 'silver' : 'gold', height: 42 },
             createSubscription: (_data: unknown, actions: any) => actions.subscription.create({
               plan_id: planId,
-              custom_id: `${(window as any).__emberWorkspaceId || ''}:${(window as any).__emberUserId || ''}`,
+              custom_id: `${result.workspaceId}:${result.userId}`,
             }),
             onApprove: async (data: { subscriptionID?: string }) => {
               if (!data.subscriptionID) { setNotice('O PayPal não devolveu a referência da subscrição.'); return; }
