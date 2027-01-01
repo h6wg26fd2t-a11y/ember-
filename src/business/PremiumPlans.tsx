@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.ts';
 import { ArrowUpRight, Check, Crown, Layers3, Sparkles, Zap } from 'lucide-react';
 
 type PayPalConfig = {
   enabled: boolean;
+  clientId: string | null;
+  environment: 'sandbox' | 'live';
   workspaceId: string;
   userId: string;
   canManageBilling: boolean;
@@ -12,6 +14,34 @@ type PayPalConfig = {
   currentPlan: 'free' | 'pro' | 'business';
   subscriptionStatus: string | null;
 };
+
+type PayPalSubscriptionActions = {
+  subscription: { create: (options: {
+    plan_id: string;
+    custom_id: string;
+    application_context: { brand_name: string; locale: string; user_action: string };
+  }) => Promise<string> };
+};
+type PayPalButtonOptions = {
+  fundingSource: string;
+  style?: { layout?: 'vertical'; shape?: 'rect'; label?: 'subscribe'; height?: number };
+  createSubscription: (data: unknown, actions: PayPalSubscriptionActions) => Promise<string>;
+  onApprove: (data: { subscriptionID?: string }) => Promise<void>;
+  onCancel?: () => void;
+  onError?: (error: unknown) => void;
+};
+declare global {
+  interface Window {
+    paypal?: {
+      FUNDING: { PAYPAL: string; CARD: string };
+      Buttons: (options: PayPalButtonOptions) => {
+        isEligible: () => boolean;
+        render: (container: HTMLElement) => Promise<void>;
+        close?: () => Promise<void>;
+      };
+    };
+  }
+}
 
 const plans = [
   {
@@ -52,6 +82,11 @@ export default function PremiumPlans() {
   const [loading, setLoading] = useState(true);
   const [cancelling, setCancelling] = useState(false);
   const [checkoutPlan, setCheckoutPlan] = useState<'pro' | 'business' | null>(null);
+  const [sdkReady, setSdkReady] = useState(false);
+  const proPayPalRef = useRef<HTMLDivElement | null>(null);
+  const proCardRef = useRef<HTMLDivElement | null>(null);
+  const businessPayPalRef = useRef<HTMLDivElement | null>(null);
+  const businessCardRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -61,17 +96,84 @@ export default function PremiumPlans() {
     return () => { cancelled = true; };
   }, []);
 
-  const startCheckout = async (tier: 'pro' | 'business') => {
-    setCheckoutPlan(tier);
-    setNotice('');
-    try {
-      const result = await api.createPayPalSubscription(tier);
-      window.location.assign(result.approvalUrl);
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Não foi possível iniciar o checkout PayPal.');
-      setCheckoutPlan(null);
-    }
-  };
+  useEffect(() => {
+    if (!config?.enabled || !config.clientId) return;
+    let cancelled = false;
+    const script = document.createElement('script');
+    const params = new URLSearchParams({
+      'client-id': config.clientId,
+      components: 'buttons',
+      vault: 'true',
+      intent: 'subscription',
+      currency: 'EUR',
+      locale: 'pt_PT',
+    });
+    script.src = `https://www.paypal.com/sdk/js?${params.toString()}`;
+    script.async = true;
+    script.onload = () => { if (!cancelled) setSdkReady(true); };
+    script.onerror = () => { if (!cancelled) setNotice('Não foi possível carregar as opções de pagamento. Tenta novamente.'); };
+    document.head.appendChild(script);
+    return () => {
+      cancelled = true;
+      setSdkReady(false);
+      script.remove();
+    };
+  }, [config?.clientId, config?.enabled]);
+
+  useEffect(() => {
+    if (!sdkReady || !window.paypal || !config?.proPlanId || !config.businessPlanId ||
+        !config.canManageBilling || config.currentPlan !== 'free') return;
+    const paypal = window.paypal;
+    let cancelled = false;
+    const rendered: Array<{ close?: () => Promise<void> }> = [];
+    const mountButton = async (tier: 'pro' | 'business', planId: string, fundingSource: string, container: HTMLDivElement | null) => {
+      if (!container) return;
+      const button = paypal.Buttons({
+        fundingSource,
+        style: { layout: 'vertical', shape: 'rect', label: 'subscribe', height: 42 },
+        createSubscription: (_data, actions) => actions.subscription.create({
+          plan_id: planId,
+          custom_id: `${config.workspaceId}:${config.userId}`,
+          application_context: { brand_name: 'EMBER Business', locale: 'pt-PT', user_action: 'SUBSCRIBE_NOW' },
+        }),
+        onApprove: async (data) => {
+          if (!data.subscriptionID) throw new Error('O PayPal não devolveu o ID da subscrição.');
+          setCheckoutPlan(tier);
+          setNotice('A confirmar a subscrição com segurança…');
+          try {
+            await api.activatePayPalSubscription({ subscriptionId: data.subscriptionID, plan: tier });
+            setConfig(current => current ? { ...current, currentPlan: tier, subscriptionStatus: 'ACTIVE' } : current);
+            setNotice(`Subscrição ${tier === 'pro' ? 'EMBER Pro' : 'EMBER Business'} ativada com sucesso.`);
+          } catch (error) {
+            setNotice(error instanceof Error ? error.message : 'O pagamento foi aprovado, mas não foi possível confirmar a subscrição. Contacta o suporte antes de tentares pagar novamente.');
+          } finally {
+            setCheckoutPlan(null);
+          }
+        },
+        onCancel: () => {
+          setCheckoutPlan(null);
+          setNotice('Pagamento cancelado. Não foi criada uma subscrição.');
+        },
+        onError: (error) => {
+          setCheckoutPlan(null);
+          setNotice(error instanceof Error ? error.message : 'O PayPal não conseguiu concluir este método de pagamento.');
+        },
+      });
+      if (!button.isEligible()) return;
+      rendered.push(button);
+      await button.render(container);
+    };
+    void Promise.all([
+      mountButton('pro', config.proPlanId, paypal.FUNDING.PAYPAL, proPayPalRef.current),
+      mountButton('pro', config.proPlanId, paypal.FUNDING.CARD, proCardRef.current),
+      mountButton('business', config.businessPlanId, paypal.FUNDING.PAYPAL, businessPayPalRef.current),
+      mountButton('business', config.businessPlanId, paypal.FUNDING.CARD, businessCardRef.current),
+    ]).catch(() => { if (!cancelled) setNotice('Não foi possível apresentar todos os métodos de pagamento. Tenta novamente.'); });
+    return () => {
+      cancelled = true;
+      rendered.forEach(button => { void button.close?.(); });
+    };
+  }, [sdkReady, config?.proPlanId, config?.businessPlanId, config?.workspaceId, config?.userId, config?.canManageBilling, config?.currentPlan]);
 
   const canCheckout = Boolean(config?.enabled && config.canManageBilling && config.proPlanId && config.businessPlanId);
   const currentLabel = config?.currentPlan === 'pro' ? 'EMBER Pro ativo' : config?.currentPlan === 'business' ? 'EMBER Business ativo' : '';
@@ -156,13 +258,23 @@ export default function PremiumPlans() {
       </div>
       <section className="rounded-2xl border border-white/[.08] bg-[#111312] p-6 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div><div className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#a7c3ad]">Checkout seguro</div><h2 className="mt-2 text-xl font-medium text-white">Escolhe o teu plano</h2><p className="mt-2 max-w-2xl text-xs leading-6 text-neutral-400">Pagamento recorrente mensal processado pelo PayPal. Os dados do cartão são tratados pelo PayPal e não passam pelos servidores da EMBER.</p></div>
+          <div><div className="text-[10px] font-semibold uppercase tracking-[.2em] text-[#a7c3ad]">Checkout seguro · PayPal e cartão</div><h2 className="mt-2 text-xl font-medium text-white">Escolhe o teu plano</h2><p className="mt-2 max-w-2xl text-xs leading-6 text-neutral-400">Escolhe PayPal ou cartão de débito/crédito quando esse método estiver disponível para a tua conta e região. Os dados do cartão são tratados pelo PayPal, nunca pelos servidores da EMBER.</p></div>
           {currentLabel && <span className="rounded-full border border-[#789b80]/25 bg-[#789b80]/10 px-3 py-2 text-xs text-[#c6d9c9]">{currentLabel}</span>}
         </div>
         {loading ? <p className="mt-5 text-xs text-neutral-500">A verificar disponibilidade do checkout…</p> : config && !config.canManageBilling ? <p className="mt-5 rounded-lg border border-white/[.07] bg-black/20 p-4 text-xs leading-6 text-neutral-400">Só o proprietário do espaço de trabalho pode gerir a subscrição.</p> : !canCheckout ? <p className="mt-5 rounded-lg border border-white/[.07] bg-black/20 p-4 text-xs leading-6 text-neutral-400">O checkout PayPal ainda não está configurado neste servidor. Confirma as credenciais e os IDs dos planos no ambiente Sandbox.</p> : config?.currentPlan !== 'free' ? <p className="mt-5 text-xs leading-6 text-neutral-400">Já existe uma subscrição ativa neste espaço de trabalho. Para evitar cobranças duplicadas, cancela primeiro a atual no PayPal antes de mudar de plano.</p> : (
           <div className="mt-6 grid gap-5 md:grid-cols-2">
-            <div className="rounded-xl border border-[#789b80]/25 bg-[#141a16] p-4"><div className="text-sm font-medium text-white">EMBER Pro · 9,99 €/mês</div><div className="mt-1 text-xs text-neutral-400">Para negócios que estão a crescer.</div><button type="button" onClick={() => startCheckout('pro')} disabled={checkoutPlan !== null} className="mt-4 flex min-h-11 w-full items-center justify-center rounded-lg bg-[#789b80] px-4 py-3 text-xs font-semibold text-[#101711] transition hover:bg-[#91ad96] disabled:cursor-wait disabled:opacity-60">{checkoutPlan === 'pro' ? 'A ligar ao PayPal…' : 'Continuar com PayPal'}</button></div>
-            <div className="rounded-xl border border-[#b98a55]/25 bg-[#211b14]/50 p-4"><div className="text-sm font-medium text-white">EMBER Business · 24,99 €/mês</div><div className="mt-1 text-xs text-neutral-400">Para operações com várias lojas e equipa.</div><button type="button" onClick={() => startCheckout('business')} disabled={checkoutPlan !== null} className="mt-4 flex min-h-11 w-full items-center justify-center rounded-lg bg-[#c49a68] px-4 py-3 text-xs font-semibold text-[#17120d] transition hover:bg-[#dbb784] disabled:cursor-wait disabled:opacity-60">{checkoutPlan === 'business' ? 'A ligar ao PayPal…' : 'Continuar com PayPal'}</button></div>
+            <div className="rounded-xl border border-[#789b80]/25 bg-[#141a16] p-4">
+              <div className="text-sm font-medium text-white">EMBER Pro · 9,99 €/mês</div>
+              <div className="mt-1 text-xs text-neutral-400">Para negócios que estão a crescer.</div>
+              <div className="mt-4 space-y-2"><div ref={proPayPalRef} /><div ref={proCardRef} /></div>
+              {checkoutPlan === 'pro' && <p className="mt-2 text-center text-[11px] text-neutral-400">A confirmar com o PayPal…</p>}
+            </div>
+            <div className="rounded-xl border border-[#b98a55]/25 bg-[#211b14]/50 p-4">
+              <div className="text-sm font-medium text-white">EMBER Business · 24,99 €/mês</div>
+              <div className="mt-1 text-xs text-neutral-400">Para operações com várias lojas e equipa.</div>
+              <div className="mt-4 space-y-2"><div ref={businessPayPalRef} /><div ref={businessCardRef} /></div>
+              {checkoutPlan === 'business' && <p className="mt-2 text-center text-[11px] text-neutral-400">A confirmar com o PayPal…</p>}
+            </div>
           </div>
         )}
         {config?.currentPlan !== 'free' && config?.canManageBilling && (
@@ -172,7 +284,7 @@ export default function PremiumPlans() {
           </div>
         )}
         {notice && <p role="status" className="mt-4 rounded-lg border border-white/[.08] bg-black/20 p-3 text-xs leading-5 text-neutral-300">{notice}</p>}
-        <p className="mt-5 text-[10px] leading-5 text-neutral-600">Os planos e preços são apresentados em euros. O checkout só fica disponível depois de configurados os planos EUR mensais no PayPal e de confirmada a elegibilidade da conta para subscrições. A comissão de 3% sobre vendas das lojas não está incluída neste checkout.</p>
+        <p className="mt-5 text-[10px] leading-5 text-neutral-600">A disponibilidade do pagamento por cartão depende da elegibilidade definida pelo PayPal para o comerciante e para o comprador. Os planos e preços são apresentados em euros. O checkout só fica disponível depois de configurados os planos EUR mensais no PayPal e de confirmada a elegibilidade da conta para subscrições. A comissão de 3% sobre vendas das lojas não está incluída neste checkout.</p>
       </section>
       <section className="rounded-xl border border-white/[.07] bg-white/[.025] px-5 py-4">
         <h3 className="text-xs font-medium text-neutral-200">O teu negócio não fica preso a um plano.</h3>
