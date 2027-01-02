@@ -202,8 +202,9 @@ export interface StoredBusinessAIRecommendation {
   actionPayload: { task: string; product?: string; draftTitle?: string; draftBody?: string; cta?: string; audience?: string; channel?: 'instagram' | 'facebook' | 'email' | 'other' };
   metric: string;
   confidence: 'low' | 'medium' | 'high';
-  status: 'pending' | 'approved' | 'dismissed';
+  status: 'pending' | 'approved' | 'dismissed' | 'prepared';
   generatedAt: string;
+  preparedAt?: string;
   decidedAt?: string;
   decidedBy?: string;
 }
