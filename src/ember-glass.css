@@ -23,3 +23,18 @@
 .ember-business-shell :is([class~="text-[#A7C2AA]"],[class~="text-[#a7c3ad]"],[class~="text-[#a9c5ad]"],[class~="text-[#91b398]"]) {
   color: #6ee7b7 !important;
 }
+
+/* Visão geral: cartão principal em destaque e números em blocos de vidro. */
+.ember-business-shell main .ember-overview-hero {
+  border: 1px solid rgba(52,211,153,.32) !important; border-radius: 28px !important; padding: 24px !important;
+  background: linear-gradient(135deg, rgba(11,122,82,.45), rgba(255,255,255,.045)) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.18) !important;
+}
+.ember-business-shell main .ember-overview-metrics {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; border: 0 !important; padding: 0 !important;
+}
+.ember-business-shell main .ember-overview-metrics > div {
+  border: 1px solid rgba(255,255,255,.12) !important; border-radius: 22px; padding: 18px !important;
+  background: rgba(255,255,255,.055);
+}
+.ember-business-shell main .ember-overview-analytics { grid-column: 1 / -1; justify-self: start; }
