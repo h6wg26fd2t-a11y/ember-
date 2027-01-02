@@ -363,3 +363,107 @@
     min-width: 0 !important;
   }
 }
+
+
+/* Mobile typography guard: prevent flex/grid children from breaking every word
+   into a vertical stack on narrow screens. */
+@media (max-width: 767px) {
+  .ember-business-shell main .ember-overview-metrics,
+  .ember-business-shell main .ember-overview-chart-grid,
+  .ember-business-shell main .ember-overview-activity-grid {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    width: 100% !important;
+  }
+  .ember-business-shell main .ember-overview-metrics > *,
+  .ember-business-shell main .ember-overview-chart-grid > *,
+  .ember-business-shell main .ember-overview-activity-grid > *,
+  .ember-business-shell main .ember-overview-hero *,
+  .ember-business-shell main .ember-glass-panel * {
+    min-width: 0 !important;
+    max-width: 100%;
+    word-break: normal !important;
+    overflow-wrap: break-word !important;
+    hyphens: none !important;
+  }
+  .ember-business-shell main .ember-overview-metrics > * {
+    width: 100% !important;
+    padding: 14px !important;
+  }
+  .ember-business-shell main .ember-overview-metrics > div > div:first-child {
+    white-space: normal !important;
+    line-height: 1.4 !important;
+    letter-spacing: .08em !important;
+  }
+  .ember-business-shell main .ember-overview-metrics > div > div:nth-child(2) {
+    white-space: nowrap !important;
+    overflow-wrap: normal !important;
+    font-size: clamp(18px, 6vw, 23px) !important;
+  }
+  .ember-business-shell main .ember-overview-hero p,
+  .ember-business-shell main .ember-overview-hero h1,
+  .ember-business-shell main .ember-overview-hero h2 {
+    word-break: normal !important;
+    overflow-wrap: break-word !important;
+  }
+  .ember-business-shell main .ember-overview-chart-grid section,
+  .ember-business-shell main .ember-overview-activity-grid section {
+    padding: 16px !important;
+  }
+  .ember-business-shell main .ember-overview-chart-grid svg {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+  .ember-business-shell main > div.mx-auto > div:first-child {
+    min-width: 0 !important;
+    gap: 12px !important;
+  }
+  .ember-business-shell main > div.mx-auto > div:first-child > div:first-child {
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  .ember-business-shell main > div.mx-auto > div:first-child h1 {
+    overflow-wrap: normal !important;
+    word-break: keep-all !important;
+  }
+}
+.ember-business-shell .ember-chart-line {
+  stroke-dasharray: 1400;
+  stroke-dashoffset: 1400;
+  animation: ember-chart-draw 1.5s cubic-bezier(.22,.7,.25,1) forwards;
+}
+.ember-business-shell .ember-chart-area {
+  opacity: 0;
+  animation: ember-chart-fade .9s ease .35s forwards;
+}
+.ember-business-shell .ember-chart-point {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ember-chart-pop .45s cubic-bezier(.2,.8,.2,1) both;
+}
+.ember-business-shell .ember-chart-bar-fill {
+  transform-origin: left center;
+  animation: ember-chart-grow .85s cubic-bezier(.2,.8,.2,1) both;
+}
+.ember-business-shell .ember-donut-segment {
+  animation: ember-donut-in 1s cubic-bezier(.2,.8,.2,1) both;
+  transition: stroke-width .2s ease, opacity .2s ease;
+}
+.ember-business-shell .ember-donut-segment:hover { stroke-width: 15; }
+@keyframes ember-chart-draw { to { stroke-dashoffset: 0; } }
+@keyframes ember-chart-fade { to { opacity: 1; } }
+@keyframes ember-chart-pop { from { opacity: 0; scale: .35; } to { opacity: 1; scale: 1; } }
+@keyframes ember-chart-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes ember-donut-in { from { stroke-dasharray: 0 999; opacity: .35; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .ember-business-shell .ember-chart-line,
+  .ember-business-shell .ember-chart-area,
+  .ember-business-shell .ember-chart-point,
+  .ember-business-shell .ember-chart-bar-fill,
+  .ember-business-shell .ember-donut-segment {
+    animation: none !important;
+    stroke-dashoffset: 0 !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
