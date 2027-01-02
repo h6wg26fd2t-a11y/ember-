@@ -2183,8 +2183,17 @@ app.put('/api/business/marketing/draft', requireAuth, (req: AuthedRequest, res) 
       hashtags: Array.isArray(campaign.hashtags) ? campaign.hashtags.slice(0, 8).filter((tag): tag is string => typeof tag === 'string').map((tag) => tag.slice(0, 32)) : [],
       creativeDirection: typeof campaign.creativeDirection === 'string' ? campaign.creativeDirection.trim().slice(0, 200) : '',
     } : null,
-    videoBrief: raw.videoBrief && typeof raw.videoBrief === 'object' && !Array.isArray(raw.videoBrief)
-      ? JSON.parse(JSON.stringify(raw.videoBrief).slice(0, 8000)) as Record<string, unknown> : null,
+    videoBrief: raw.videoBrief && typeof raw.videoBrief === 'object' && !Array.isArray(raw.videoBrief) ? (() => {
+      const video = raw.videoBrief as Record<string, unknown>;
+      return {
+        title: typeof video.title === 'string' ? video.title.trim().slice(0, 120) : '',
+        prompt: typeof video.prompt === 'string' ? video.prompt.trim().slice(0, 4000) : '',
+        scenes: Array.isArray(video.scenes) ? video.scenes.slice(0, 8).map((scene) => {
+          const item = scene && typeof scene === 'object' && !Array.isArray(scene) ? scene as Record<string, unknown> : {};
+          return { time: typeof item.time === 'string' ? item.time.slice(0, 40) : '', visual: typeof item.visual === 'string' ? item.visual.slice(0, 300) : '', voice: typeof item.voice === 'string' ? item.voice.slice(0, 240) : '' };
+        }) : [],
+      };
+    })() : null,
   };
   const projectId = resolved.project?.id ?? null;
   const existing = store.db.businessMarketingDrafts.find((item) =>
