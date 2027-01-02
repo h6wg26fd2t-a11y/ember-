@@ -42,3 +42,32 @@ describe('sales analytics calendar windows', () => {
     expect(noBaseline.orderChange).toBeNull();
   });
 });
+
+
+describe('sales analytics decision insights', () => {
+  it('builds daily revenue, top products and a clearly labelled run-rate forecast', () => {
+    const rows = [
+      { date: new Date(today - 2 * DAY).toISOString(), orderId: 'A', amount: 100, product: 'Hoodie' },
+      { date: new Date(today - 2 * DAY).toISOString(), orderId: 'A', amount: 20, product: 'Cap' },
+      { date: new Date(today - DAY).toISOString(), orderId: 'B', amount: 80, product: 'Hoodie' },
+    ];
+    const result = calculateSalesAnalytics(rows, 7, today);
+    expect(result.dailyRevenue).toHaveLength(7);
+    expect(result.dailyRevenue.reduce((sum, day) => sum + day.revenue, 0)).toBe(200);
+    expect(result.topProducts[0]).toMatchObject({ name: 'Hoodie', revenue: 180, orders: 2 });
+    expect(result.topProducts[1]).toMatchObject({ name: 'Cap', revenue: 20, orders: 1 });
+    expect(result.forecast30Days).toBe(857.14);
+    expect(result.forecastConfidence).toBe('low');
+    expect(result.daysWithSales).toBe(2);
+  });
+
+  it('never creates forecast or product metrics for mixed currencies', () => {
+    const result = calculateSalesAnalytics([
+      { date: '2026-12-30T12:00:00.000Z', orderId: 'A', amount: 20, product: 'Hoodie' },
+    ], 7, today, true);
+    expect(result.dailyRevenue).toEqual([]);
+    expect(result.topProducts).toEqual([]);
+    expect(result.forecast30Days).toBe(0);
+    expect(result.forecastConfidence).toBe('low');
+  });
+});
