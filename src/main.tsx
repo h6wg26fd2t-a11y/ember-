@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import ChatMenu from './business/ChatMenu.tsx';
 import './index.css';
 import './ember-theme.css';
 
@@ -42,5 +43,6 @@ if (!root) throw new Error('EMBER root element was not found.');
 createRoot(root).render(
   <AppErrorBoundary>
     <App />
+    <ChatMenu />
   </AppErrorBoundary>
 );
