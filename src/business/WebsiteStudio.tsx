@@ -38,6 +38,10 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
  const saveAttemptRef=useRef(0);
  const [saveStatus,setSaveStatus]=useState<'loading'|'saved'|'saving'|'error'|'local'>('loading');
  const [mobileStudioView,setMobileStudioView]=useState<'edit'|'preview'>('edit');
+ const [manualMode,setManualMode]=useState(false);
+ const [chatPrompt,setChatPrompt]=useState('');
+ const [chatMessages,setChatMessages]=useState<Array<{role:'user'|'assistant';content:string}>>([]);
+ const [chatGenerating,setChatGenerating]=useState(false);
  const [preview,setPreview]=useState<'desktop'|'mobile'>('desktop'),[notice,setNotice]=useState(''),[generating,setGenerating]=useState(false),[editingSection,setEditingSection]=useState(false),[editingHero,setEditingHero]=useState(false),[heroInstruction,setHeroInstruction]=useState(''),[selectedSection,setSelectedSection]=useState(0),[editInstruction,setEditInstruction]=useState(''),[publishing,setPublishing]=useState(false),[publishedUrl,setPublishedUrl]=useState(''),[publishedNeedsRepublish,setPublishedNeedsRepublish]=useState(false);
  useEffect(()=>{
   let cancelled=false;
@@ -96,11 +100,25 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
   setGenerating(true);setNotice('');
   try{
    const result=await api.generateBusinessWebsiteCopy({brand:draft.brand,category:draft.category,audience:draft.audience,offer:draft.offer,currentHeadline:draft.headline,currentDescription:draft.description});
-   update({headline:result.copy.headline,description:result.copy.description,cta:result.copy.cta,aboutHeadline:result.copy.aboutHeadline,aboutDescription:result.copy.aboutDescription,productSectionHeadline:result.copy.productSectionHeadline,valueHeadline:result.copy.valueHeadline,valueDescription:result.copy.valueDescription,closingHeadline:result.copy.closingHeadline,closingDescription:result.copy.closingDescription,accent:result.copy.accent,animation:result.copy.animation,generatedSections:result.copy.sections});
+   update({brand:result.copy.brand,category:result.copy.category,audience:result.copy.audience,offer:result.copy.offer,headline:result.copy.headline,description:result.copy.description,cta:result.copy.cta,aboutHeadline:result.copy.aboutHeadline,aboutDescription:result.copy.aboutDescription,productSectionHeadline:result.copy.productSectionHeadline,valueHeadline:result.copy.valueHeadline,valueDescription:result.copy.valueDescription,closingHeadline:result.copy.closingHeadline,closingDescription:result.copy.closingDescription,accent:result.copy.accent,animation:result.copy.animation,heroLayout:result.copy.heroLayout,generatedSections:result.copy.sections});
    setNotice('Website criado com Gemini: textos, duas secções personalizadas, cor e animação. Revê os conteúdos antes de publicar.');
   }catch(error){
    setNotice(error instanceof Error?error.message:'Não foi possível gerar conteúdo com IA.');
   }finally{setGenerating(false);}
+ }
+ async function sendWebsitePrompt(){
+  const prompt=chatPrompt.trim();
+  if(!prompt||chatGenerating)return;
+  if(workspaceId==='local'){setNotice('Inicia sessão para criares e guardares o teu website com a EMBER AI.');return;}
+  setChatMessages(messages=>[...messages,{role:'user',content:prompt}]);
+  setChatPrompt('');setChatGenerating(true);setNotice('');
+  try{
+   const result=await api.generateBusinessWebsiteCopy({brand:draft.brand,category:draft.category,audience:draft.audience,offer:draft.offer,currentHeadline:draft.headline,currentDescription:draft.description,userPrompt:prompt});
+   update({brand:result.copy.brand,category:result.copy.category,audience:result.copy.audience,offer:result.copy.offer,headline:result.copy.headline,description:result.copy.description,cta:result.copy.cta,aboutHeadline:result.copy.aboutHeadline,aboutDescription:result.copy.aboutDescription,productSectionHeadline:result.copy.productSectionHeadline,valueHeadline:result.copy.valueHeadline,valueDescription:result.copy.valueDescription,closingHeadline:result.copy.closingHeadline,closingDescription:result.copy.closingDescription,accent:result.copy.accent,animation:result.copy.animation,heroLayout:result.copy.heroLayout,generatedSections:result.copy.sections});
+   setChatMessages(messages=>[...messages,{role:'assistant',content:result.copy.message}]);
+   setNotice('Pré-visualização atualizada. As alterações ficam guardadas automaticamente.');
+  }catch(error){const message=error instanceof Error?error.message:'Não foi possível gerar o website agora.';setChatMessages(messages=>[...messages,{role:'assistant',content:message}]);}
+  finally{setChatGenerating(false);}
  }
  async function refineSection(){
   const sections=draft.generatedSections||[];
