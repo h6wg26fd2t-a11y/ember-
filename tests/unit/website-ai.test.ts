@@ -33,7 +33,7 @@ describe('Website Studio conversational context', () => {
     expect(prompt).toContain('Hoodie real');
     expect(prompt).toContain('showAbout');
     expect(prompt).toContain('false');
-    expect(prompt).toContain('Mantém todos os elementos e textos atuais exatamente iguais');
+    expect(prompt).toContain('Esta é uma edição incremental: mantém todos os elementos e textos atuais exatamente iguais');
     expect(prompt).toContain('changedFields deve conter apenas headline');
     expect(prompt).not.toContain('79 €');
   });
