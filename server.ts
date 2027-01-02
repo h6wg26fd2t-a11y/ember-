@@ -1700,6 +1700,8 @@ app.get('/api/business/backup', requireAuth, (req: AuthedRequest, res) => {
     sales: store.db.businessSales.filter((item) => item.workspaceId === workspaceId),
     automations: store.db.businessAutomations.filter((item) => item.workspaceId === workspaceId),
     websiteDrafts: store.db.businessWebsiteDrafts.filter((item) => item.workspaceId === workspaceId),
+    marketingDrafts: store.db.businessMarketingDrafts.filter((item) => item.workspaceId === workspaceId),
+    aiConversations: store.db.businessAiConversations.filter((item) => item.workspaceId === workspaceId),
     orders: store.db.businessOrders.filter((item) => item.workspaceId === workspaceId),
     integrations: store.db.businessIntegrations.filter((item) => item.workspaceId === workspaceId).map(({ encryptedCredentials: _secret, ...integration }) => integration),
     limitations: [
