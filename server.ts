@@ -1849,6 +1849,44 @@ app.post('/api/business/ai/diagnostics', requireAuth, async (req: AuthedRequest,
 // ========================
 // EMBER BUSINESS CONVERSATIONAL AI
 // ========================
+// Conversation history is stored per workspace and project, so the assistant can
+// retain decisions across devices without mixing separate businesses.
+app.get('/api/business/ai/history', requireAuth, (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  const workspaceId = access.workspace.id;
+  const projects = store.db.businessProjects.filter((item) => item.workspaceId === workspaceId);
+  const requestedProjectId = typeof req.query.projectId === 'string' ? req.query.projectId.trim() : '';
+  if (requestedProjectId && !projects.some((item) => item.id === requestedProjectId)) {
+    return res.status(404).json({ error: 'Business project not found.' });
+  }
+  const projectId = requestedProjectId || projects[projects.length - 1]?.id || null;
+  const conversation = store.db.businessAiConversations.find((item) =>
+    item.workspaceId === workspaceId && (item.projectId ?? null) === projectId
+  );
+  return res.json({ messages: conversation?.messages.slice(-40) ?? [] });
+});
+
+app.delete('/api/business/ai/history', requireAuth, (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  const workspaceId = access.workspace.id;
+  const projects = store.db.businessProjects.filter((item) => item.workspaceId === workspaceId);
+  const requestedProjectId = typeof req.query.projectId === 'string' ? req.query.projectId.trim() : '';
+  if (requestedProjectId && !projects.some((item) => item.id === requestedProjectId)) {
+    return res.status(404).json({ error: 'Business project not found.' });
+  }
+  const projectId = requestedProjectId || projects[projects.length - 1]?.id || null;
+  const index = store.db.businessAiConversations.findIndex((item) =>
+    item.workspaceId === workspaceId && (item.projectId ?? null) === projectId
+  );
+  if (index >= 0) {
+    store.db.businessAiConversations.splice(index, 1);
+    store.scheduleSave();
+  }
+  return res.json({ ok: true });
+});
+
 const businessChatLimiter = limiters.create({ max: 20, windowMs: 60_000 });
 app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
   const access = getBusinessWorkspaceForUser(req.user!);
@@ -1858,8 +1896,8 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
   if (!limit.allowed) return res.status(429).json({ error: 'Atingiste o limite de mensagens. Espera um minuto e tenta novamente.' });
 
   const rawMessages = req.body?.messages;
-  if (!Array.isArray(rawMessages) || rawMessages.length < 1 || rawMessages.length > 16) {
-    return res.status(400).json({ error: 'A conversa deve incluir entre 1 e 16 mensagens recentes.' });
+  if (!Array.isArray(rawMessages) || rawMessages.length < 1 || rawMessages.length > 40) {
+    return res.status(400).json({ error: 'A conversa deve incluir entre 1 e 40 mensagens.' });
   }
   const messages = rawMessages.map((item: unknown) => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
@@ -1875,22 +1913,99 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
 
   const workspace = access.workspace;
   const projects = store.db.businessProjects.filter((item) => item.workspaceId === workspace.id);
-  const project = projects[projects.length - 1];
+  const requestedProjectId = typeof req.body?.projectId === 'string' ? req.body.projectId.trim() : '';
+  if (requestedProjectId && !projects.some((item) => item.id === requestedProjectId)) {
+    return res.status(404).json({ error: 'Business project not found.' });
+  }
+  const project = requestedProjectId
+    ? projects.find((item) => item.id === requestedProjectId)
+    : projects[projects.length - 1];
+  const projectId = project?.id ?? null;
   const goal = project
     ? store.db.businessGoals.find((item) => item.workspaceId === workspace.id && item.projectId === project.id)
     : undefined;
-  const dataset = getProjectSales(workspace.id, project?.id ?? null);
+  const dataset = getProjectSales(workspace.id, projectId);
   const rows = dataset?.rows ?? [];
-  const websiteRecord = getProjectWebsiteDraft(workspace.id, project?.id ?? null);
+  const websiteRecord = getProjectWebsiteDraft(workspace.id, projectId);
   const websiteDraft = websiteRecord?.draft ?? {};
-  const websiteOrders = store.db.businessOrders.filter((order) => order.workspaceId === workspace.id);
+  const websiteOrders = store.db.businessOrders.filter((order) =>
+    order.workspaceId === workspace.id && (!websiteRecord?.publishedSlug || order.siteSlug === websiteRecord.publishedSlug)
+  );
   const commerceContext = buildBusinessAICommerceContext(
     rows.map((row) => ({ orderId: row.orderId, date: row.date, total: Number(row.total || 0), currency: row.currency || 'EUR', product: row.product })),
     websiteOrders.map((order) => order.status)
   );
+  const readDraftText = (value: unknown, max = 180): string =>
+    typeof value === 'string' || typeof value === 'number' ? String(value).trim().slice(0, max) : '';
+  const websiteProducts = Array.isArray(websiteDraft.products)
+    ? websiteDraft.products.slice(0, 30).map((raw) => {
+        const item = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+        return {
+          name: readDraftText(item.name ?? item.title, 100),
+          description: readDraftText(item.description, 240),
+          price: readDraftText(item.price ?? item.priceLabel, 40),
+          category: readDraftText(item.category, 80),
+        };
+      }).filter((item) => item.name)
+    : [];
+  const websiteOrderProducts = new Map<string, number>();
+  for (const order of websiteOrders) {
+    if (order.status === 'cancelled') continue;
+    for (const item of order.items) {
+      const name = String(item.productName || '').trim().slice(0, 100);
+      if (name) websiteOrderProducts.set(name, (websiteOrderProducts.get(name) || 0) + Math.max(0, Number(item.quantity) || 0));
+    }
+  }
+  const automation = getProjectAutomation(workspace.id, projectId);
+  const integrationContext = store.db.businessIntegrations
+    .filter((item) => item.workspaceId === workspace.id && (!item.projectId || item.projectId === projectId))
+    .map((item) => ({
+      provider: item.provider,
+      connected: true,
+      lastTestedAt: item.lastTestedAt,
+      lastSyncedAt: item.lastSyncedAt,
+      lastSyncCount: item.lastSyncCount,
+    }));
+  const workspaceContext = {
+    projects: projects.slice(-10).map((item) => ({
+      name: item.name, type: item.type, description: item.description, status: item.status,
+    })),
+    goals: store.db.businessGoals
+      .filter((item) => item.workspaceId === workspace.id && (!projectId || item.projectId === projectId))
+      .slice(-10)
+      .map((item) => ({ title: item.title, target: item.target, currency: item.currency, dueDate: item.dueDate })),
+    websiteProducts,
+    websiteOrders: {
+      total: websiteOrders.length,
+      byStatus: commerceContext.websiteOrders.byStatus,
+      productsByQuantity: [...websiteOrderProducts.entries()]
+        .sort((a, b) => b[1] - a[1]).slice(0, 10)
+        .map(([name, quantity]) => ({ name, quantity })),
+    },
+    integrations: integrationContext,
+    automation: automation ? {
+      weeklySummaryEnabled: automation.weeklySummaryEnabled,
+      actionDecisions: Object.entries(automation.actionDecisions || {}).slice(-12)
+        .map(([id, decision]) => ({ id, status: decision.status, decidedAt: decision.decidedAt })),
+      lastRun: automation.lastRun ? {
+        ranAt: automation.lastRun.ranAt,
+        periodStart: automation.lastRun.periodStart,
+        periodEnd: automation.lastRun.periodEnd,
+        revenue: automation.lastRun.revenue,
+        orders: automation.lastRun.orders,
+        currency: automation.lastRun.currency,
+      } : null,
+    } : null,
+  };
+  const cleanMessages = messages as Array<{ role: 'user' | 'model'; content: string }>;
+  const conversationMemory = cleanMessages.slice(0, -16).slice(-20)
+    .map((message) => (message.role === 'user' ? 'Utilizador: ' : 'EMBER AI: ') + message.content.slice(0, 600))
+    .join('\n')
+    .slice(-12_000);
 
   void replyAsBusinessAI({
-    messages: messages as Array<{ role: 'user' | 'model'; content: string }>,
+    messages: cleanMessages,
+    conversationMemory,
     business: {
       name: workspace.name,
       projectName: project?.name || '',
@@ -1902,19 +2017,31 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
       draftExists: Boolean(websiteRecord?.draft),
       published: Boolean(websiteRecord?.publishedHtml),
       headline: typeof websiteDraft.headline === 'string' ? websiteDraft.headline.slice(0, 100) : '',
-      productCount: Array.isArray(websiteDraft.products) ? websiteDraft.products.length : 0,
+      productCount: websiteProducts.length,
+      products: websiteProducts,
       customerSupportEnabled: websiteDraft.supportEnabled !== false,
     },
     sales: commerceContext,
     recommendations: generateWeeklyActions(rows),
-  }).then((reply) => res.json({ reply, provider: 'gemini' })).catch((error: unknown) => {
+    workspaceContext,
+  }).then((reply) => {
+    const savedMessages = [...cleanMessages, { role: 'model' as const, content: reply }].slice(-40);
+    const existingIndex = store.db.businessAiConversations.findIndex((item) =>
+      item.workspaceId === workspace.id && (item.projectId ?? null) === projectId
+    );
+    const conversation = { workspaceId: workspace.id, projectId, messages: savedMessages, updatedAt: new Date().toISOString() };
+    if (existingIndex >= 0) store.db.businessAiConversations[existingIndex] = conversation;
+    else store.db.businessAiConversations.push(conversation);
+    store.scheduleSave();
+    return res.json({ reply, provider: 'gemini' });
+  }).catch((error: unknown) => {
     const code = error instanceof Error ? error.message : '';
     const errorRecord = error && typeof error === 'object' ? error as { status?: unknown; code?: unknown; message?: unknown; name?: unknown } : {};
     const safeMessage = String(errorRecord.message ?? code ?? 'Unknown Gemini error')
       .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_API_KEY]')
       .slice(0, 400);
     const providerStatus = Number(errorRecord.status ?? errorRecord.code ?? 0)
-      || Number(safeMessage.match(/(?:\"code\"|\"status\"|code|status)[\\\"':= ]+(429|500|502|503|504)/i)?.[1] ?? 0);
+      || Number(safeMessage.match(/(?:\"code\"|status)[\\\"':= ]+(429|500|502|503|504)/i)?.[1] ?? 0);
     console.error('[EMBER AI] Gemini request failed', {
       name: String(errorRecord.name ?? 'Error').slice(0, 80),
       status: providerStatus,
@@ -1930,7 +2057,6 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
   });
 });
 
-// ========================
 // EMBER BUSINESS WEBSITE AI
 // ========================
 const websiteAiLimiter = limiters.create({ max: 8, windowMs: 60_000 });
