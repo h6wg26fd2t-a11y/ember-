@@ -192,12 +192,29 @@ export interface StoredBusinessOrder {
   updatedAt: string;
 }
 
+export interface StoredBusinessAIRecommendation {
+  id: string;
+  title: string;
+  evidence: string;
+  recommendation: string;
+  nextAction: string;
+  actionType: 'draft_campaign' | 'edit_website_copy' | 'review_orders' | 'review_stock' | 'prepare_checklist';
+  actionPayload: { task: string; draftTitle?: string; draftBody?: string; audience?: string; channel?: 'instagram' | 'facebook' | 'email' | 'other' };
+  metric: string;
+  confidence: 'low' | 'medium' | 'high';
+  status: 'pending' | 'approved' | 'dismissed';
+  generatedAt: string;
+  decidedAt?: string;
+  decidedBy?: string;
+}
+
 export interface StoredBusinessAutomation {
   workspaceId: string;
   projectId?: string;
   weeklySummaryEnabled: boolean;
   updatedAt: string;
   actionDecisions?: Record<string, { status: 'approved' | 'dismissed'; decidedBy: string; decidedAt: string }>;
+  aiRecommendation?: StoredBusinessAIRecommendation;
   lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number; actions?: Array<{ id: string; title: string; evidence: string; recommendation: string; confidence: 'low' | 'medium' | 'high' }> };
 }
 
