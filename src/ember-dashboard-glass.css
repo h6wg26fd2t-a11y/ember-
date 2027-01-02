@@ -1,0 +1,211 @@
+/* EMBER Business — refined emerald glass dashboard.
+   This stylesheet only changes presentation; existing business flows and data stay intact. */
+.ember-business-shell {
+  --dash-emerald: #27d99a;
+  --dash-emerald-soft: rgba(39,217,154,.14);
+  --dash-glass: rgba(13,24,18,.72);
+  --dash-border: rgba(208,255,229,.105);
+  background:
+    radial-gradient(ellipse 52% 38% at 18% -8%, rgba(13,133,88,.25), transparent 78%),
+    radial-gradient(ellipse 44% 34% at 100% 88%, rgba(9,90,61,.16), transparent 82%),
+    #070b09 !important;
+  color: #f2f8f4 !important;
+}
+.ember-business-shell aside {
+  background: rgba(7,14,10,.78) !important;
+  border: 1px solid var(--dash-border) !important;
+  border-radius: 22px !important;
+  box-shadow: 0 22px 65px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.07) !important;
+  backdrop-filter: blur(30px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(145%) !important;
+}
+.ember-business-shell aside nav { gap: 5px !important; }
+.ember-business-shell aside nav button[class] {
+  min-height: 39px !important;
+  padding: 9px 12px !important;
+  border: 1px solid transparent !important;
+  border-radius: 11px !important;
+  color: #91a69a !important;
+  background: transparent !important;
+  font-size: 12px !important;
+}
+.ember-business-shell aside nav button[class]:hover {
+  color: #edf8f1 !important;
+  background: rgba(255,255,255,.045) !important;
+}
+.ember-business-shell aside nav button[class~="ring-1"] {
+  color: #57e4ae !important;
+  background: linear-gradient(100deg,rgba(24,160,108,.22),rgba(17,89,61,.10)) !important;
+  border-color: rgba(49,220,157,.19) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.04) !important;
+}
+.ember-business-shell aside nav button[class] svg { opacity: .9; }
+.ember-business-shell main { min-width: 0; }
+.ember-business-shell main > header {
+  height: 68px !important;
+  padding-left: 32px !important;
+  padding-right: 32px !important;
+  background: rgba(6,11,8,.52) !important;
+  border-bottom: 1px solid rgba(208,255,229,.075) !important;
+  backdrop-filter: blur(26px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(140%) !important;
+}
+.ember-business-shell main > header button,
+.ember-business-shell main > header select {
+  border-radius: 10px !important;
+  border-color: var(--dash-border) !important;
+  background-color: rgba(255,255,255,.045) !important;
+  color: #dce9e1 !important;
+}
+.ember-business-shell main > header button:hover { background-color: rgba(39,217,154,.10) !important; }
+.ember-business-shell main > div.mx-auto { max-width: 1500px !important; padding-top: 30px !important; }
+.ember-business-shell main h1 { font-family: 'Manrope','Plus Jakarta Sans',sans-serif !important; letter-spacing: -.04em !important; }
+.ember-business-shell main .ember-overview { display: grid !important; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px !important; }
+.ember-business-shell main .ember-overview > * { min-width: 0; margin: 0 !important; }
+.ember-business-shell main .ember-overview > .ember-overview-hero {
+  grid-column: 1 / -1;
+  order: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.ember-business-shell main .ember-overview-hero > div.relative {
+  overflow: hidden;
+  padding: 26px 28px !important;
+  border: 1px solid rgba(51,220,157,.25) !important;
+  border-radius: 19px !important;
+  background: linear-gradient(112deg,rgba(12,104,70,.36),rgba(12,34,24,.66) 58%,rgba(9,18,13,.75)) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08),0 16px 42px rgba(0,0,0,.17) !important;
+  backdrop-filter: blur(22px) !important;
+}
+.ember-business-shell main .ember-overview-hero h2 { color: #f2faf5 !important; }
+.ember-business-shell main .ember-overview-hero p { color: #a6b9ad !important; }
+.ember-business-shell main .ember-overview-hero button {
+  min-height: 38px !important;
+  border-radius: 10px !important;
+  background: linear-gradient(100deg,#35dda4,#159b6b) !important;
+  color: #041a10 !important;
+  font-weight: 700 !important;
+}
+.ember-business-shell main .ember-overview-hero button:hover { filter: brightness(1.08); }
+.ember-business-shell main .ember-overview > .ember-overview-metrics {
+  grid-column: 1 / -1;
+  display: grid !important;
+  grid-template-columns: repeat(4,minmax(0,1fr)) !important;
+  gap: 13px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.ember-business-shell main .ember-overview-metrics > div,
+.ember-business-shell main .ember-overview-metrics > button {
+  min-width: 0;
+  min-height: 124px;
+  padding: 17px 18px !important;
+  border: 1px solid var(--dash-border) !important;
+  border-radius: 16px !important;
+  background: linear-gradient(145deg,rgba(18,31,24,.82),rgba(8,17,12,.84)) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.055),0 9px 26px rgba(0,0,0,.14) !important;
+  backdrop-filter: blur(18px) !important;
+}
+.ember-business-shell main .ember-overview-metrics > div > div:first-child {
+  color: #a9bbb0 !important;
+  font-size: 10px !important;
+  font-weight: 600 !important;
+}
+.ember-business-shell main .ember-overview-metrics > div > div:nth-child(2) {
+  color: #f2f8f4 !important;
+  font-size: clamp(20px,2vw,27px) !important;
+  font-weight: 700 !important;
+  letter-spacing: -.04em !important;
+}
+.ember-business-shell main .ember-overview-metrics p { color: #7f9487 !important; font-size: 10px !important; }
+.ember-business-shell main .ember-overview-metrics .ember-overview-analytics {
+  grid-column: 1 / -1;
+  min-height: 0;
+  padding: 3px 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.ember-business-shell main .ember-overview > .ember-overview-chart-grid {
+  grid-column: 1 / -1;
+  display: grid !important;
+  grid-template-columns: minmax(0,1.55fr) minmax(270px,.9fr) !important;
+  gap: 14px !important;
+  margin: 0 !important;
+}
+.ember-business-shell main .ember-overview-chart-grid > *,
+.ember-business-shell main .ember-overview-activity-grid > * {
+  min-width: 0;
+  border: 1px solid var(--dash-border) !important;
+  border-radius: 17px !important;
+  background: linear-gradient(145deg,rgba(16,28,21,.82),rgba(8,16,12,.86)) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.055),0 10px 28px rgba(0,0,0,.15) !important;
+  backdrop-filter: blur(20px) !important;
+}
+.ember-business-shell main .ember-overview-chart-grid h2,
+.ember-business-shell main .ember-overview-chart-grid h3,
+.ember-business-shell main .ember-overview-activity-grid h2 { color: #eef7f1 !important; }
+.ember-business-shell main .ember-overview-activity-grid {
+  grid-column: 1 / -1;
+  display: grid !important;
+  grid-template-columns: minmax(0,1.05fr) minmax(0,.95fr) !important;
+  gap: 14px !important;
+  margin: 0 !important;
+}
+.ember-business-shell main .ember-overview-revenue,
+.ember-business-shell main .ember-glass-panel {
+  background: linear-gradient(145deg,rgba(17,30,22,.84),rgba(8,16,12,.88)) !important;
+  border: 1px solid var(--dash-border) !important;
+  border-radius: 17px !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.055),0 10px 28px rgba(0,0,0,.15) !important;
+}
+.ember-business-shell main :is(input,select,textarea) {
+  border-color: rgba(208,255,229,.13) !important;
+  border-radius: 10px !important;
+  background-color: rgba(8,17,12,.82) !important;
+  color: #eef7f1 !important;
+}
+.ember-business-shell main :is(button,a):focus-visible,
+.ember-business-shell aside button:focus-visible {
+  outline: 2px solid rgba(54,225,166,.8) !important;
+  outline-offset: 3px;
+}
+.ember-business-shell main button { transition: background-color .18s ease,border-color .18s ease,transform .18s ease; }
+.ember-business-shell main button:active { transform: translateY(1px); }
+@media (min-width:768px) {
+  .ember-business-shell aside { top: 12px !important; bottom: 12px !important; left: 12px !important; width: 238px !important; }
+  .ember-business-shell main { padding-left: 0 !important; }
+}
+@media (max-width:1199px) {
+  .ember-business-shell main .ember-overview { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+  .ember-business-shell main .ember-overview > .ember-overview-hero,
+  .ember-business-shell main .ember-overview > .ember-overview-metrics,
+  .ember-business-shell main .ember-overview > .ember-overview-chart-grid,
+  .ember-business-shell main .ember-overview > .ember-overview-activity-grid { grid-column: 1 / -1; }
+  .ember-business-shell main .ember-overview-metrics > div { min-height: 112px; }
+}
+@media (max-width:767px) {
+  .ember-business-shell aside { width: min(300px,86vw) !important; border-radius: 0 20px 20px 0 !important; }
+  .ember-business-shell main > header { height: auto !important; min-height: 62px; padding: 9px 14px !important; gap: 8px; flex-wrap: wrap; }
+  .ember-business-shell main > header > div:last-child { width: 100%; justify-content: space-between; gap: 8px; }
+  .ember-business-shell main > header select { flex: 1; min-width: 0; max-width: none !important; }
+  .ember-business-shell main > header button[aria-label="Abrir navegação"] { display: inline-flex !important; width: 42px; height: 42px; align-items: center; justify-content: center; border: 1px solid var(--dash-border); border-radius: 12px; background: rgba(255,255,255,.055); }
+  .ember-business-shell main > div.mx-auto { padding: 22px 14px 80px !important; }
+  .ember-business-shell main h1 { font-size: 25px !important; }
+  .ember-business-shell main .ember-overview { display: flex !important; flex-direction: column; gap: 11px !important; }
+  .ember-business-shell main .ember-overview-hero > div.relative { padding: 19px 17px !important; border-radius: 16px !important; }
+  .ember-business-shell main .ember-overview-metrics { grid-template-columns: repeat(2,minmax(0,1fr)) !important; gap: 9px !important; }
+  .ember-business-shell main .ember-overview-metrics > div { min-height: 108px; padding: 13px !important; }
+  .ember-business-shell main .ember-overview-metrics > div > div:nth-child(2) { font-size: 21px !important; }
+  .ember-business-shell main .ember-overview-chart-grid,
+  .ember-business-shell main .ember-overview-activity-grid { display: flex !important; flex-direction: column; gap: 10px !important; }
+  .ember-business-shell main .ember-overview-chart-grid > *,
+  .ember-business-shell main .ember-overview-activity-grid > * { width: 100%; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .ember-business-shell * { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
