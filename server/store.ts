@@ -267,7 +267,7 @@ export function defaultUserSettings(): UserSettings {
 
 function emptyDb(): DatabaseSchema {
   return {
-    version: 6,
+    version: 7,
     users: [],
     sessions: [],
     resetTokens: [],
