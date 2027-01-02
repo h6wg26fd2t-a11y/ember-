@@ -1090,3 +1090,89 @@
     font-size: 10px;
   }
 }
+
+
+/* Mobile overview: preserve the desktop composition while scaling it to phone width. */
+@media (max-width: 640px) {
+  .ember-business-shell main .ember-overview-hero {
+    padding: 20px 17px;
+  }
+  .ember-business-shell main .ember-overview-hero > div.relative.grid {
+    gap: 20px;
+  }
+  .ember-business-shell main .ember-overview-hero .ember-overview-revenue {
+    padding-top: 16px;
+    border-top: 1px solid rgba(164,190,168,.14);
+  }
+  .ember-business-shell main .ember-overview-priority {
+    padding-top: 20px;
+  }
+  .ember-business-shell main .ember-overview-priority > div:first-child {
+    margin-bottom: 14px;
+  }
+  .ember-business-shell main .ember-overview-priority > div:first-child h3 {
+    font-size: 19px;
+  }
+  .ember-business-shell main .ember-growth-guide > div:first-child {
+    padding: 17px 17px 5px;
+    text-align: left;
+  }
+  .ember-business-shell main .ember-growth-guide > div:first-child > div {
+    justify-content: flex-start;
+  }
+  .ember-business-shell main .ember-growth-guide-tree {
+    padding: 0 12px 4px;
+  }
+  .ember-business-shell main .ember-growth-guide .ember-growth-layout {
+    grid-template-columns: minmax(118px, .72fr) minmax(0, 1.28fr) !important;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+  }
+  .ember-business-shell main .ember-growth-guide .ember-growth-illustration {
+    min-height: 145px;
+  }
+  .ember-business-shell main .ember-growth-guide .ember-growth-tree {
+    width: 145px;
+    max-width: 100%;
+  }
+  .ember-business-shell main .ember-growth-guide .ember-growth-copy {
+    padding: 0 4px 0 0;
+  }
+  .ember-business-shell main .ember-growth-guide .ember-growth-eyebrow {
+    margin-bottom: 5px;
+    font-size: 8px;
+  }
+  .ember-business-shell main .ember-growth-guide .ember-growth-stage {
+    font-size: 17px;
+  }
+  .ember-business-shell main .ember-growth-guide .ember-growth-counts {
+    font-size: 9px;
+  }
+  .ember-business-shell main .ember-growth-guide .ember-growth-progress {
+    margin-top: 9px;
+    padding-top: 8px;
+  }
+  .ember-business-shell main .ember-growth-guide .ember-growth-progress-label {
+    font-size: 8px;
+  }
+  .ember-business-shell main .ember-growth-guide .ember-growth-progress p {
+    font-size: 8px;
+    line-height: 1.45;
+  }
+}
+@media (max-width: 380px) {
+  .ember-business-shell main .ember-growth-guide .ember-growth-layout {
+    grid-template-columns: minmax(104px, .68fr) minmax(0, 1.32fr) !important;
+    gap: 7px;
+  }
+  .ember-business-shell main .ember-growth-guide .ember-growth-tree {
+    width: 128px;
+  }
+  .ember-business-shell main .ember-growth-guide .ember-growth-illustration {
+    min-height: 128px;
+  }
+  .ember-business-shell main .ember-growth-guide .ember-growth-stage {
+    font-size: 15px;
+  }
+}
