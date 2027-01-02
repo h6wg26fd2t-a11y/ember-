@@ -23,6 +23,7 @@ export default function BusinessAIChat({ workspaceId, projectId, businessName, o
   const [listening, setListening] = useState(false);
   const recognitionRef = useRef<any>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const loadedStorageKeyRef = useRef('');
 
   useEffect(() => {
     let active = true;
@@ -41,17 +42,18 @@ export default function BusinessAIChat({ workspaceId, projectId, businessName, o
       const safe = Array.isArray(saved) ? saved.filter((item) =>
         item && (item.role === 'user' || item.role === 'model') && typeof item.content === 'string'
       ).slice(-40) : [];
+      loadedStorageKeyRef.current = storageKey;
       setMessages(safe);
       setHistoryReady(true);
       try { localStorage.setItem(storageKey, JSON.stringify(safe)); } catch { /* Server history remains available. */ }
     }).catch(() => {
-      if (active) { setMessages(readLocalHistory()); setHistoryReady(true); }
+      if (active) { loadedStorageKeyRef.current = storageKey; setMessages(readLocalHistory()); setHistoryReady(true); }
     });
     return () => { active = false; };
   }, [storageKey, projectId]);
 
   useEffect(() => {
-    if (historyReady) {
+    if (historyReady && loadedStorageKeyRef.current === storageKey) {
       try { localStorage.setItem(storageKey, JSON.stringify(messages.slice(-40))); } catch { /* Local history is optional. */ }
     }
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
