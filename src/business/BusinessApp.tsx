@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import '../ember-overview-kpi-layout.css';
 import { ApiError, api, setMemoryToken } from '../lib/api.ts';
 import { calculateEmberCommission, generateWeeklyActions } from './commerce.ts';
 import { calculateSalesAnalytics } from './analytics.ts';
