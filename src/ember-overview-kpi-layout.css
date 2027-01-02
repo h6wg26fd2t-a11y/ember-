@@ -1,89 +1,90 @@
-/* EMBER overview KPI strip — full-width, elongated cards with charts attached. */
+/* Overview: three full-width horizontal KPI bars, with charts directly below. */
 .ember-business-shell main .ember-overview {
+  display: grid !important;
+  grid-template-columns: minmax(0,1fr) !important;
   grid-template-areas:
-    "hero hero"
-    "growth growth"
-    "metrics metrics"
-    "charts charts"
-    "activity activity" !important;
-  row-gap: 5px !important;
+    "hero"
+    "growth"
+    "metrics"
+    "charts"
+    "activity" !important;
+  row-gap: 8px !important;
 }
-.ember-business-shell main .ember-overview-metrics {
+.ember-business-shell main .ember-overview-hero { grid-area: hero !important; }
+.ember-business-shell main .ember-overview > .ember-growth-guide,
+.ember-business-shell main .ember-overview > [class*="growth"] { grid-area: growth !important; }
+.ember-business-shell main .ember-overview-metrics.ember-kpi-rows {
+  grid-area: metrics !important;
   width: 100% !important;
   max-width: none !important;
-  justify-self: stretch !important;
-  display: grid !important;
-  grid-template-columns: repeat(3,minmax(0,1fr)) !important;
-  gap: 10px !important;
+  min-width: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 5px !important;
   margin: 0 !important;
   padding: 0 !important;
 }
-.ember-business-shell main .ember-overview-metrics > div {
+.ember-business-shell main .ember-kpi-row {
+  box-sizing: border-box !important;
   width: 100% !important;
   min-width: 0 !important;
-  min-height: 108px !important;
-  padding: 18px 22px !important;
-  border-radius: 16px !important;
+  min-height: 62px !important;
+  padding: 12px 22px !important;
   display: flex !important;
-  flex-direction: column !important;
-  align-items: flex-start !important;
-  justify-content: center !important;
-  text-align: left !important;
-  background: linear-gradient(110deg,rgba(20,54,37,.78),rgba(9,22,15,.88)) !important;
-  border: 1px solid rgba(95,218,158,.20) !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.07),0 8px 22px rgba(0,0,0,.13) !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  border: 1px solid rgba(112,190,139,.23) !important;
+  border-radius: 13px !important;
+  background: linear-gradient(100deg,rgba(24,52,35,.76),rgba(12,21,15,.9)) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.055),0 5px 16px rgba(0,0,0,.12) !important;
 }
-.ember-business-shell main .ember-overview-metrics > div > * {
-  width: 100% !important;
-  text-align: left !important;
-}
-.ember-business-shell main .ember-overview-metrics > div > div:first-child {
+.ember-business-shell main .ember-kpi-label {
+  min-width: 0 !important;
+  color: #a7b9aa !important;
   font-size: 11px !important;
-  letter-spacing: .04em !important;
-  white-space: nowrap !important;
+  font-weight: 500 !important;
+  letter-spacing: .12em !important;
+  text-transform: uppercase !important;
 }
-.ember-business-shell main .ember-overview-metrics > div > div:nth-child(2) {
-  margin-top: 9px !important;
-  font-size: clamp(22px,2.4vw,31px) !important;
-  line-height: 1.05 !important;
-  letter-spacing: -.04em !important;
+.ember-business-shell main .ember-kpi-value {
+  flex: 0 0 auto !important;
+  color: #edf5ef !important;
+  font-size: clamp(22px,2.4vw,30px) !important;
+  font-weight: 550 !important;
+  line-height: 1 !important;
+  letter-spacing: -.045em !important;
+  text-align: right !important;
+  font-variant-numeric: tabular-nums !important;
 }
-.ember-business-shell main .ember-overview-metrics > div > p { display:none !important; }
-.ember-business-shell main .ember-overview-metrics > .ember-overview-analytics {
-  grid-column: 1 / -1 !important;
-  min-height: 0 !important;
-  padding: 0 !important;
-  margin-top: -3px !important;
+.ember-business-shell main .ember-overview-analytics {
+  align-self: flex-end !important;
+  margin: 0 !important;
+  padding: 3px 2px !important;
 }
 .ember-business-shell main .ember-overview-chart-grid {
-  margin-top: 0 !important;
-  gap: 5px !important;
+  grid-area: charts !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  gap: 8px !important;
 }
-.ember-business-shell main .ember-overview-chart-grid > * {
-  border-radius: 16px !important;
-}
-@media (min-width:768px) {
-  .ember-business-shell main .ember-overview-metrics > div { min-height: 112px !important; }
+.ember-business-shell main .ember-overview-activity-grid {
+  grid-area: activity !important;
+  margin-top: 4px !important;
 }
 @media (max-width:767px) {
-  .ember-business-shell main .ember-overview { row-gap: 5px !important; }
-  .ember-business-shell main .ember-overview-metrics {
-    grid-template-columns: minmax(0,1fr) !important;
-    gap: 5px !important;
+  .ember-business-shell main .ember-overview { row-gap: 6px !important; }
+  .ember-business-shell main .ember-kpi-row {
+    min-height: 56px !important;
+    padding: 10px 15px !important;
+    border-radius: 11px !important;
   }
-  .ember-business-shell main .ember-overview-metrics > div {
-    min-height: 66px !important;
-    padding: 11px 16px !important;
-    border-radius: 12px !important;
-  }
-  .ember-business-shell main .ember-overview-metrics > div > div:first-child {
+  .ember-business-shell main .ember-kpi-label {
     font-size: 10px !important;
+    letter-spacing: .09em !important;
   }
-  .ember-business-shell main .ember-overview-metrics > div > div:nth-child(2) {
-    margin-top: 4px !important;
-    font-size: 22px !important;
-  }
-  .ember-business-shell main .ember-overview-chart-grid {
-    gap: 5px !important;
-  }
+  .ember-business-shell main .ember-kpi-value { font-size: 23px !important; }
+  .ember-business-shell main .ember-overview-chart-grid { gap: 6px !important; }
 }
