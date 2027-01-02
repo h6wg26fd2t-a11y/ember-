@@ -1,0 +1,46 @@
+/* EMBER identity: black, neutral greys and restrained green. Loaded after index.css. */
+:root {
+  --ember-accent: #3f6b4a;
+  --ember-accent-hover: #33573c;
+  --ember-accent-text: #33573c;
+  --ember-accent-soft: rgba(63, 107, 74, .10);
+  --ember-accent-ring: rgba(63, 107, 74, .40);
+  --ember-avatar-bg: #e6ebe7;
+  --ember-avatar-fg: #1c2a20;
+  /* Errors use amber so they stay recognisable without red. */
+  --ember-danger-surface: rgba(161, 98, 7, .09);
+  --ember-danger-border: rgba(161, 98, 7, .28);
+  --ember-danger-text: #854d0e;
+
+  /* Tailwind red and rose utilities resolve to amber. */
+  --color-red-50: #fffbeb; --color-rose-50: #fffbeb;
+  --color-red-100: #fef3c7; --color-rose-100: #fef3c7;
+  --color-red-200: #fde68a; --color-rose-200: #fde68a;
+  --color-red-300: #fcd34d; --color-rose-300: #fcd34d;
+  --color-red-400: #fbbf24; --color-rose-400: #fbbf24;
+  --color-red-500: #d99a1e; --color-rose-500: #d99a1e;
+  --color-red-600: #b7791f; --color-rose-600: #b7791f;
+  --color-red-700: #92600e; --color-rose-700: #92600e;
+  --color-red-800: #78490f; --color-rose-800: #78490f;
+  --color-red-900: #5f3a10; --color-rose-900: #5f3a10;
+  --color-red-950: #332006; --color-rose-950: #332006;
+}
+
+.dark {
+  --bg-rail: #070908;
+  --bg-sidebar: #0a0c0b;
+  --bg-canvas: #0b0d0c;
+  --bg-elevated: #121614;
+  --bg-hover: #181d1a;
+  --bg-active: #1f2621;
+  --ember-accent: #668b70;
+  --ember-accent-hover: #789b80;
+  --ember-accent-text: #a7c3ad;
+  --ember-accent-soft: rgba(116, 158, 125, .14);
+  --ember-accent-ring: rgba(139, 180, 147, .48);
+  --ember-avatar-bg: #18201a;
+  --ember-avatar-fg: #e6eee8;
+  --ember-danger-surface: rgba(146, 96, 14, .22);
+  --ember-danger-border: rgba(217, 154, 30, .32);
+  --ember-danger-text: #fcd38a;
+}
