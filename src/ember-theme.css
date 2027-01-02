@@ -64,3 +64,94 @@
 .ember-business-shell main .rounded-2xl,
 .ember-business-shell main .rounded-xl:hover,
 .ember-business-shell main .rounded-2xl:hover { box-shadow: none; }
+
+/* Plans: the Business tier used gold and brown. */
+.ember-business-shell section[class*="b98a55"] {
+  border-color: rgba(139, 180, 147, .38);
+  background: linear-gradient(145deg, #16211a, #0f1210);
+}
+.ember-business-shell [class*="d5ad78"] { color: #a7c3ad; }
+
+/* Keeps the PayPal button frames transparent on dark pages. */
+.paypal-buttons iframe { color-scheme: light; }
+
+/* ===== Redesign: black canvas, green light, type over boxes ===== */
+.ember-business-shell {
+  background:
+    radial-gradient(900px 480px at 85% -10%, rgba(94, 150, 108, .16), transparent 65%),
+    #060807;
+}
+.ember-business-shell aside { background: #040504; }
+.ember-business-shell aside nav button {
+  min-height: 42px;
+  border-color: transparent;
+  font-size: 13px;
+}
+.ember-business-shell aside nav button[class*="bg-"] {
+  border-color: transparent;
+  background: linear-gradient(90deg, rgba(112, 171, 126, .20), transparent);
+  box-shadow: inset 3px 0 #8fc49b;
+  color: #fff;
+}
+.ember-business-shell main > header { background: rgba(6, 8, 7, .82); }
+
+.ember-business-shell main h1 {
+  font-size: clamp(30px, 4.4vw, 46px);
+  font-weight: 550;
+  letter-spacing: -.045em;
+  line-height: 1.08;
+}
+
+/* Sections are separated by a hairline and space, not boxes. */
+.ember-business-shell main section.rounded-xl,
+.ember-business-shell main section.rounded-xl:hover {
+  border-width: 1px 0 0;
+  border-color: rgba(190, 220, 197, .14);
+  border-radius: 0;
+  background: transparent;
+}
+.ember-business-shell main div.rounded-xl,
+.ember-business-shell main div.rounded-2xl {
+  border-color: transparent;
+  background-color: rgba(220, 240, 225, .035);
+}
+
+.ember-business-shell main .ember-overview-hero {
+  padding: clamp(24px, 5vw, 52px) clamp(18px, 4vw, 44px);
+  border: 0;
+  border-radius: 22px;
+  background:
+    radial-gradient(620px 300px at 100% 0%, rgba(123, 190, 140, .24), transparent 70%),
+    linear-gradient(135deg, #101a13, #080b09);
+}
+.ember-business-shell main .ember-overview-metrics {
+  padding-block: 30px;
+  font-size: 1.08em;
+}
+
+/* Tables and fields */
+.ember-business-shell main table { border-collapse: collapse; }
+.ember-business-shell main th {
+  color: #849188;
+  font-size: 10px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.ember-business-shell main tbody tr { border-bottom: 1px solid rgba(190, 220, 197, .09); }
+.ember-business-shell main tbody tr:hover { background: rgba(122, 176, 135, .07); }
+.ember-business-shell main :is(input, select, textarea) {
+  min-height: 42px;
+  border-radius: 10px;
+  background-color: #0d110e;
+}
+.ember-business-shell main button:not(:disabled):hover { filter: brightness(1.12); }
+
+/* EMBER AI: its own full space */
+.ember-business-shell .ember-ai-panel {
+  border: 0;
+  background:
+    radial-gradient(700px 360px at 50% 0%, rgba(110, 170, 124, .13), transparent 70%),
+    transparent;
+  box-shadow: none;
+}
+.ember-ai-panel form > div { border-radius: 22px; padding: 10px; }
