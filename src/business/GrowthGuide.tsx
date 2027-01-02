@@ -70,6 +70,8 @@ export default function GrowthGuide({ salesCount, projectCount, goalCount, isDem
           section: 'Commerce',
         };
 
+  const aiActionSection=aiRecommendation?.actionType==='draft_campaign'?'Ads Studio':aiRecommendation?.actionType==='review_orders'?'Orders':aiRecommendation?.actionType==='review_stock'?'Commerce':'Website Studio';
+
   if (compact) return (
     <div className="ember-overview-next-action">
       {aiRecommendation ? <>
@@ -78,11 +80,12 @@ export default function GrowthGuide({ salesCount, projectCount, goalCount, isDem
         <p className="mt-2 max-w-2xl text-[11px] leading-5 text-neutral-400">{aiRecommendation.evidence}</p>
         <p className="mt-2 max-w-2xl text-[11px] leading-5 text-neutral-300">{aiRecommendation.recommendation}</p>
         <div className="mt-2 text-[10px] text-neutral-500">Próxima ação: {aiRecommendation.nextAction}</div>
+        {aiRecommendation.actionPayload.draftTitle&&<div className="mt-3 rounded-lg border border-white/[.07] bg-black/20 p-3"><div className="text-[9px] uppercase tracking-wider text-neutral-600">Rascunho preparado para revisão</div><div className="mt-1 text-[11px] font-medium text-neutral-200">{aiRecommendation.actionPayload.draftTitle}</div>{aiRecommendation.actionPayload.draftBody&&<p className="mt-1 text-[10px] leading-5 text-neutral-400">{aiRecommendation.actionPayload.draftBody}</p>}{aiRecommendation.actionPayload.channel&&<div className="mt-1 text-[9px] text-neutral-600">Canal sugerido: {aiRecommendation.actionPayload.channel}</div>}</div>}
         <div className="mt-2 text-[9px] text-neutral-600">Métrica: {aiRecommendation.metric} · Confiança {aiRecommendation.confidence==='high'?'alta':aiRecommendation.confidence==='medium'?'média':'baixa'}</div>
         {aiRecommendation.status==='pending' ? <div className="mt-3 flex flex-wrap items-center gap-2">
           <button type="button" disabled={aiBusy} onClick={()=>void decideAIRecommendation('approved')} className="rounded-lg border border-white/15 bg-white/[.08] px-3 py-2 text-[10px] font-medium text-white hover:bg-white/[.12] disabled:opacity-40">{aiBusy?'A guardar…':'Aprovar plano'}</button>
           <button type="button" disabled={aiBusy} onClick={()=>void decideAIRecommendation('dismissed')} className="rounded-lg border border-white/[.08] px-3 py-2 text-[10px] text-neutral-400 hover:text-white disabled:opacity-40">Recusar</button>
-        </div> : aiRecommendation.status==='approved' ? <p className="mt-3 text-[10px] text-[#a9c5ae]">Plano aprovado e guardado. Ainda não foi executado.</p> : <div className="mt-3 flex flex-wrap items-center gap-2"><span className="text-[10px] text-neutral-500">Recomendação recusada.</span><button type="button" disabled={aiBusy} onClick={()=>void regenerateAIRecommendation()} className="text-[10px] font-medium text-neutral-200 underline underline-offset-2">Gerar outra</button></div>}
+        </div> : aiRecommendation.status==='approved' ? <div className="mt-3 flex flex-wrap items-center gap-3"><p className="text-[10px] text-[#a9c5ae]">Plano aprovado e guardado. Ainda não foi executado.</p><button type="button" onClick={()=>onNavigate(aiActionSection)} className="text-[10px] font-medium text-neutral-200 underline underline-offset-2">Abrir {aiActionSection}</button></div> : <div className="mt-3 flex flex-wrap items-center gap-2"><span className="text-[10px] text-neutral-500">Recomendação recusada.</span><button type="button" disabled={aiBusy} onClick={()=>void regenerateAIRecommendation()} className="text-[10px] font-medium text-neutral-200 underline underline-offset-2">Gerar outra</button></div>}
       </> : <>
         <span className="ember-overview-next-action-label">PRÓXIMO PASSO</span>
         <strong className="ember-overview-next-action-title">{nextStep.title}</strong>
