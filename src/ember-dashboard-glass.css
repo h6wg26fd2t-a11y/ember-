@@ -956,3 +956,74 @@
   .ember-business-shell main .ember-growth-tree { width: 104px !important; }
   .ember-business-shell main .ember-growth-progress-label { text-align: left !important; }
 }
+
+
+/* Mobile: keep navigation visible without the hamburger/minimize control. */
+@media (max-width: 767px) {
+  .ember-business-shell > aside {
+    position: relative !important;
+    inset: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    transform: none !important;
+    border: 0 !important;
+    border-bottom: 1px solid rgba(208,255,229,.09) !important;
+    border-radius: 0 !important;
+    padding: max(10px, env(safe-area-inset-top)) 12px 9px !important;
+    background: rgba(7,14,10,.88) !important;
+  }
+  .ember-business-shell > aside > div:first-child {
+    padding: 2px 4px 8px !important;
+  }
+  .ember-business-shell > aside > div:first-child > button {
+    display: none !important;
+  }
+  .ember-business-shell > aside > div:nth-child(2) {
+    display: none !important;
+  }
+  .ember-business-shell > aside > div:nth-child(3) {
+    display: none !important;
+  }
+  .ember-business-shell > aside nav {
+    display: flex !important;
+    flex-direction: row !important;
+    gap: 6px !important;
+    margin-top: 5px !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scrollbar-width: none;
+    padding-bottom: 2px !important;
+  }
+  .ember-business-shell > aside nav::-webkit-scrollbar { display: none; }
+  .ember-business-shell > aside nav button {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-height: 34px !important;
+    padding: 7px 10px !important;
+    white-space: nowrap !important;
+    font-size: 10px !important;
+  }
+  .ember-business-shell > aside > div:last-child {
+    display: none !important;
+  }
+  .ember-business-shell > main {
+    padding-top: 0 !important;
+  }
+  .ember-business-shell > main > header {
+    top: 0 !important;
+  }
+  .ember-business-shell .ember-overview-metrics > div {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    text-align: center !important;
+  }
+  .ember-business-shell .ember-overview-metrics > div > * {
+    width: 100%;
+    text-align: center !important;
+  }
+}
