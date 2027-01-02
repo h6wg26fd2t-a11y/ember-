@@ -64,3 +64,13 @@
 .ember-business-shell main .rounded-2xl,
 .ember-business-shell main .rounded-xl:hover,
 .ember-business-shell main .rounded-2xl:hover { box-shadow: none; }
+
+/* Plans: the Business tier used gold and brown. */
+.ember-business-shell section[class*="b98a55"] {
+  border-color: rgba(139, 180, 147, .38);
+  background: linear-gradient(145deg, #16211a, #0f1210);
+}
+.ember-business-shell [class*="d5ad78"] { color: #a7c3ad; }
+
+/* Keeps the PayPal button frames transparent on dark pages. */
+.paypal-buttons iframe { color-scheme: light; }
