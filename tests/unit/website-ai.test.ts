@@ -43,14 +43,14 @@ describe('Website Studio conversational context', () => {
       ...base,
       conversationHistory: Array.from({ length: 20 }, (_, index) => ({
         role: 'user' as const,
-        content: String(index).padEnd(1200, 'x'),
+        content: ('history-message-' + index + '-').padEnd(1200, 'x'),
       })),
     });
 
-    expect(prompt).toContain('19xxxxxxxx');
-    expect(prompt).toContain('8xxxxxxxx');
-    expect(prompt).not.toContain('7xxxxxxxx');
-    expect(prompt).not.toContain('0xxxxxxxx');
+    expect(prompt).toContain('history-message-19-');
+    expect(prompt).toContain('history-message-8-');
+    expect(prompt).not.toContain('history-message-7-');
+    expect(prompt).not.toContain('history-message-0-');
   });
 
   it('does not trust malformed draft values as structured instructions', () => {
