@@ -9,6 +9,7 @@ import GrowthGuide from './GrowthGuide.tsx';
 import FirstRunExperience from './FirstRunExperience.tsx';
 import BusinessProjectsPanel from './BusinessProjectsPanel.tsx';
 import RevenueChart from './RevenueChart.tsx';
+import RevenueComposition from './RevenueComposition.tsx';
 import OrdersManager from './OrdersManager.tsx';
 import InventoryManager from './InventoryManager.tsx';
 import OrdersInsights from './OrdersInsights.tsx';
@@ -124,6 +125,7 @@ export default function BusinessApp(){
  const products=useMemo(()=>hasMixedCurrencies?[]:Object.entries(sales.reduce<Record<string,number>>((a,s)=>(a[s.product]=(a[s.product]||0)+s.amount,a),{})).sort((a,b)=>b[1]-a[1]),[sales,hasMixedCurrencies]);
  const max=Math.max(1,...products.map(p=>p[1]));
  const analytics=useMemo(()=>calculateSalesAnalytics(sales.map(sale=>({date:sale.date,orderId:sale.orderId,amount:sale.amount,product:sale.product,cost:sale.cost,expenses:sale.expenses})),analyticsRange,Date.now(),hasMixedCurrencies),[sales,hasMixedCurrencies,analyticsRange]);
+ const analytics30=useMemo(()=>calculateSalesAnalytics(sales.map(sale=>({date:sale.date,orderId:sale.orderId,amount:sale.amount,product:sale.product,cost:sale.cost,expenses:sale.expenses})),30,Date.now(),hasMixedCurrencies),[sales,hasMixedCurrencies]);
  const actions=useMemo<Action[]>(()=>hasMixedCurrencies?[{id:'separate-currencies',title:'Separa as vendas por moeda',reason:'O conjunto importado contém mais do que uma moeda. Separa as moedas para obter indicadores comparáveis.',impact:'Importa conjuntos separados por moeda para analisar receita e valor médio de forma fiável.',status:'pending'}]:generateWeeklyActions(sales.map(s=>({orderId:s.orderId,date:s.date,total:s.amount,currency:s.currency,product:s.product}))).map(a=>({id:a.id,title:a.title,reason:a.evidence,impact:a.recommendation,status:actionDecisions[a.id]||'pending'})),[sales,actionDecisions,hasMixedCurrencies]);
  async function refreshAiNextStep(){
   if(!user||aiNextStepLoading)return;
@@ -218,9 +220,24 @@ export default function BusinessApp(){
    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/[.07] pt-3"><span className="text-[9px] text-neutral-600">{aiNextStepUpdatedAt?'Atualizado '+new Date(aiNextStepUpdatedAt).toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'}):'Baseado nos dados disponíveis neste projeto'}</span><button type="button" onClick={()=>{setAiNextStepPrompt('Quero preparar o próximo passo recomendado pela EMBER. Usa esta análise como contexto:\n\n'+aiNextStep+'\n\nTransforma-a numa ação concreta dentro das ferramentas disponíveis. Mostra-me o que vais alterar ou criar e pede a minha aprovação antes de qualquer ação externa ou publicação. Se for uma alteração ao website, prepara-a como rascunho para eu rever na pré-visualização.');setSection('EMBER AI')}} className="inline-flex items-center gap-2 rounded-lg bg-[#dbe7dc] px-3.5 py-2.5 text-[10px] font-semibold text-[#111713] transition hover:bg-white">Preparar este passo <ArrowUpRight size={12}/></button></div>
   </section>
   <div className="ember-overview-metrics">
-   <div><div className="text-[9px] font-medium uppercase tracking-[.18em] text-[#829087]">Encomendas</div><div className="mt-2 text-[25px] font-medium tracking-[-.05em] text-[#edf2ed]">{orders}</div></div>
-   <div><div className="text-[9px] font-medium uppercase tracking-[.18em] text-[#829087]">Valor médio</div><div className="mt-2 text-[25px] font-medium tracking-[-.05em] text-[#edf2ed]">{hasMixedCurrencies?'—':money(aov,currency)}</div></div>
-   <button onClick={()=>setSection('Analytics')} className="ember-overview-analytics inline-flex items-center gap-2 text-[10px] text-[#b4c8b7] transition hover:text-white">Análise completa <ArrowUpRight size={13}/></button>
+   <div><div className="text-[9px] font-medium uppercase tracking-[.18em] text-[#829087]">Encomendas</div><div className="mt-2 text-[25px] font-medium tracking-[-.05em] text-[#edf2ed]">{orders}</div><p className="mt-1 text-[10px] text-neutral-600">No conjunto importado</p></div>
+   <div><div className="text-[9px] font-medium uppercase tracking-[.18em] text-[#829087]">Valor médio</div><div className="mt-2 text-[25px] font-medium tracking-[-.05em] text-[#edf2ed]">{hasMixedCurrencies?'—':money(aov,currency)}</div><p className="mt-1 text-[10px] text-neutral-600">Por encomenda</p></div>
+   <div><div className="text-[9px] font-medium uppercase tracking-[.18em] text-[#829087]">Projetos</div><div className="mt-2 text-[25px] font-medium tracking-[-.05em] text-[#edf2ed]">{businessProjects.length}</div><p className="mt-1 text-[10px] text-neutral-600">No teu espaço de trabalho</p></div>
+   <button onClick={()=>setSection('Analytics')} className="ember-overview-analytics inline-flex items-center gap-2 text-[10px] text-[#e5a09a] transition hover:text-white">Análise completa <ArrowUpRight size={13}/></button>
+  </div>
+  <div className="mt-5 grid min-w-0 gap-4 xl:grid-cols-[1.35fr_.85fr]">
+   <RevenueChart points={analytics30.weeks} currency={currency}/>
+   <RevenueComposition items={analytics30.topProducts} currency={currency}/>
+  </div>
+  <div className="mt-5 grid gap-4 xl:grid-cols-[1.05fr_.95fr]">
+   <section className="ember-glass-panel rounded-2xl p-5 sm:p-6">
+    <div className="flex items-center justify-between gap-3"><div><p className="text-[9px] font-semibold uppercase tracking-[.2em] text-[#e18a82]">Atividade recente</p><h2 className="mt-2 text-base font-medium text-white">Últimas encomendas</h2></div><button onClick={()=>setSection('Orders')} className="text-[10px] text-neutral-400 hover:text-white">Ver todas <ArrowUpRight size={12} className="ml-1 inline"/></button></div>
+    {sales.length ? <div className="mt-4 divide-y divide-white/[.06]">{[...sales].sort((a,b)=>Date.parse(b.date)-Date.parse(a.date)).slice(0,4).map(sale=><div key={sale.orderId} className="flex items-center gap-3 py-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/[.08] bg-white/[.035] text-[#e18a82]"><ShoppingBag size={15}/></span><div className="min-w-0 flex-1"><p className="truncate text-[11px] font-medium text-neutral-200">{sale.product||'Encomenda'}</p><p className="mt-1 text-[9px] text-neutral-600">{sale.orderId} · {new Date(sale.date).toLocaleDateString('pt-PT')}</p></div><span className="shrink-0 text-[11px] font-medium tabular-nums text-neutral-200">{money(sale.amount,sale.currency)}</span></div>)}</div> : <div className="mt-4 rounded-xl border border-dashed border-white/10 px-4 py-8 text-center"><p className="text-xs text-neutral-300">A atividade aparecerá aqui</p><p className="mt-2 text-[10px] text-neutral-600">Importa vendas para acompanhar as encomendas recentes.</p></div>}
+   </section>
+   <section className="ember-glass-panel rounded-2xl p-5 sm:p-6">
+    <div className="flex items-center justify-between gap-3"><div><p className="text-[9px] font-semibold uppercase tracking-[.2em] text-[#e18a82]">Espaço de trabalho</p><h2 className="mt-2 text-base font-medium text-white">Os teus projetos</h2></div><button onClick={()=>setSection('Lojas')} className="text-[10px] text-neutral-400 hover:text-white">Gerir <ArrowUpRight size={12} className="ml-1 inline"/></button></div>
+    {businessProjects.length ? <div className="mt-4 space-y-2">{businessProjects.slice(0,3).map((project:any,index:number)=><button key={project.id||project.name||index} onClick={()=>{setActiveProjectId(project.id||'');setSection('Lojas')}} className="flex w-full items-center gap-3 rounded-xl border border-white/[.07] bg-white/[.025] p-3 text-left transition hover:border-[#e87970]/25 hover:bg-white/[.045]"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#e87970]/[.10] text-[#e18a82]"><Globe2 size={15}/></span><span className="min-w-0 flex-1"><span className="block truncate text-[11px] font-medium text-neutral-200">{project.name||'Projeto sem nome'}</span><span className="mt-1 block text-[9px] text-neutral-600">Projeto de negócio</span></span><ArrowUpRight size={13} className="text-neutral-600"/></button>)}</div> : <div className="mt-4 rounded-xl border border-dashed border-white/10 px-4 py-8 text-center"><p className="text-xs text-neutral-300">Ainda não criaste projetos</p><p className="mt-2 text-[10px] text-neutral-600">Cria uma loja ou projeto para organizar o teu negócio.</p><button onClick={()=>setSection('Lojas')} className="mt-3 rounded-lg border border-[#e87970]/25 px-3 py-2 text-[10px] text-[#eaa29c]">Criar projeto</button></div>}
+   </section>
   </div>
   
 
