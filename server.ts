@@ -56,6 +56,7 @@ import { normalizeStoreUrl, encryptStoreCredentials, decryptStoreCredentials, te
 import { Pool } from 'pg';
 import { createSnapshotSync, loadUpload, restoreSnapshot, saveUpload, type Queryable } from './server/pgPersistence.ts';
 import { generateWebsiteCopy } from './server/websiteAi.ts';
+import { generateBusinessAdCopy } from './server/businessMarketing.ts';
 import { diagnoseGeminiConnection, hasGeminiApiKey, replyAsBusinessAI, replyAsStoreSupportAI } from './server/businessAi.ts';
 import {
   canManageMember,
@@ -1699,6 +1700,8 @@ app.get('/api/business/backup', requireAuth, (req: AuthedRequest, res) => {
     sales: store.db.businessSales.filter((item) => item.workspaceId === workspaceId),
     automations: store.db.businessAutomations.filter((item) => item.workspaceId === workspaceId),
     websiteDrafts: store.db.businessWebsiteDrafts.filter((item) => item.workspaceId === workspaceId),
+    marketingDrafts: store.db.businessMarketingDrafts.filter((item) => item.workspaceId === workspaceId),
+    aiConversations: store.db.businessAiConversations.filter((item) => item.workspaceId === workspaceId),
     orders: store.db.businessOrders.filter((item) => item.workspaceId === workspaceId),
     integrations: store.db.businessIntegrations.filter((item) => item.workspaceId === workspaceId).map(({ encryptedCredentials: _secret, ...integration }) => integration),
     limitations: [
@@ -1932,7 +1935,7 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
     order.workspaceId === workspace.id && (!websiteRecord?.publishedSlug || order.siteSlug === websiteRecord.publishedSlug)
   );
   const commerceContext = buildBusinessAICommerceContext(
-    rows.map((row) => ({ orderId: row.orderId, date: row.date, total: Number(row.total || 0), currency: row.currency || 'EUR', product: row.product })),
+    rows.map((row) => ({ orderId: row.orderId, date: row.date, total: Number(row.total || 0), currency: row.currency || 'EUR', product: row.product, cost: row.cost, expenses: row.expenses })),
     websiteOrders.map((order) => order.status)
   );
   const readDraftText = (value: unknown, max = 180): string =>
@@ -2079,6 +2082,13 @@ app.post('/api/business/website/generate', requireAuth, (req: AuthedRequest, res
     currentDescription: typeof brief.currentDescription === 'string' ? brief.currentDescription.trim().slice(0, 350) : '',
     editInstruction: typeof brief.editInstruction === 'string' ? brief.editInstruction.trim().slice(0, 1200) : '',
     userPrompt: typeof brief.userPrompt === 'string' ? brief.userPrompt.trim().slice(0, 1500) : '',
+    conversationHistory: Array.isArray(brief.conversationHistory) ? brief.conversationHistory.slice(-12).flatMap((item: unknown) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+      const message = item as Record<string, unknown>;
+      if ((message.role !== 'user' && message.role !== 'assistant') || typeof message.content !== 'string') return [];
+      const content = message.content.trim().slice(0, 900);
+      return content ? [{ role: message.role, content }] : [];
+    }) : [],
   };
   if (!bounded.brand || !bounded.category || !bounded.offer) {
     return res.status(400).json({ error: 'Preenche a marca, o tipo de negócio e a oferta antes de gerar.' });
@@ -2094,6 +2104,110 @@ app.post('/api/business/website/generate', requireAuth, (req: AuthedRequest, res
 });
 
 // ========================
+// EMBER BUSINESS MARKETING
+// ========================
+const businessAdCopyLimiter = limiters.create({ max: 12, windowMs: 60_000 });
+app.post('/api/business/ads/copy/generate', requireAuth, async (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  if (!access.membership || !['owner', 'admin'].includes(access.membership.role)) {
+    return res.status(403).json({ error: 'Só o proprietário ou um administrador pode criar campanhas.' });
+  }
+  const limit = businessAdCopyLimiter.check('business-ad-copy:' + req.user!.id);
+  setRateLimitHeaders(res, limit);
+  if (!limit.allowed) return res.status(429).json({ error: 'Atingiste o limite de textos publicitários. Aguarda um minuto.' });
+  const raw = req.body?.brief;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return res.status(400).json({ error: 'Indica o briefing da campanha.' });
+  const goal = raw.goal;
+  if (!['sales', 'traffic', 'awareness'].includes(String(goal))) return res.status(400).json({ error: 'Objetivo de campanha inválido.' });
+  const brief = {
+    businessName: typeof raw.businessName === 'string' ? raw.businessName.trim().slice(0, 80) : access.workspace.name,
+    product: typeof raw.product === 'string' ? raw.product.trim().slice(0, 140) : '',
+    audience: typeof raw.audience === 'string' ? raw.audience.trim().slice(0, 180) : '',
+    offer: typeof raw.offer === 'string' ? raw.offer.trim().slice(0, 180) : '',
+    goal: goal as 'sales' | 'traffic' | 'awareness',
+    platform: typeof raw.platform === 'string' ? raw.platform.trim().slice(0, 80) : 'Instagram e Facebook',
+    tone: typeof raw.tone === 'string' ? raw.tone.trim().slice(0, 80) : 'Premium e direto',
+  };
+  if (!brief.product) return res.status(400).json({ error: 'Indica o produto ou serviço que queres promover.' });
+  try {
+    const copy = await generateBusinessAdCopy(brief);
+    return res.json({ copy, provider: 'gemini' });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : '';
+    if (code === 'AI_NOT_CONFIGURED') return res.status(503).json({ error: 'A geração de texto por IA não está configurada neste servidor.' });
+    if (code === 'AI_INVALID_RESPONSE') return res.status(502).json({ error: 'A IA devolveu um anúncio inválido. Tenta novamente.' });
+    const details = error && typeof error === 'object' ? error as { status?: unknown; code?: unknown; message?: unknown } : {};
+    const status = Number(details.status ?? details.code ?? 0);
+    if (status === 429) return res.status(503).json({ error: 'O Gemini atingiu o limite de utilização. Tenta novamente mais tarde.' });
+    return res.status(502).json({ error: 'Não foi possível gerar o anúncio neste momento. Tenta novamente.' });
+  }
+});
+
+app.get('/api/business/marketing/draft', requireAuth, (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  const resolved = resolveBusinessProject(access.workspace.id, req.query.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const projectId = resolved.project?.id ?? null;
+  const saved = store.db.businessMarketingDrafts.find((item) =>
+    item.workspaceId === access.workspace!.id && (item.projectId ?? null) === projectId
+  );
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ draft: saved?.draft ?? null, updatedAt: saved?.updatedAt ?? null });
+});
+
+app.put('/api/business/marketing/draft', requireAuth, (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  if (!access.membership || !['owner', 'admin'].includes(access.membership.role)) {
+    return res.status(403).json({ error: 'Só o proprietário ou um administrador pode guardar campanhas.' });
+  }
+  const resolved = resolveBusinessProject(access.workspace.id, req.body?.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const raw = req.body?.draft;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Buffer.byteLength(JSON.stringify(raw), 'utf8') > 30_000) {
+    return res.status(400).json({ error: 'O rascunho da campanha é inválido ou demasiado grande.' });
+  }
+  const campaign = raw.campaign && typeof raw.campaign === 'object' && !Array.isArray(raw.campaign)
+    ? raw.campaign as Record<string, unknown> : null;
+  const draft = {
+    product: typeof raw.product === 'string' ? raw.product.trim().slice(0, 140) : '',
+    audience: typeof raw.audience === 'string' ? raw.audience.trim().slice(0, 180) : '',
+    offer: typeof raw.offer === 'string' ? raw.offer.trim().slice(0, 180) : '',
+    goal: ['sales', 'traffic', 'awareness'].includes(String(raw.goal)) ? raw.goal : 'sales',
+    platform: typeof raw.platform === 'string' ? raw.platform.trim().slice(0, 80) : 'Instagram e Facebook',
+    tone: typeof raw.tone === 'string' ? raw.tone.trim().slice(0, 80) : 'Premium e direto',
+    campaign: campaign ? {
+      headline: typeof campaign.headline === 'string' ? campaign.headline.trim().slice(0, 70) : '',
+      body: typeof campaign.body === 'string' ? campaign.body.trim().slice(0, 280) : '',
+      cta: typeof campaign.cta === 'string' ? campaign.cta.trim().slice(0, 24) : '',
+      hashtags: Array.isArray(campaign.hashtags) ? campaign.hashtags.slice(0, 8).filter((tag): tag is string => typeof tag === 'string').map((tag) => tag.slice(0, 32)) : [],
+      creativeDirection: typeof campaign.creativeDirection === 'string' ? campaign.creativeDirection.trim().slice(0, 200) : '',
+    } : null,
+    videoBrief: raw.videoBrief && typeof raw.videoBrief === 'object' && !Array.isArray(raw.videoBrief) ? (() => {
+      const video = raw.videoBrief as Record<string, unknown>;
+      return {
+        title: typeof video.title === 'string' ? video.title.trim().slice(0, 120) : '',
+        prompt: typeof video.prompt === 'string' ? video.prompt.trim().slice(0, 4000) : '',
+        scenes: Array.isArray(video.scenes) ? video.scenes.slice(0, 8).map((scene) => {
+          const item = scene && typeof scene === 'object' && !Array.isArray(scene) ? scene as Record<string, unknown> : {};
+          return { time: typeof item.time === 'string' ? item.time.slice(0, 40) : '', visual: typeof item.visual === 'string' ? item.visual.slice(0, 300) : '', voice: typeof item.voice === 'string' ? item.voice.slice(0, 240) : '' };
+        }) : [],
+      };
+    })() : null,
+  };
+  const projectId = resolved.project?.id ?? null;
+  const existing = store.db.businessMarketingDrafts.find((item) =>
+    item.workspaceId === access.workspace!.id && (item.projectId ?? null) === projectId
+  );
+  const record = { workspaceId: access.workspace.id, projectId, updatedBy: req.user!.id, updatedAt: new Date().toISOString(), draft };
+  if (existing) Object.assign(existing, record);
+  else store.db.businessMarketingDrafts.push(record);
+  store.scheduleSave();
+  return res.json({ ok: true, updatedAt: record.updatedAt });
+});
+
 // EMBER BUSINESS AI VIDEO ADS
 // ========================
 const businessVideoAdLimiter = limiters.create({ max: 2, windowMs: 10 * 60_000 });
@@ -2332,7 +2446,10 @@ function renderPublishedBusinessWebsite(draft: Record<string, unknown>, siteSlug
     const p = raw as Record<string, unknown>;
     const image = safeImageUrl(p.imageUrl) || imageUrls[index % imageUrls.length];
     let productUrl = ''; try { const parsed = new URL(String(p.productUrl || '')); if (parsed.protocol === 'https:') productUrl = parsed.href; } catch { /* Ignore invalid product links. */ }
-    return '<article class="product" data-product-index="' + index + '"><div class="product-image" role="img" aria-label="Imagem ilustrativa de ' + websiteEscape(p.name) + '" style="background-image:linear-gradient(145deg,rgba(20,18,15,.03),rgba(20,18,15,.14)),url(&quot;' + websiteEscape(image) + '&quot;)"></div><h3>' + websiteEscape(p.name) + '</h3><p>' + websiteEscape(p.description) + '</p><strong>' + websiteEscape(p.price) + '</strong><button class="add-cart" type="button" data-add-cart>Adicionar ao carrinho</button>' + (productUrl ? '<a class="buy-link" href="' + websiteEscape(productUrl) + '" target="_blank" rel="noopener noreferrer">Ver produto ↗</a>' : '') + '</article>';
+    const stock = typeof p.stock === 'number' && Number.isInteger(p.stock) && p.stock >= 0 ? p.stock : null;
+    const stockLabel = stock === null ? '' : '<small class="stock">' + (stock === 0 ? 'Esgotado' : stock + ' em stock') + '</small>';
+    const addButton = stock === 0 ? '<button class="add-cart" type="button" disabled>Esgotado</button>' : '<button class="add-cart" type="button" data-add-cart>Adicionar ao carrinho</button>';
+    return '<article class="product" data-product-index="' + index + '"' + (stock === null ? '' : ' data-stock="' + stock + '"') + '><div class="product-image" role="img" aria-label="Imagem ilustrativa de ' + websiteEscape(p.name) + '" style="background-image:linear-gradient(145deg,rgba(20,18,15,.03),rgba(20,18,15,.14)),url(&quot;' + websiteEscape(image) + '&quot;)"></div><h3>' + websiteEscape(p.name) + '</h3><p>' + websiteEscape(p.description) + '</p><strong>' + websiteEscape(p.price) + '</strong>' + stockLabel + addButton + (productUrl ? '<a class="buy-link" href="' + websiteEscape(productUrl) + '" target="_blank" rel="noopener noreferrer">Ver produto ↗</a>' : '') + '</article>';
   }).join('') : '';
   const generatedSections = Array.isArray(draft.generatedSections) ? draft.generatedSections.slice(0, 2).map((raw, index) => { const section = raw as Record<string, unknown>; return '<section class="section generated-section style-' + (["editorial","highlight","minimal"].includes(String(section.style)) ? String(section.style) : "minimal") + '" id="destaque-' + (index + 1) + '"><small>' + websiteEscape(section.eyebrow) + '</small><h2>' + websiteEscape(section.title) + '</h2><p>' + websiteEscape(section.body) + '</p></section>'; }).join('') : '';
   const about = draft.showAbout === false ? '' : '<section class="section" id="sobre"><small>SOBRE O NEGÓCIO</small><h2>' + aboutHeadline + '</h2><p>' + aboutDescription + '</p></section>';
@@ -2421,7 +2538,7 @@ function renderPublishedBusinessWebsite(draft: Record<string, unknown>, siteSlug
 })();
 </script>`;
 
-  return '<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="' + seoDescription + '"><meta name="theme-color" content="' + accent + '"><link rel="canonical" href="' + websiteEscape(canonicalUrl) + '"><meta property="og:type" content="website"><meta property="og:url" content="' + websiteEscape(canonicalUrl) + '"><meta property="og:site_name" content="' + brand + '"><meta property="og:title" content="' + seoTitle + '"><meta property="og:description" content="' + seoDescription + '"><meta property="og:image" content="' + websiteEscape(socialImageUrl) + '"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="' + seoTitle + '"><meta name="twitter:description" content="' + seoDescription + '"><title>' + seoTitle + '</title><style>*{box-sizing:border-box}body{margin:0;background:#f4f1eb;color:#171613;font-family:Inter,Arial,sans-serif}header{height:76px;padding:0 7vw;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #dedbd4}header strong{letter-spacing:.18em;font-size:13px}nav{display:flex;gap:26px;font-size:11px;letter-spacing:.12em}nav a{color:#68645d;text-decoration:none}main{max-width:1180px;margin:auto;padding:80px 7vw}.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:8vw;align-items:center;min-height:440px}.hero.layout-centered{grid-template-columns:1fr;text-align:center;gap:30px}.hero.layout-centered .hero-copy{max-width:760px;margin:auto}.hero.layout-centered .hero p{margin-left:auto;margin-right:auto}.hero.layout-centered>.visual{width:min(100%,900px);margin:auto}.hero.layout-image-first{grid-template-columns:.9fr 1.1fr}.hero.layout-image-first>.visual{grid-column:1;grid-row:1}.hero.layout-image-first>.hero-copy{grid-column:2;grid-row:1}.eyebrow,small{font-size:10px;letter-spacing:.28em;color:#777168}.hero h1{font-size:clamp(42px,6vw,76px);line-height:1.02;letter-spacing:-.055em;font-weight:500;max-width:680px;margin:24px 0}.hero p,.section p{color:#68645d;line-height:1.8;max-width:440px}.cta{display:inline-block;margin-top:24px;background:' + accent + ';color:white;padding:16px 25px;text-decoration:none;font-size:11px;letter-spacing:.12em}.visual{background:linear-gradient(145deg,rgba(20,18,15,.08),rgba(20,18,15,.28)),url(&quot;' + websiteEscape(heroImage || imageUrls[0]) + '&quot;) center/cover;min-height:390px;box-shadow:0 25px 70px rgba(0,0,0,.12)}.section{padding:60px 0;border-top:1px solid #dedbd4}.generated-section.style-editorial{padding:76px 5vw;background:#ebe6dc}.generated-section.style-highlight{padding:64px 5vw;background:#171613;color:#fff;border-radius:4px}.generated-section.style-highlight p,.generated-section.style-highlight small{color:#d1c9bb}.generated-section.style-minimal{max-width:760px;margin:0 auto}.section h2{font-size:28px;font-weight:500}.products{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}.product-image{aspect-ratio:4/3;background-position:center;background-size:cover;margin-bottom:18px}.product h3{font-size:15px;font-weight:500}.product p{font-size:12px;line-height:1.6;color:#777}.product strong{font-size:12px}.add-cart{display:block;width:100%;margin-top:14px;padding:12px 14px;border:0;background:'+accent+';color:#fff;font-size:10px;letter-spacing:.08em;cursor:pointer}.cart-panel{display:none;margin-top:30px;padding:24px;background:#fff;border:1px solid #dedbd4}.cart-panel.open{display:block}.cart-row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #eee;font-size:12px}.cart-actions{display:flex;align-items:center;gap:10px;margin-top:18px;flex-wrap:wrap}.cart-actions button{padding:10px 14px;background:#dedbd4;color:#171613;border:0;font-size:10px;cursor:pointer}.order-form{display:grid;gap:12px;margin-top:24px;padding-top:20px;border-top:1px solid #dedbd4}.order-form h3{font-size:14px;font-weight:500}.order-form label{display:grid;gap:6px;font-size:11px;color:#68645d}.order-form input,.order-form textarea{width:100%;padding:12px;border:1px solid #dedbd4;background:#faf9f6;color:#171613;font:inherit;font-size:12px}.order-form textarea{min-height:72px;resize:vertical}.order-form>button{padding:14px 18px;border:0;background:'+accent+';color:#fff;border:0;text-decoration:none;font-size:10px;cursor:pointer}.buy-link{display:inline-block;margin-top:14px;padding:10px 14px;background:'+accent+';color:#fff;text-decoration:none;font-size:10px;letter-spacing:.08em}.order-form>button{color:#fff;cursor:pointer}footer{padding:32px 7vw;border-top:1px solid #dedbd4;color:#777;font-size:11px}@media(max-width:700px){.hero.layout-image-first{grid-template-columns:1fr}.hero.layout-image-first>.visual,.hero.layout-image-first>.hero-copy{grid-column:1;grid-row:auto}header{padding:0 22px}nav{gap:12px;font-size:9px}.hero{grid-template-columns:1fr;padding-top:35px;gap:35px}.products{grid-template-columns:1fr 1fr}main{padding:45px 22px}}@media(max-width:430px){.products{grid-template-columns:1fr}}'+animationCss+motionSafety+'</style></head><body><header><strong>' + brand.toUpperCase() + '</strong><nav>' + (products ? '<a href="#colecao">COLEÇÃO</a>' : '') + (draft.showAbout === false ? '' : '<a href="#sobre">SOBRE</a>') + (draft.showContact === false ? '' : '<a href="#contacto">CONTACTO</a>') + '</nav></header><main id="topo"><section class="hero layout-' + heroLayout + '"><div class="hero-copy"><div class="eyebrow">' + category.toUpperCase() + '</div><h1>' + headline + '</h1><p>' + description + '</p><a class="cta" href="' + ctaTarget + '">' + cta + '</a></div><div class="visual" role="img" aria-label="Imagem editorial da marca"' + (heroImage ? ' style="background-image:url(&quot;' + websiteEscape(heroImage) + '&quot;);background-position:' + heroImagePosition + '"' : '') + '></div></section>' + (products ? '<section class="section" id="colecao"><small>SELEÇÃO</small><h2>' + productSectionHeadline + '</h2><div class="products">' + products + '</div><div class="cart-panel" id="ember-cart" aria-live="polite"><h2>O teu carrinho</h2><p id="cart-empty">Ainda não adicionaste produtos.</p><div id="cart-items"></div><div class="cart-actions"><span id="cart-count">0 artigos</span><button type="button" id="cart-clear">Limpar carrinho</button></div><form id="cart-order" data-order-endpoint="/api/public/sites/' + websiteEscape(siteSlug) + '/orders" class="order-form"><h3>Dados para a encomenda</h3><label>Nome completo<input name="customerName" autocomplete="name" required maxlength="100" placeholder="O teu nome"></label><label>Email<input name="customerEmail" type="email" autocomplete="email" required maxlength="160" placeholder="nome@email.com"></label><label>Telefone (opcional)<input name="customerPhone" type="tel" autocomplete="tel" maxlength="40" placeholder="+351…"></label><label>Morada de entrega<textarea name="customerAddress" autocomplete="street-address" required maxlength="500" placeholder="Rua, código postal e localidade"></textarea></label><label>Observações (opcional)<textarea name="customerNote" maxlength="500" placeholder="Detalhes adicionais"></textarea></label><button type="submit">Enviar encomenda</button><p id="order-feedback" role="status">O pedido ficará registado na loja. O pagamento e a entrega são combinados diretamente com o negócio.</p></form></div></section>' : '') + generatedSections + (draft.valueHeadline || draft.closingHeadline ? '<section class="section" id="experiencia"><small>A EXPERIÊNCIA</small><h2>' + valueHeadline + '</h2><p>' + valueDescription + '</p><div style="margin-top:32px;padding:32px;background:' + accent + ';color:#fff"><h2 style="color:#fff">' + closingHeadline + '</h2><p style="color:rgba(255,255,255,.82)">' + closingDescription + '</p></div></section>' : '') + about + contact + '</main><footer>© ' + new Date().getFullYear() + ' ' + brand + ' · Todos os direitos reservados.</footer>' + (products ? '<script>(function(){const cart={};const panel=document.getElementById("ember-cart"),items=document.getElementById("cart-items"),empty=document.getElementById("cart-empty"),count=document.getElementById("cart-count"),order=document.getElementById("cart-order");function render(){items.textContent="";let total=0;Object.keys(cart).forEach(function(key){const card=document.querySelector("[data-product-index=\\\""+key+"\\\"]");if(!card)return;const row=document.createElement("div");row.className="cart-row";const label=document.createElement("span");label.textContent=card.querySelector("h3").textContent+" × "+cart[key];const remove=document.createElement("button");remove.type="button";remove.textContent="−";remove.setAttribute("aria-label","Remover uma unidade");remove.addEventListener("click",function(){cart[key]--;if(cart[key]<=0)delete cart[key];render();});const add=document.createElement("button");add.type="button";add.textContent="+";add.setAttribute("aria-label","Adicionar uma unidade");add.addEventListener("click",function(){if(cart[key]>=20){const feedback=document.getElementById("order-feedback");feedback.textContent="O limite é de 20 unidades por produto.";return;}cart[key]++;render();});row.append(label,remove,add);items.appendChild(row);total+=cart[key];});empty.hidden=total>0;count.textContent=total+(total===1?" artigo":" artigos");const lines=Object.keys(cart).map(function(key){const card=document.querySelector("[data-product-index=\\\""+key+"\\\"]");return card.querySelector("h3").textContent+" — quantidade: "+cart[key]+" — preço indicado: "+card.querySelector("strong").textContent;});order.dataset.items=lines.join("\\n");panel.classList.toggle("open",total>0);}document.querySelectorAll("[data-add-cart]").forEach(function(button){button.addEventListener("click",function(){const key=button.closest("[data-product-index]").getAttribute("data-product-index");if((cart[key]||0)>=20){document.getElementById("order-feedback").textContent="O limite é de 20 unidades por produto.";return;}cart[key]=(cart[key]||0)+1;render();panel.scrollIntoView({behavior:"smooth",block:"nearest"});});});order.addEventListener("submit",async function(event){event.preventDefault();if(!Object.keys(cart).length)return;const data=new FormData(order),button=order.querySelector("button[type=submit]"),feedback=document.getElementById("order-feedback");button.disabled=true;button.textContent="A enviar…";feedback.textContent="A registar a tua encomenda…";try{const response=await fetch(order.dataset.orderEndpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({customer:{name:data.get("customerName"),email:data.get("customerEmail"),phone:data.get("customerPhone"),address:data.get("customerAddress"),note:data.get("customerNote")},items:Object.keys(cart).map(function(key){return {productIndex:Number(key),quantity:cart[key]};})})});const result=await response.json().catch(function(){return {};});if(!response.ok)throw new Error(result.error||"Não foi possível registar a encomenda.");feedback.textContent="Encomenda registada com sucesso. Referência: "+result.reference+". A loja irá tratar do teu pedido.";order.reset();Object.keys(cart).forEach(function(key){delete cart[key];});render();}catch(error){feedback.textContent=error instanceof Error?error.message:"Não foi possível registar a encomenda. Tenta novamente.";}finally{button.disabled=false;button.textContent="Enviar encomenda";}});document.getElementById("cart-clear").addEventListener("click",function(){Object.keys(cart).forEach(function(key){delete cart[key];});render();});})();</script>' : '') + '<div id="ember-public-translate" style="display:none"></div><script>(function(){var supported=["en","es","fr","de","it","nl","pl","sv","da","no","fi","ro","el","tr","uk","ru","ar","hi","ja","ko","zh-CN","id","th","vi","cs","hu","he","hr","sk","bg"];var prefs=navigator.languages||[navigator.language||"pt"];var target="pt";for(var i=0;i<prefs.length;i++){var raw=String(prefs[i]||"").toLowerCase();var code=raw.indexOf("zh")===0?"zh-CN":raw.split("-")[0];if(code==="pt"){target="pt";break;}if(supported.indexOf(code)>=0){target=code;break;}}if(target==="pt")return;document.cookie="googtrans=/pt/"+target+";path=/;max-age=31536000;SameSite=Lax";window.emberPublicTranslateInit=function(){if(window.google&&window.google.translate){new window.google.translate.TranslateElement({pageLanguage:"pt",includedLanguages:supported.join(","),autoDisplay:false}, "ember-public-translate");}};var script=document.createElement("script");script.src="https://translate.google.com/translate_a/element.js?cb=emberPublicTranslateInit";script.async=true;document.head.appendChild(script);})();</script>' + supportWidget + '</body></html>';
+  return '<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="' + seoDescription + '"><meta name="theme-color" content="' + accent + '"><link rel="canonical" href="' + websiteEscape(canonicalUrl) + '"><meta property="og:type" content="website"><meta property="og:url" content="' + websiteEscape(canonicalUrl) + '"><meta property="og:site_name" content="' + brand + '"><meta property="og:title" content="' + seoTitle + '"><meta property="og:description" content="' + seoDescription + '"><meta property="og:image" content="' + websiteEscape(socialImageUrl) + '"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="' + seoTitle + '"><meta name="twitter:description" content="' + seoDescription + '"><title>' + seoTitle + '</title><style>*{box-sizing:border-box}body{margin:0;background:#f4f1eb;color:#171613;font-family:Inter,Arial,sans-serif}header{height:76px;padding:0 7vw;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #dedbd4}header strong{letter-spacing:.18em;font-size:13px}nav{display:flex;gap:26px;font-size:11px;letter-spacing:.12em}nav a{color:#68645d;text-decoration:none}main{max-width:1180px;margin:auto;padding:80px 7vw}.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:8vw;align-items:center;min-height:440px}.hero.layout-centered{grid-template-columns:1fr;text-align:center;gap:30px}.hero.layout-centered .hero-copy{max-width:760px;margin:auto}.hero.layout-centered .hero p{margin-left:auto;margin-right:auto}.hero.layout-centered>.visual{width:min(100%,900px);margin:auto}.hero.layout-image-first{grid-template-columns:.9fr 1.1fr}.hero.layout-image-first>.visual{grid-column:1;grid-row:1}.hero.layout-image-first>.hero-copy{grid-column:2;grid-row:1}.eyebrow,small{font-size:10px;letter-spacing:.28em;color:#777168}.hero h1{font-size:clamp(42px,6vw,76px);line-height:1.02;letter-spacing:-.055em;font-weight:500;max-width:680px;margin:24px 0}.hero p,.section p{color:#68645d;line-height:1.8;max-width:440px}.cta{display:inline-block;margin-top:24px;background:' + accent + ';color:white;padding:16px 25px;text-decoration:none;font-size:11px;letter-spacing:.12em}.visual{background:linear-gradient(145deg,rgba(20,18,15,.08),rgba(20,18,15,.28)),url(&quot;' + websiteEscape(heroImage || imageUrls[0]) + '&quot;) center/cover;min-height:390px;box-shadow:0 25px 70px rgba(0,0,0,.12)}.section{padding:60px 0;border-top:1px solid #dedbd4}.generated-section.style-editorial{padding:76px 5vw;background:#ebe6dc}.generated-section.style-highlight{padding:64px 5vw;background:#171613;color:#fff;border-radius:4px}.generated-section.style-highlight p,.generated-section.style-highlight small{color:#d1c9bb}.generated-section.style-minimal{max-width:760px;margin:0 auto}.section h2{font-size:28px;font-weight:500}.products{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}.product-image{aspect-ratio:4/3;background-position:center;background-size:cover;margin-bottom:18px}.product h3{font-size:15px;font-weight:500}.product p{font-size:12px;line-height:1.6;color:#777}.product strong{font-size:12px}.add-cart{display:block;width:100%;margin-top:14px;padding:12px 14px;border:0;background:'+accent+';color:#fff;font-size:10px;letter-spacing:.08em;cursor:pointer}.cart-panel{display:none;margin-top:30px;padding:24px;background:#fff;border:1px solid #dedbd4}.cart-panel.open{display:block}.cart-row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #eee;font-size:12px}.cart-actions{display:flex;align-items:center;gap:10px;margin-top:18px;flex-wrap:wrap}.cart-actions button{padding:10px 14px;background:#dedbd4;color:#171613;border:0;font-size:10px;cursor:pointer}.order-form{display:grid;gap:12px;margin-top:24px;padding-top:20px;border-top:1px solid #dedbd4}.order-form h3{font-size:14px;font-weight:500}.order-form label{display:grid;gap:6px;font-size:11px;color:#68645d}.order-form input,.order-form textarea{width:100%;padding:12px;border:1px solid #dedbd4;background:#faf9f6;color:#171613;font:inherit;font-size:12px}.order-form textarea{min-height:72px;resize:vertical}.order-form>button{padding:14px 18px;border:0;background:'+accent+';color:#fff;border:0;text-decoration:none;font-size:10px;cursor:pointer}.buy-link{display:inline-block;margin-top:14px;padding:10px 14px;background:'+accent+';color:#fff;text-decoration:none;font-size:10px;letter-spacing:.08em}.order-form>button{color:#fff;cursor:pointer}footer{padding:32px 7vw;border-top:1px solid #dedbd4;color:#777;font-size:11px}@media(max-width:700px){.hero.layout-image-first{grid-template-columns:1fr}.hero.layout-image-first>.visual,.hero.layout-image-first>.hero-copy{grid-column:1;grid-row:auto}header{padding:0 22px}nav{gap:12px;font-size:9px}.hero{grid-template-columns:1fr;padding-top:35px;gap:35px}.products{grid-template-columns:1fr 1fr}main{padding:45px 22px}}@media(max-width:430px){.products{grid-template-columns:1fr}}'+animationCss+motionSafety+'</style></head><body><header><strong>' + brand.toUpperCase() + '</strong><nav>' + (products ? '<a href="#colecao">COLEÇÃO</a>' : '') + (draft.showAbout === false ? '' : '<a href="#sobre">SOBRE</a>') + (draft.showContact === false ? '' : '<a href="#contacto">CONTACTO</a>') + '</nav></header><main id="topo"><section class="hero layout-' + heroLayout + '"><div class="hero-copy"><div class="eyebrow">' + category.toUpperCase() + '</div><h1>' + headline + '</h1><p>' + description + '</p><a class="cta" href="' + ctaTarget + '">' + cta + '</a></div><div class="visual" role="img" aria-label="Imagem editorial da marca"' + (heroImage ? ' style="background-image:url(&quot;' + websiteEscape(heroImage) + '&quot;);background-position:' + heroImagePosition + '"' : '') + '></div></section>' + (products ? '<section class="section" id="colecao"><small>SELEÇÃO</small><h2>' + productSectionHeadline + '</h2><div class="products">' + products + '</div><div class="cart-panel" id="ember-cart" aria-live="polite"><h2>O teu carrinho</h2><p id="cart-empty">Ainda não adicionaste produtos.</p><div id="cart-items"></div><div class="cart-actions"><span id="cart-count">0 artigos</span><button type="button" id="cart-clear">Limpar carrinho</button></div><form id="cart-order" data-order-endpoint="/api/public/sites/' + websiteEscape(siteSlug) + '/orders" class="order-form"><h3>Dados para a encomenda</h3><label>Nome completo<input name="customerName" autocomplete="name" required maxlength="100" placeholder="O teu nome"></label><label>Email<input name="customerEmail" type="email" autocomplete="email" required maxlength="160" placeholder="nome@email.com"></label><label>Telefone (opcional)<input name="customerPhone" type="tel" autocomplete="tel" maxlength="40" placeholder="+351…"></label><label>Morada de entrega<textarea name="customerAddress" autocomplete="street-address" required maxlength="500" placeholder="Rua, código postal e localidade"></textarea></label><label>Observações (opcional)<textarea name="customerNote" maxlength="500" placeholder="Detalhes adicionais"></textarea></label><button type="submit">Enviar encomenda</button><p id="order-feedback" role="status">O pedido ficará registado na loja. O pagamento e a entrega são combinados diretamente com o negócio.</p></form></div></section>' : '') + generatedSections + (draft.valueHeadline || draft.closingHeadline ? '<section class="section" id="experiencia"><small>A EXPERIÊNCIA</small><h2>' + valueHeadline + '</h2><p>' + valueDescription + '</p><div style="margin-top:32px;padding:32px;background:' + accent + ';color:#fff"><h2 style="color:#fff">' + closingHeadline + '</h2><p style="color:rgba(255,255,255,.82)">' + closingDescription + '</p></div></section>' : '') + about + contact + '</main><footer>© ' + new Date().getFullYear() + ' ' + brand + ' · Todos os direitos reservados.</footer>' + (products ? '<script>(function(){const cart={};const panel=document.getElementById("ember-cart"),items=document.getElementById("cart-items"),empty=document.getElementById("cart-empty"),count=document.getElementById("cart-count"),order=document.getElementById("cart-order");function render(){items.textContent="";let total=0;Object.keys(cart).forEach(function(key){const card=document.querySelector("[data-product-index=\\\""+key+"\\\"]");if(!card)return;const row=document.createElement("div");row.className="cart-row";const label=document.createElement("span");label.textContent=card.querySelector("h3").textContent+" × "+cart[key];const remove=document.createElement("button");remove.type="button";remove.textContent="−";remove.setAttribute("aria-label","Remover uma unidade");remove.addEventListener("click",function(){cart[key]--;if(cart[key]<=0)delete cart[key];render();});const add=document.createElement("button");add.type="button";add.textContent="+";add.setAttribute("aria-label","Adicionar uma unidade");add.addEventListener("click",function(){const stockValue=card.getAttribute("data-stock");const stock=stockValue===null?null:Number(stockValue);if(cart[key]>=20||(stock!==null&&cart[key]>=stock)){const feedback=document.getElementById("order-feedback");feedback.textContent=stock!==null?"A quantidade máxima disponível é "+stock+" unidades.":"O limite é de 20 unidades por produto.";return;}cart[key]++;render();});row.append(label,remove,add);items.appendChild(row);total+=cart[key];});empty.hidden=total>0;count.textContent=total+(total===1?" artigo":" artigos");const lines=Object.keys(cart).map(function(key){const card=document.querySelector("[data-product-index=\\\""+key+"\\\"]");return card.querySelector("h3").textContent+" — quantidade: "+cart[key]+" — preço indicado: "+card.querySelector("strong").textContent;});order.dataset.items=lines.join("\\n");panel.classList.toggle("open",total>0);}document.querySelectorAll("[data-add-cart]").forEach(function(button){button.addEventListener("click",function(){const key=button.closest("[data-product-index]").getAttribute("data-product-index");const card=button.closest("[data-product-index]");const stockValue=card.getAttribute("data-stock");const stock=stockValue===null?null:Number(stockValue);if((cart[key]||0)>=20||(stock!==null&&(cart[key]||0)>=stock)){document.getElementById("order-feedback").textContent=stock!==null?"A quantidade máxima disponível é "+stock+" unidades.":"O limite é de 20 unidades por produto.";return;}cart[key]=(cart[key]||0)+1;render();panel.scrollIntoView({behavior:"smooth",block:"nearest"});});});order.addEventListener("submit",async function(event){event.preventDefault();if(!Object.keys(cart).length)return;const data=new FormData(order),button=order.querySelector("button[type=submit]"),feedback=document.getElementById("order-feedback");button.disabled=true;button.textContent="A enviar…";feedback.textContent="A registar a tua encomenda…";try{const response=await fetch(order.dataset.orderEndpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({customer:{name:data.get("customerName"),email:data.get("customerEmail"),phone:data.get("customerPhone"),address:data.get("customerAddress"),note:data.get("customerNote")},items:Object.keys(cart).map(function(key){return {productIndex:Number(key),quantity:cart[key]};})})});const result=await response.json().catch(function(){return {};});if(!response.ok)throw new Error(result.error||"Não foi possível registar a encomenda.");feedback.textContent="Encomenda registada com sucesso. Referência: "+result.reference+". A loja irá tratar do teu pedido.";order.reset();Object.keys(cart).forEach(function(key){delete cart[key];});render();}catch(error){feedback.textContent=error instanceof Error?error.message:"Não foi possível registar a encomenda. Tenta novamente.";}finally{button.disabled=false;button.textContent="Enviar encomenda";}});document.getElementById("cart-clear").addEventListener("click",function(){Object.keys(cart).forEach(function(key){delete cart[key];});render();});})();</script>' : '') + '<div id="ember-public-translate" style="display:none"></div><script>(function(){var supported=["en","es","fr","de","it","nl","pl","sv","da","no","fi","ro","el","tr","uk","ru","ar","hi","ja","ko","zh-CN","id","th","vi","cs","hu","he","hr","sk","bg"];var prefs=navigator.languages||[navigator.language||"pt"];var target="pt";for(var i=0;i<prefs.length;i++){var raw=String(prefs[i]||"").toLowerCase();var code=raw.indexOf("zh")===0?"zh-CN":raw.split("-")[0];if(code==="pt"){target="pt";break;}if(supported.indexOf(code)>=0){target=code;break;}}if(target==="pt")return;document.cookie="googtrans=/pt/"+target+";path=/;max-age=31536000;SameSite=Lax";window.emberPublicTranslateInit=function(){if(window.google&&window.google.translate){new window.google.translate.TranslateElement({pageLanguage:"pt",includedLanguages:supported.join(","),autoDisplay:false}, "ember-public-translate");}};var script=document.createElement("script");script.src="https://translate.google.com/translate_a/element.js?cb=emberPublicTranslateInit";script.async=true;document.head.appendChild(script);})();</script>' + supportWidget + '</body></html>';
 }
 app.post('/api/business/website/publish', requireAuth, (req: AuthedRequest, res) => {
   const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
@@ -2582,18 +2699,55 @@ app.post('/api/public/sites/:slug/orders', (req, res) => {
     note: typeof customerRaw?.note === 'string' ? customerRaw.note.trim().slice(0, 500) : '',
   };
   if (customer.name.length < 2 || !validateEmail(customer.email) || customer.address.length < 5) return res.status(400).json({ error: 'Confirma o nome, email e morada de entrega.' });
-  const rawProducts = Array.isArray(published.draft.products) ? published.draft.products.filter((raw) => raw && typeof raw === 'object' && String((raw as Record<string, unknown>).name || '').trim()).slice(0, 8) as Array<Record<string, unknown>> : [];
+  // Orders must always use the exact catalogue snapshot the customer saw, never an unpublished editor draft.
+  const publishedDraft = published.publishedDraft && typeof published.publishedDraft === 'object'
+    ? published.publishedDraft
+    : published.draft;
+  const rawProducts = Array.isArray(publishedDraft.products)
+    ? publishedDraft.products.filter((raw) => raw && typeof raw === 'object' && String((raw as Record<string, unknown>).name || '').trim()).slice(0, 8) as Array<Record<string, unknown>>
+    : [];
   const rawItems = req.body?.items;
   if (!Array.isArray(rawItems) || rawItems.length < 1 || rawItems.length > 8) return res.status(400).json({ error: 'O carrinho está vazio ou é inválido.' });
   const items: Array<{ productName: string; quantity: number; priceLabel: string }> = [];
-  const seen = new Set<number>();
+  const requested = new Map<number, number>();
   for (const raw of rawItems) {
     const productIndex = Number(raw?.productIndex);
     const quantity = Number(raw?.quantity);
-    if (!Number.isInteger(productIndex) || productIndex < 0 || productIndex >= rawProducts.length || !Number.isInteger(quantity) || quantity < 1 || quantity > 20 || seen.has(productIndex)) return res.status(400).json({ error: 'Um dos artigos do carrinho é inválido.' });
-    seen.add(productIndex);
+    if (!Number.isInteger(productIndex) || productIndex < 0 || productIndex >= rawProducts.length || !Number.isInteger(quantity) || quantity < 1 || quantity > 20 || requested.has(productIndex)) return res.status(400).json({ error: 'Um dos artigos do carrinho é inválido.' });
+    requested.set(productIndex, quantity);
     const product = rawProducts[productIndex];
+    const stock = product.stock;
+    if (stock !== undefined && (!Number.isInteger(stock) || Number(stock) < 0 || Number(stock) > 1000000)) {
+      return res.status(409).json({ error: 'O stock deste produto precisa de ser atualizado pela loja antes de aceitar encomendas.' });
+    }
+    if (typeof stock === 'number' && quantity > stock) {
+      return res.status(409).json({ error: 'Stock insuficiente para ' + String(product.name).slice(0, 100) + '. Disponível: ' + stock + '.' });
+    }
     items.push({ productName: String(product.name).trim().slice(0, 100), quantity, priceLabel: String(product.price || '').trim().slice(0, 40) });
+  }
+  const updatedProducts = rawProducts.map((product, index) => {
+    const quantity = requested.get(index) || 0;
+    return quantity && typeof product.stock === 'number'
+      ? { ...product, stock: product.stock - quantity }
+      : product;
+  });
+  const nextPublishedDraft = { ...publishedDraft, products: updatedProducts };
+  published.publishedDraft = nextPublishedDraft;
+  published.publishedHtml = renderPublishedBusinessWebsite(nextPublishedDraft, slug);
+  // Keep the editor's stock values in sync when the corresponding product still exists in the working draft.
+  if (Array.isArray(published.draft.products)) {
+    const stockByName = new Map(updatedProducts.map((product) => [String(product.name || ''), product.stock]));
+    published.draft = {
+      ...published.draft,
+      products: published.draft.products.map((raw) => {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+        const product = raw as Record<string, unknown>;
+        const name = String(product.name || '');
+        return stockByName.has(name) && typeof stockByName.get(name) === 'number'
+          ? { ...product, stock: stockByName.get(name) }
+          : product;
+      }),
+    };
   }
   const now = new Date().toISOString();
   const order = { id: createId('ord'), workspaceId: published.workspaceId, siteSlug: slug, customer, items, status: 'pending' as const, createdAt: now, updatedAt: now };
@@ -2679,7 +2833,7 @@ app.put('/api/business/website/draft', requireAuth, (req: AuthedRequest, res) =>
     const invalid = !Array.isArray(products) || products.length > 8 || products.some((product: unknown) => {
       if (!product || typeof product !== 'object' || Array.isArray(product)) return true;
       const item = product as Record<string, unknown>;
-      return typeof item.name !== 'string' || item.name.length > 100 || typeof item.description !== 'string' || item.description.length > 240 || typeof item.price !== 'string' || item.price.length > 30 || (item.imageUrl !== undefined && (typeof item.imageUrl !== 'string' || item.imageUrl.length > 500)) || (item.productUrl !== undefined && (typeof item.productUrl !== 'string' || item.productUrl.length > 500));
+      return typeof item.name !== 'string' || item.name.length > 100 || typeof item.description !== 'string' || item.description.length > 240 || typeof item.price !== 'string' || item.price.length > 30 || (item.stock !== undefined && (!Number.isInteger(item.stock) || Number(item.stock) < 0 || Number(item.stock) > 1000000)) || (item.imageUrl !== undefined && (typeof item.imageUrl !== 'string' || item.imageUrl.length > 500)) || (item.productUrl !== undefined && (typeof item.productUrl !== 'string' || item.productUrl.length > 500));
     });
     if (invalid) return res.status(400).json({ error: 'A lista de produtos do rascunho é inválida.' });
   }

@@ -288,8 +288,9 @@ describe('EmberStore data safety, backup, and recovery', () => {
   it('starts cleanly with an empty DB when the database file does not exist', () => {
     const store = new EmberStore(tmpDir);
     expect(store.db.users).toEqual([]);
-    expect(store.db.version).toBe(7);
+    expect(store.db.version).toBe(8);
     expect(store.db.businessAiConversations).toEqual([]);
+    expect(store.db.businessMarketingDrafts).toEqual([]);
     expect(store.getHealthStatus().ready).toBe(true);
     expect(store.getHealthStatus().backupAvailable).toBe(false);
     store.cancelScheduledSave();

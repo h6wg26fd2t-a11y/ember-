@@ -73,3 +73,29 @@ describe("EMBER Business commerce core", () => {
     expect(actions.every((action) => action.recommendation.length > 0)).toBe(true);
   });
 });
+
+
+  it('imports per-order costs and expenses without assuming missing values are zero', () => {
+    const preview = previewSalesCsv('order_id,date,total,currency,product,cost,expenses\nA1,2026-12-30,100,EUR,Hoodie,40,10\nA2,2026-12-31,200,EUR,Cap,80,20');
+    expect(preview.issues).toHaveLength(0);
+    expect(preview.rows).toMatchObject([{ cost: 40, expenses: 10 }, { cost: 80, expenses: 20 }]);
+    const partial = previewSalesCsv('order_id,date,total,cost\nA1,2026-12-30,100,40\nA2,2026-12-31,200,');
+    expect(partial.issues).toHaveLength(0);
+    expect(partial.rows[0].cost).toBe(40);
+    expect(partial.rows[1].cost).toBeUndefined();
+  });
+
+  it('rejects negative order costs and operating expenses', () => {
+    const cost = previewSalesCsv('order_id,date,total,cost\nA1,2026-12-30,100,-1');
+    expect(cost.issues).toContainEqual(expect.objectContaining({ field: 'cost' }));
+    const expenses = previewSalesCsv('order_id,date,total,expenses\nA1,2026-12-30,100,-5');
+    expect(expenses.issues).toContainEqual(expect.objectContaining({ field: 'expenses' }));
+  });
+
+  it('gives EMBER AI complete margin data only when the imported rows include costs', () => {
+    const complete = previewSalesCsv('order_id,date,total,currency,cost,expenses\nA1,2026-12-30,100,EUR,40,10\nA2,2026-12-31,200,EUR,80,20');
+    const context = buildBusinessAICommerceContext(complete.rows);
+    expect(context).toMatchObject({ grossProfit: 180, grossMargin: 60, operatingExpenses: 30, netProfit: 150, netMargin: 50 });
+    const partial = previewSalesCsv('order_id,date,total,cost\nA1,2026-12-30,100,40\nA2,2026-12-31,200,');
+    expect(buildBusinessAICommerceContext(partial.rows)).toMatchObject({ grossProfit: null, grossMargin: null, netProfit: null });
+  });
