@@ -35,10 +35,8 @@ export default function GrowthGuide({ salesCount, projectCount, goalCount, isDem
 
   if (compact) return (
     <div className="ember-overview-next-action">
-      <div className="ember-overview-next-action-label">O TEU PRÓXIMO PASSO</div>
-      <div className="ember-overview-next-action-title">{nextStep.title}</div>
-      <p>{nextStep.detail}</p>
-      {isDemo && <span className="ember-overview-next-action-note">Dados de demonstração</span>}
+      <span className="ember-overview-next-action-label">PRÓXIMO PASSO</span>
+      <strong className="ember-overview-next-action-title">{nextStep.title}</strong>
       <button type="button" onClick={() => onNavigate(nextStep.section)}>{nextStep.action}<span aria-hidden="true"> →</span></button>
     </div>
   );

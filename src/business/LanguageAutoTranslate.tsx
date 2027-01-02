@@ -78,7 +78,7 @@ export default function LanguageAutoTranslate({section=''}:{section?:string}){
    selector.dispatchEvent(new Event('change',{bubbles:true}));
    return true;
   };
-  [350,900,1800,3200,5500,8500].forEach(delay=>{
+  [500,1200,2200,3800,6000,9000].forEach(delay=>{
    timers.push(window.setTimeout(()=>{apply();},delay));
   });
   const observer=new MutationObserver(records=>{
@@ -109,6 +109,6 @@ export default function LanguageAutoTranslate({section=''}:{section?:string}){
   <select id="ember-language-select" aria-label="Idioma da EMBER" value={language} onChange={event=>change(event.target.value)} className="max-w-[138px] bg-transparent text-[11px] text-neutral-200 outline-none">
    {LANGUAGES.map(item=><option key={item.code} value={item.code} className="bg-[#111318] text-white">{item.label}</option>)}
   </select>
-  <div id="ember-google-translate" className="hidden" aria-hidden="true"/>
+  <div id="ember-google-translate" aria-hidden="true" style={{position:"fixed",left:"-10000px",top:0,width:1,height:1,overflow:"hidden",opacity:0,pointerEvents:"none"}}/>
  </div>;
 }
