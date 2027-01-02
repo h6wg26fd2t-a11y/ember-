@@ -56,6 +56,7 @@ import { normalizeStoreUrl, encryptStoreCredentials, decryptStoreCredentials, te
 import { Pool } from 'pg';
 import { createSnapshotSync, loadUpload, restoreSnapshot, saveUpload, type Queryable } from './server/pgPersistence.ts';
 import { generateWebsiteCopy } from './server/websiteAi.ts';
+import { generateBusinessAdCopy } from './server/businessMarketing.ts';
 import { diagnoseGeminiConnection, hasGeminiApiKey, replyAsBusinessAI, replyAsStoreSupportAI } from './server/businessAi.ts';
 import {
   canManageMember,
@@ -2101,6 +2102,101 @@ app.post('/api/business/website/generate', requireAuth, (req: AuthedRequest, res
 });
 
 // ========================
+// EMBER BUSINESS MARKETING
+// ========================
+const businessAdCopyLimiter = limiters.create({ max: 12, windowMs: 60_000 });
+app.post('/api/business/ads/copy/generate', requireAuth, async (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  if (!access.membership || !['owner', 'admin'].includes(access.membership.role)) {
+    return res.status(403).json({ error: 'Só o proprietário ou um administrador pode criar campanhas.' });
+  }
+  const limit = businessAdCopyLimiter.check('business-ad-copy:' + req.user!.id);
+  setRateLimitHeaders(res, limit);
+  if (!limit.allowed) return res.status(429).json({ error: 'Atingiste o limite de textos publicitários. Aguarda um minuto.' });
+  const raw = req.body?.brief;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return res.status(400).json({ error: 'Indica o briefing da campanha.' });
+  const goal = raw.goal;
+  if (!['sales', 'traffic', 'awareness'].includes(String(goal))) return res.status(400).json({ error: 'Objetivo de campanha inválido.' });
+  const brief = {
+    businessName: typeof raw.businessName === 'string' ? raw.businessName.trim().slice(0, 80) : access.workspace.name,
+    product: typeof raw.product === 'string' ? raw.product.trim().slice(0, 140) : '',
+    audience: typeof raw.audience === 'string' ? raw.audience.trim().slice(0, 180) : '',
+    offer: typeof raw.offer === 'string' ? raw.offer.trim().slice(0, 180) : '',
+    goal: goal as 'sales' | 'traffic' | 'awareness',
+    platform: typeof raw.platform === 'string' ? raw.platform.trim().slice(0, 80) : 'Instagram e Facebook',
+    tone: typeof raw.tone === 'string' ? raw.tone.trim().slice(0, 80) : 'Premium e direto',
+  };
+  if (!brief.product) return res.status(400).json({ error: 'Indica o produto ou serviço que queres promover.' });
+  try {
+    const copy = await generateBusinessAdCopy(brief);
+    return res.json({ copy, provider: 'gemini' });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : '';
+    if (code === 'AI_NOT_CONFIGURED') return res.status(503).json({ error: 'A geração de texto por IA não está configurada neste servidor.' });
+    if (code === 'AI_INVALID_RESPONSE') return res.status(502).json({ error: 'A IA devolveu um anúncio inválido. Tenta novamente.' });
+    const details = error && typeof error === 'object' ? error as { status?: unknown; code?: unknown; message?: unknown } : {};
+    const status = Number(details.status ?? details.code ?? 0);
+    if (status === 429) return res.status(503).json({ error: 'O Gemini atingiu o limite de utilização. Tenta novamente mais tarde.' });
+    return res.status(502).json({ error: 'Não foi possível gerar o anúncio neste momento. Tenta novamente.' });
+  }
+});
+
+app.get('/api/business/marketing/draft', requireAuth, (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  const resolved = resolveBusinessProject(access.workspace.id, req.query.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const projectId = resolved.project?.id ?? null;
+  const saved = store.db.businessMarketingDrafts.find((item) =>
+    item.workspaceId === access.workspace!.id && (item.projectId ?? null) === projectId
+  );
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ draft: saved?.draft ?? null, updatedAt: saved?.updatedAt ?? null });
+});
+
+app.put('/api/business/marketing/draft', requireAuth, (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  if (!access.membership || !['owner', 'admin'].includes(access.membership.role)) {
+    return res.status(403).json({ error: 'Só o proprietário ou um administrador pode guardar campanhas.' });
+  }
+  const resolved = resolveBusinessProject(access.workspace.id, req.body?.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const raw = req.body?.draft;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Buffer.byteLength(JSON.stringify(raw), 'utf8') > 30_000) {
+    return res.status(400).json({ error: 'O rascunho da campanha é inválido ou demasiado grande.' });
+  }
+  const campaign = raw.campaign && typeof raw.campaign === 'object' && !Array.isArray(raw.campaign)
+    ? raw.campaign as Record<string, unknown> : null;
+  const draft = {
+    product: typeof raw.product === 'string' ? raw.product.trim().slice(0, 140) : '',
+    audience: typeof raw.audience === 'string' ? raw.audience.trim().slice(0, 180) : '',
+    offer: typeof raw.offer === 'string' ? raw.offer.trim().slice(0, 180) : '',
+    goal: ['sales', 'traffic', 'awareness'].includes(String(raw.goal)) ? raw.goal : 'sales',
+    platform: typeof raw.platform === 'string' ? raw.platform.trim().slice(0, 80) : 'Instagram e Facebook',
+    tone: typeof raw.tone === 'string' ? raw.tone.trim().slice(0, 80) : 'Premium e direto',
+    campaign: campaign ? {
+      headline: typeof campaign.headline === 'string' ? campaign.headline.trim().slice(0, 70) : '',
+      body: typeof campaign.body === 'string' ? campaign.body.trim().slice(0, 280) : '',
+      cta: typeof campaign.cta === 'string' ? campaign.cta.trim().slice(0, 24) : '',
+      hashtags: Array.isArray(campaign.hashtags) ? campaign.hashtags.slice(0, 8).filter((tag): tag is string => typeof tag === 'string').map((tag) => tag.slice(0, 32)) : [],
+      creativeDirection: typeof campaign.creativeDirection === 'string' ? campaign.creativeDirection.trim().slice(0, 200) : '',
+    } : null,
+    videoBrief: raw.videoBrief && typeof raw.videoBrief === 'object' && !Array.isArray(raw.videoBrief)
+      ? JSON.parse(JSON.stringify(raw.videoBrief).slice(0, 8000)) as Record<string, unknown> : null,
+  };
+  const projectId = resolved.project?.id ?? null;
+  const existing = store.db.businessMarketingDrafts.find((item) =>
+    item.workspaceId === access.workspace!.id && (item.projectId ?? null) === projectId
+  );
+  const record = { workspaceId: access.workspace.id, projectId, updatedBy: req.user!.id, updatedAt: new Date().toISOString(), draft };
+  if (existing) Object.assign(existing, record);
+  else store.db.businessMarketingDrafts.push(record);
+  store.scheduleSave();
+  return res.json({ ok: true, updatedAt: record.updatedAt });
+});
+
 // EMBER BUSINESS AI VIDEO ADS
 // ========================
 const businessVideoAdLimiter = limiters.create({ max: 2, windowMs: 10 * 60_000 });
