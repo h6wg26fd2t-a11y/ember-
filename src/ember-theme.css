@@ -735,3 +735,115 @@
   box-shadow: 0 18px 48px rgba(0,0,0,.23), inset 0 1px rgba(255,255,255,.055);
   backdrop-filter: blur(22px) saturate(140%);
 }
+
+
+/* ===== EMBER green system: dashboard + workspace ===== */
+.ember-business-shell {
+  --ember-green: #22c55e;
+  --ember-mint: #6ee7b7;
+  --ember-forest: #14532d;
+  --ember-muted: #8fa396;
+  --ember-surface: #111713;
+  --ember-border: #1e2b23;
+  background: #090c0a;
+  color: #edf5ef;
+}
+.ember-business-shell aside {
+  background: linear-gradient(180deg,#090e0b 0%,#080b09 100%);
+  border-color: #1e2b23;
+}
+.ember-business-shell aside nav button[class*="ring-1"] {
+  color: #e9f8ed;
+  border-color: rgba(34,197,94,.22);
+  background: linear-gradient(100deg,rgba(34,197,94,.15),rgba(34,197,94,.035));
+  box-shadow: inset 2px 0 #22c55e;
+}
+.ember-business-shell main > header {
+  border-color: #1e2b23;
+  background: rgba(9,12,10,.88);
+}
+.ember-business-shell main > div.mx-auto { max-width: 1540px; }
+.ember-business-shell main h1 { color:#f1f7f2; }
+.ember-business-shell .ember-overview { display:flex; flex-direction:column; gap:18px; }
+.ember-business-shell .ember-overview-hero {
+  min-height: 250px;
+  border:1px solid rgba(110,231,183,.15);
+  background:
+    radial-gradient(ellipse 42% 100% at 92% 0%,rgba(34,197,94,.15),transparent 72%),
+    linear-gradient(125deg,#111713 0%,#0d120f 55%,#0a100c 100%);
+  box-shadow: inset 0 1px rgba(255,255,255,.025),0 24px 70px rgba(0,0,0,.2);
+}
+.ember-business-shell .ember-overview-revenue {
+  border-color:rgba(110,231,183,.15);
+  background:linear-gradient(145deg,rgba(17,29,21,.94),rgba(10,16,12,.94));
+}
+.ember-business-shell .ember-overview-metrics {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:0;
+  padding:18px 20px;
+  border:1px solid #1e2b23;
+  border-radius:18px;
+  background:linear-gradient(145deg,#111713,#0d120f);
+}
+.ember-business-shell .ember-overview-metrics > div { border-color:#1e2b23; }
+.ember-business-shell .ember-overview-metrics > div > div:nth-child(2) { color:#f2f8f3; }
+.ember-business-shell .ember-overview-analytics {
+  justify-self:end;
+  border-color:rgba(34,197,94,.2);
+  background:rgba(34,197,94,.07);
+  color:#9ce8b3;
+}
+.ember-business-shell .ember-overview-chart-grid,
+.ember-business-shell .ember-overview-activity-grid {
+  display:grid;
+  align-items:stretch;
+  gap:16px;
+}
+.ember-business-shell .ember-overview-chart-grid > *,
+.ember-business-shell .ember-overview-activity-grid > * {
+  min-width:0;
+  border:1px solid #1e2b23;
+  border-radius:18px;
+  background:linear-gradient(150deg,#111713,#0d120f);
+  box-shadow:0 12px 36px rgba(0,0,0,.16);
+}
+.ember-business-shell .ember-overview-chart-grid > *:first-child { min-height:310px; }
+.ember-business-shell .ember-overview-activity-grid > * { min-height:240px; }
+.ember-business-shell .ember-growth-guide {
+  border-color:#1e2b23;
+  background:linear-gradient(145deg,#111713,#0d120f);
+}
+.ember-business-shell .ember-overview [aria-label="Próximo passo recomendado pela EMBER AI"] {
+  border-color:rgba(34,197,94,.2);
+  background:linear-gradient(110deg,rgba(20,83,45,.28),#111713 70%);
+}
+.ember-business-shell .ember-overview [aria-label="Próximo passo recomendado pela EMBER AI"] button.bg-\[\#dbe7dc\] {
+  background:#22c55e;
+  color:#07130b;
+}
+.ember-business-shell .ember-overview :is(.text-\[\#e18a82\],.text-\[\#e5a09a\],.text-\[\#eaa29c\]) { color:#9bd7ad !important; }
+.ember-business-shell .ember-overview :is(.border-\[\#e87970\]\/25,.border-\[\#e87970\]\/20) { border-color:rgba(34,197,94,.24) !important; }
+.ember-business-shell .ember-overview :is(.bg-\[\#e87970\]\/\[\.10\],.bg-\[\#e87970\]\/10) { background:rgba(34,197,94,.1) !important; }
+.ember-business-shell .ember-overview :is(.text-\[\#e18a82\],.text-\[\#eaa29c\]) { color:#9bd7ad !important; }
+.ember-business-shell .ember-overview .ember-glass-panel { border-color:#1e2b23; background:linear-gradient(145deg,#111713,#0d120f); }
+@media (max-width: 760px) {
+  .ember-business-shell main > div.mx-auto { padding:18px 14px 42px; }
+  .ember-business-shell .ember-overview-hero { min-height:unset; padding:24px 20px; }
+  .ember-business-shell .ember-overview-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 0; padding:16px 14px; }
+  .ember-business-shell .ember-overview-metrics > div { padding:4px 12px; }
+  .ember-business-shell .ember-overview-metrics > div:nth-child(2) { border-right:0; }
+  .ember-business-shell .ember-overview-metrics > div:nth-child(3) { border-right:0; }
+  .ember-business-shell .ember-overview-analytics { grid-column:1/-1; justify-self:start; }
+  .ember-business-shell .ember-overview-chart-grid,
+  .ember-business-shell .ember-overview-activity-grid { grid-template-columns:minmax(0,1fr); }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .ember-business-shell .ember-overview-chart-grid > *,
+  .ember-business-shell .ember-overview-activity-grid > * {
+    animation: ember-panel-in .55s cubic-bezier(.2,.7,.2,1) both;
+  }
+  .ember-business-shell .ember-overview-chart-grid > *:nth-child(2),
+  .ember-business-shell .ember-overview-activity-grid > *:nth-child(2) { animation-delay:90ms; }
+  @keyframes ember-panel-in { from { opacity:0; transform:translateY(9px) } to { opacity:1; transform:translateY(0) } }
+}
