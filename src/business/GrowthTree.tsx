@@ -1,8 +1,8 @@
 import React from 'react';
 
-type Props = { salesCount: number; projectCount: number; goalCount: number; nextStep: { title: string; detail: string; action: string; section: string }; isDemo: boolean; onNavigate: (section: string) => void };
+type Props = { salesCount: number; projectCount: number; goalCount: number; nextStep: { title: string; detail: string; action: string; section: string }; isDemo: boolean; onNavigate: (section: string) => void; showNextStep?: boolean };
 
-export default function GrowthTree({ salesCount, projectCount, goalCount, nextStep, isDemo, onNavigate }: Props) {
+export default function GrowthTree({ salesCount, projectCount, goalCount, nextStep, isDemo, onNavigate, showNextStep = true }: Props) {
   const stage = salesCount >= 50 ? 5 : salesCount >= 20 ? 4 : salesCount >= 5 ? 3 : salesCount >= 1 ? 2 : projectCount > 0 || goalCount > 0 ? 1 : 0;
   const nextAt = [1, 1, 5, 20, 50, null][stage];
   const progress = nextAt ? Math.min(100, Math.round((salesCount / nextAt) * 100)) : 100;
@@ -30,13 +30,13 @@ export default function GrowthTree({ salesCount, projectCount, goalCount, nextSt
     <div className="ember-growth-copy">
       <div className="ember-growth-eyebrow">A TUA ÁRVORE</div>
       <div className="ember-growth-stage">{stageLabel}</div>
-      <div className="ember-growth-next-step">
+      {showNextStep && <div className="ember-growth-next-step">
         <div className="ember-growth-next-label">PRÓXIMO PASSO</div>
         <div className="ember-growth-next-title">{nextStep.title}</div>
         <p>{nextStep.detail}</p>
         {isDemo && <div className="ember-growth-demo-note">Dados de demonstração</div>}
         <button type="button" onClick={() => onNavigate(nextStep.section)}>{nextStep.action}<span aria-hidden="true"> →</span></button>
-      </div>
+      </div>}
       <div className="ember-growth-counts">{salesCount} vendas <span>·</span> {projectCount} projetos <span>·</span> {goalCount} objetivos</div>
       <div className="ember-growth-progress">
         <div className="ember-growth-progress-label"><span>{nextAt ? 'Próximo marco' : 'Todos os marcos atingidos'}</span><strong>{nextAt ? salesCount+' / '+nextAt+' vendas' : '100%'}</strong></div>
