@@ -8,6 +8,7 @@ export type WebsiteBrief = {
   currentHeadline?: string;
   currentDescription?: string;
   editInstruction?: string;
+  userPrompt?: string;
 };
 
 export type WebsiteGeneratedSection = {
@@ -18,6 +19,12 @@ export type WebsiteGeneratedSection = {
 };
 
 export type WebsiteCopy = {
+  brand: string;
+  category: string;
+  audience: string;
+  offer: string;
+  message: string;
+  heroLayout: 'split' | 'centered' | 'image-first';
   headline: string;
   description: string;
   cta: string;
@@ -43,13 +50,16 @@ export async function generateWebsiteCopy(brief: WebsiteBrief): Promise<WebsiteC
     .filter((value, index, values) => Boolean(value) && values.indexOf(value) === index);
   if (!apiKeys.length) throw new Error('AI_NOT_CONFIGURED');
   const prompt = [
-    'Cria copy original, clara e premium para o website de um pequeno negócio.',
-    'Responde apenas com um objeto JSON válido, sem markdown, com as chaves: headline, description, cta, aboutHeadline, aboutDescription, productSectionHeadline, accent, animation, valueHeadline, valueDescription, closingHeadline, closingDescription e sections (array com exatamente 2 objetos { eyebrow, title, body, style }).',
+    'És o construtor de websites da EMBER. O utilizador descreve em linguagem natural o website que pretende. Interpreta o pedido e transforma-o numa proposta de site coerente, sem exigir formulários ou etapas.',
+    'Responde apenas com um objeto JSON válido, sem markdown, com as chaves: brand, category, audience, offer, message, heroLayout, headline, description, cta, aboutHeadline, aboutDescription, productSectionHeadline, accent, animation, valueHeadline, valueDescription, closingHeadline, closingDescription e sections (array com exatamente 2 objetos { eyebrow, title, body, style }). heroLayout tem de ser split, centered ou image-first; message deve explicar brevemente o que criaste e mencionar se sugeriste um nome provisório.',
     'Escolhe uma cor accent hexadecimal adequada à identidade do negócio (ex.: #287B59, #B58A52, #536B8A). Escolhe uma animação subtil entre fade, float ou stagger. A cor deve ter contraste suficiente com texto branco.',
     'Escreve em português europeu. Evita promessas não verificadas, superlativos vazios, factos inventados, preços, testemunhos ou garantias.',
     'Headline: máximo 90 caracteres; description: máximo 280; cta: máximo 28; aboutHeadline: máximo 70; aboutDescription: máximo 240; productSectionHeadline: máximo 60; valueHeadline: máximo 65; valueDescription: máximo 220; closingHeadline: máximo 70; closingDescription: máximo 180.',
     'Cria também uma secção de valor e uma chamada final à ação. Usa apenas informação do briefing, sem inventar características, resultados ou garantias.',
-    'Instrução adicional para edição da secção: ' + clean(brief.editInstruction, 240),
+    'Se o utilizador não indicar o nome da marca, sugere um nome provisório coerente e deixa claro na mensagem que pode ser alterado. Não inventes imagens, preços, stock, produtos concretos, testemunhos, moradas, contactos ou dados comerciais. Se faltarem produtos reais, deixa a lista de produtos vazia; o proprietário adiciona-os manualmente depois.',
+    'Aplica o pedido ao conjunto do design e conteúdo, mantendo os dados atuais que não devam mudar. Se a marca atual for apenas "A tua marca" e o utilizador não der nome, sugere um nome provisório.',
+    'Pedido em linguagem natural do utilizador: ' + clean(brief.userPrompt, 1500),
+    'Instrução adicional: ' + clean(brief.editInstruction, 1200),
     'Para cada secção escolhe style entre editorial, highlight ou minimal conforme a instrução e o conteúdo.',
     'Brief do negócio:',
     JSON.stringify({
@@ -96,6 +106,12 @@ export async function generateWebsiteCopy(brief: WebsiteBrief): Promise<WebsiteC
     throw new Error('AI_INVALID_RESPONSE');
   }
   const result: WebsiteCopy = {
+    brand: clean(parsed.brand, 50) || clean(brief.brand, 50),
+    category: clean(parsed.category, 70) || clean(brief.category, 70),
+    audience: clean(parsed.audience, 160) || clean(brief.audience, 160),
+    offer: clean(parsed.offer, 180) || clean(brief.offer, 180),
+    message: clean(parsed.message, 240) || 'Atualizei o website com base no teu pedido. Podes continuar a pedir alterações ou abrir o editor manual.',
+    heroLayout: ['split', 'centered', 'image-first'].includes(String(parsed.heroLayout)) ? parsed.heroLayout as WebsiteCopy['heroLayout'] : 'split',
     headline: clean(parsed.headline, 90),
     description: clean(parsed.description, 280),
     cta: clean(parsed.cta, 28),
