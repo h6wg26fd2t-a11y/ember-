@@ -3049,6 +3049,24 @@ app.patch('/api/business/ai/recommendation/:recommendationId/decision', requireA
   return res.json({ recommendation, executed: false });
 });
 
+app.patch('/api/business/ai/recommendation/:recommendationId/prepared', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (!workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  if (membership.role !== 'owner' && membership.role !== 'admin') return res.status(403).json({ error: 'Só o proprietário ou um administrador pode preparar esta ação.' });
+  const resolved = resolveBusinessProject(workspace.id, req.body?.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const automation = getProjectAutomation(workspace.id, resolved.project?.id ?? null);
+  const recommendation = automation?.aiRecommendation;
+  if (!recommendation || recommendation.id !== String(req.params.recommendationId || '')) return res.status(404).json({ error: 'Esta recomendação já não está disponível.' });
+  if (recommendation.status !== 'approved' || recommendation.actionType !== 'draft_campaign') return res.status(409).json({ error: 'A recomendação tem de estar aprovada e ser um rascunho de campanha.' });
+  const now = new Date().toISOString();
+  recommendation.status = 'prepared';
+  recommendation.preparedAt = now;
+  automation.updatedAt = now;
+  store.scheduleSave();
+  return res.json({ recommendation });
+});
+
 app.patch('/api/business/actions/:actionId/decision', requireAuth, (req: AuthedRequest, res) => {
   const { workspace } = getBusinessWorkspaceForUser(req.user!);
   const resolved = resolveBusinessProject(workspace.id, req.body?.projectId);
