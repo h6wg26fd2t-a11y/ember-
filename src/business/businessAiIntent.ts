@@ -18,3 +18,19 @@ export function shouldOpenWebsiteStudio(message: string): boolean {
 
   return explicitAction.test(value) || directNeed.test(value) || request.test(value);
 }
+
+/** Route only explicit navigation commands; ordinary questions stay in the AI conversation. */
+export function getExplicitWorkspaceNavigation(message: string): string | null {
+  const value = message.trim().toLocaleLowerCase('pt-PT');
+  if (!value) return null;
+  const command = /\b(?:abre|abrir|mostra|mostrar|vai para|leva-me a|leva me a|navega para|quero ver|quero abrir)\b/;
+  if (!command.test(value)) return null;
+  if (/\b(encomendas|pedidos|orders)\b/.test(value)) return 'Orders';
+  if (/\b(analytics|an[aá]lise|an[aá]lises|relat[oó]rios|resultados)\b/.test(value)) return 'Analytics';
+  if (/\b(produtos|cat[aá]logo|com[eé]rcio|commerce|loja)\b/.test(value)) return 'Commerce';
+  if (/\b(an[uú]ncios|publicidade|ads)\b/.test(value)) return 'Ads Studio';
+  if (/\b(automa[cç][oõ]es|automa[cç][aã]o)\b/.test(value)) return 'Automations';
+  if (/\b(defini[cç][oõ]es|configura[cç][oõ]es)\b/.test(value)) return 'Settings';
+  if (/\b(planos|premium|subscri[cç][aã]o)\b/.test(value)) return 'Plans';
+  return null;
+}

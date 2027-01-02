@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shouldOpenWebsiteStudio } from '../../src/business/businessAiIntent.ts';
+import { getExplicitWorkspaceNavigation, shouldOpenWebsiteStudio } from '../../src/business/businessAiIntent.ts';
 
 describe('EMBER AI website intent routing', () => {
   it.each([
@@ -23,5 +23,29 @@ describe('EMBER AI website intent routing', () => {
     '',
   ])('keeps ordinary conversation in the AI chat: %s', (message) => {
     expect(shouldOpenWebsiteStudio(message)).toBe(false);
+  });
+});
+
+
+describe('EMBER AI explicit workspace actions', () => {
+  it.each([
+    ['Abre as encomendas.', 'Orders'],
+    ['Mostra o Analytics.', 'Analytics'],
+    ['Quero ver os produtos.', 'Commerce'],
+    ['Abre os anúncios.', 'Ads Studio'],
+    ['Vai para as automações.', 'Automations'],
+    ['Abre as definições.', 'Settings'],
+  ])('routes an explicit navigation command: %s', (message, section) => {
+    expect(getExplicitWorkspaceNavigation(message)).toBe(section);
+  });
+
+  it.each([
+    'O que achas das minhas encomendas?',
+    'Como posso melhorar as vendas?',
+    'Tenho produtos novos.',
+    'Não abras as encomendas.',
+    '',
+  ])('does not navigate during ordinary conversation: %s', (message) => {
+    expect(getExplicitWorkspaceNavigation(message)).toBeNull();
   });
 });

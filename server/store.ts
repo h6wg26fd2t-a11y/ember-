@@ -143,6 +143,13 @@ export interface StoredBusinessWebsiteDraft {
   publishedBy?: string;
 }
 
+export interface StoredBusinessAIConversation {
+  workspaceId: string;
+  projectId: string | null;
+  messages: Array<{ role: 'user' | 'model'; content: string }>;
+  updatedAt: string;
+}
+
 export interface StoredBusinessSubscription {
   workspaceId: string;
   userId: string;
@@ -217,6 +224,7 @@ export interface DatabaseSchema {
   businessOrders: StoredBusinessOrder[];
   businessIntegrations: StoredBusinessIntegration[];
   businessSubscriptions: StoredBusinessSubscription[];
+  businessAiConversations: StoredBusinessAIConversation[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -259,7 +267,7 @@ export function defaultUserSettings(): UserSettings {
 
 function emptyDb(): DatabaseSchema {
   return {
-    version: 6,
+    version: 7,
     users: [],
     sessions: [],
     resetTokens: [],
@@ -289,6 +297,7 @@ function emptyDb(): DatabaseSchema {
     businessOrders: [],
     businessIntegrations: [],
     businessSubscriptions: [],
+    businessAiConversations: [],
   };
 }
 
@@ -413,7 +422,7 @@ const REQUIRED_CORE_ARRAYS = [
   'notifications',
 ] as const;
 
-const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'businessWorkspaces', 'businessWorkspaceMembers', 'businessWorkspaceInvites', 'businessProjects', 'businessGoals', 'businessSales', 'businessAutomations', 'businessWebsiteDrafts', 'businessOrders', 'businessIntegrations', 'businessSubscriptions'] as const;
+const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'businessWorkspaces', 'businessWorkspaceMembers', 'businessWorkspaceInvites', 'businessProjects', 'businessGoals', 'businessSales', 'businessAutomations', 'businessWebsiteDrafts', 'businessOrders', 'businessIntegrations', 'businessSubscriptions', 'businessAiConversations'] as const;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -466,6 +475,7 @@ function normalizeParsedDb(parsed: Record<string, unknown>): DatabaseSchema {
     businessOrders: Array.isArray(parsed.businessOrders) ? (parsed.businessOrders as StoredBusinessOrder[]) : [],
     businessIntegrations: Array.isArray(parsed.businessIntegrations) ? (parsed.businessIntegrations as StoredBusinessIntegration[]) : [],
     businessSubscriptions: Array.isArray(parsed.businessSubscriptions) ? (parsed.businessSubscriptions as StoredBusinessSubscription[]) : [],
+    businessAiConversations: Array.isArray(parsed.businessAiConversations) ? (parsed.businessAiConversations as StoredBusinessAIConversation[]) : [],
   };
 }
 
@@ -709,7 +719,8 @@ export class EmberStore {
     if (!Array.isArray(this.db.businessSales)) this.db.businessSales = [];
     if (!Array.isArray(this.db.businessAutomations)) this.db.businessAutomations = [];
     if (!Array.isArray(this.db.businessWebsiteDrafts)) this.db.businessWebsiteDrafts = [];
-    this.db.version = 6;
+    if (!Array.isArray(this.db.businessAiConversations)) this.db.businessAiConversations = [];
+    this.db.version = 7;
   }
 
   public createBackup(label?: string): string | null {
