@@ -71,3 +71,31 @@ describe('sales analytics decision insights', () => {
     expect(result.forecastConfidence).toBe('low');
   });
 });
+
+
+describe('sales analytics profitability', () => {
+  it('calculates gross and net profit only with complete per-order cost coverage', () => {
+    const rows = [
+      { date: new Date(today - DAY).toISOString(), orderId: 'A', amount: 100, cost: 40, expenses: 10 },
+      { date: new Date(today - DAY).toISOString(), orderId: 'B', amount: 200, cost: 80, expenses: 20 },
+    ];
+    const result = calculateSalesAnalytics(rows, 7, today);
+    expect(result.grossProfit).toBe(180);
+    expect(result.grossMargin).toBe(60);
+    expect(result.operatingExpenses).toBe(30);
+    expect(result.netProfit).toBe(150);
+    expect(result.netMargin).toBe(50);
+    expect(result.costCoverage).toBe(1);
+    expect(result.expenseCoverage).toBe(1);
+  });
+
+  it('does not present profit or margins when any order cost is missing', () => {
+    const result = calculateSalesAnalytics([
+      { date: new Date(today - DAY).toISOString(), orderId: 'A', amount: 100, cost: 40 },
+      { date: new Date(today - DAY).toISOString(), orderId: 'B', amount: 200 },
+    ], 7, today);
+    expect(result.grossProfit).toBeNull();
+    expect(result.grossMargin).toBeNull();
+    expect(result.costCoverage).toBe(0.5);
+  });
+});
