@@ -1,0 +1,35 @@
+/* EMBER em verde, preto e vidro. Para voltar ao visual anterior, remove o import em main.tsx. */
+:root {
+  --ember-accent: #0b7a52; --ember-accent-hover: #086040; --ember-accent-text: #0b6b4a;
+  --ember-accent-soft: rgba(11,122,82,.10); --ember-accent-ring: rgba(11,122,82,.45);
+}
+html.dark, .dark {
+  --bg-rail: rgba(0,0,0,.55); --bg-sidebar: rgba(8,16,12,.55); --bg-canvas: rgba(4,10,7,.50);
+  --bg-elevated: rgba(13,24,18,.94); --bg-hover: rgba(255,255,255,.07); --bg-active: rgba(52,211,153,.16);
+  --border-subtle: rgba(255,255,255,.09); --border-strong: rgba(255,255,255,.17);
+  --text-primary: #fff; --text-secondary: #bcc7c1; --text-muted: #8d9a93;
+  --ember-accent: #0b7a52; --ember-accent-hover: #086040; --ember-accent-text: #34d399;
+  --ember-accent-soft: rgba(52,211,153,.18); --ember-accent-ring: rgba(52,211,153,.65);
+  --ember-avatar-bg: #10261c; --ember-avatar-fg: #e8f7f0;
+}
+html:has(.dark), html.dark {
+  background: radial-gradient(circle at 35% -10%, #0b7a52 0, transparent 45%),
+    radial-gradient(circle at 100% 100%, #14533c 0, transparent 42%), #000 fixed;
+}
+.dark body, body.dark, html:has(.dark) body { background: transparent; }
+.dark aside, .dark header, .dark nav {
+  backdrop-filter: blur(28px) saturate(150%); -webkit-backdrop-filter: blur(28px) saturate(150%);
+}
+.dark [class*="bg-[var(--bg-elevated)]"] { box-shadow: inset 0 1px 0 rgba(255,255,255,.12); }
+button:hover svg, [role="button"]:hover svg, nav a:hover svg { color: #34d399; filter: drop-shadow(0 0 5px rgba(52,211,153,.4)); }
+[role="tab"][aria-selected="true"], button[aria-pressed="true"], nav a[aria-current="page"] {
+  color: var(--ember-accent-text); background-color: var(--ember-accent-soft); border-color: var(--ember-accent-ring);
+}
+:where(input, textarea, select, button, a, [role="button"]):focus-visible {
+  outline-color: #34d399; box-shadow: 0 0 0 2px var(--ember-accent-ring);
+}
+.dark [class*="bg-[#181012]"], .dark [class*="bg-[#1f1314]"] { background-color: #10261c; }
+/* logótipo */
+path[fill="#9E161E"] { fill: #0b6b4a; }
+path[fill="#C9222B"] { fill: #10996a; }
+path[fill="#E53942"] { fill: #34d399; }
