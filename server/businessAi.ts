@@ -39,7 +39,7 @@ function isRejectedGeminiKey(error: unknown): boolean {
 export async function replyAsBusinessAI(input: {
   messages: BusinessChatMessage[];
   business: { name: string; projectName: string; projectType: string; description: string; goal: string };
-  website?: { draftExists: boolean; published: boolean; headline: string; productCount: number; customerSupportEnabled: boolean };
+  website?: { draftExists: boolean; published: boolean; headline: string; productCount: number; customerSupportEnabled: boolean; products?: Array<{ name: string; description: string; price: string; category: string }> };
   sales: {
     revenue: number | null;
     orders: number;
