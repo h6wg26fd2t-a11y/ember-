@@ -21,7 +21,9 @@ describe('Ads Studio approved EMBER AI drafts',()=>{
   const save=vi.spyOn(api,'saveBusinessMarketingDraft').mockResolvedValue({ok:true,updatedAt:new Date().toISOString()});
   const mark=vi.spyOn(api,'markBusinessAIRecommendationPrepared').mockResolvedValue({recommendation:{...recommendation,status:'prepared',preparedAt:new Date().toISOString()}});
   render(<AdsStudio businessName="Loja Norte" workspaceId="w" projectId="p1"/>);
-  fireEvent.click(await screen.findByRole('button',{name:'Guardar como rascunho no Ads Studio'}));
+  const importButton=await screen.findByRole('button',{name:'Guardar como rascunho no Ads Studio'});
+  await waitFor(()=>expect(importButton.hasAttribute('disabled')).toBe(false));
+  fireEvent.click(importButton);
   await waitFor(()=>expect(save).toHaveBeenCalledOnce());
   expect(save.mock.calls[0][0]).toMatchObject({
    product:'Mochila',audience:'Pessoas interessadas em acessórios',goal:'sales',
