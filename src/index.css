@@ -1448,12 +1448,3 @@
     margin-left:auto;
   }
 }
-@media (max-width: 640px) {
-  .ember-overview-next-action {
-    margin-top: 15px;
-    padding: 12px 13px;
-  }
-  .ember-overview-next-action-title {
-    font-size: 13px;
-  }
-}
