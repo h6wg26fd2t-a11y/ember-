@@ -179,7 +179,7 @@ export default function BusinessApp(){
     </div>
    </div>
   </div>
-  <GrowthGuide compact salesCount={sales.length} projectCount={businessProjects.length} goalCount={businessGoals.length} isDemo={isDemo} onNavigate={(target)=>setSection(target)}/>
+  <GrowthGuide compact salesCount={sales.length} projectCount={businessProjects.length} goalCount={businessGoals.length} isDemo={isDemo} projectId={activeProjectId} onNavigate={(target)=>setSection(target)}/>
   <div className="ember-overview-metrics">
    <div><div className="text-[9px] font-medium uppercase tracking-[.18em] text-[#829087]">Encomendas</div><div className="mt-2 text-[25px] font-medium tracking-[-.05em] text-[#edf2ed]">{orders}</div></div>
    <div><div className="text-[9px] font-medium uppercase tracking-[.18em] text-[#829087]">Valor médio</div><div className="mt-2 text-[25px] font-medium tracking-[-.05em] text-[#edf2ed]">{hasMixedCurrencies?'—':money(aov,currency)}</div></div>
