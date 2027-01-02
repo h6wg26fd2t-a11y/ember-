@@ -146,6 +146,55 @@ describe('Business website draft API', () => {
   });
 
 
+
+  it('uses the published catalogue and prevents overselling tracked stock', async () => {
+    const { token } = await ctx.registerUser({ email: 'inventory-stock@ember.test', username: 'inventory_stock' });
+    const auth = { Authorization: `Bearer ${token}` };
+    const published = await request(ctx.app).post('/api/business/website/publish').set(auth).send({
+      draft: {
+        brand: 'Inventory Store',
+        products: [{ name: 'Hoodie', description: 'Soft cotton', price: '79 €', stock: 2 }],
+      },
+    }).expect(200);
+    const slug = published.body.slug as string;
+
+    // A newer unpublished draft must not change what customers can order.
+    await request(ctx.app).put('/api/business/website/draft').set(auth).send({
+      draft: { brand: 'Inventory Store', products: [{ name: 'Hoodie', description: 'Soft cotton', price: '79 €', stock: 20 }] },
+    }).expect(200);
+
+    const customer = { name: 'Cliente Teste', email: 'cliente@example.com', address: 'Rua Central 12, Ponta Delgada' };
+    await request(ctx.app).post(`/api/public/sites/${slug}/orders`).send({
+      customer, items: [{ productIndex: 0, quantity: 3 }],
+    }).expect(409);
+
+    await request(ctx.app).post(`/api/public/sites/${slug}/orders`).send({
+      customer, items: [{ productIndex: 0, quantity: 2 }],
+    }).expect(201);
+
+    const record = ctx.store.db.businessWebsiteDrafts.find((item) => item.publishedSlug === slug)!;
+    expect((record.publishedDraft!.products as Array<{ stock: number }>)[0].stock).toBe(0);
+    expect((record.draft.products as Array<{ stock: number }>)[0].stock).toBe(0);
+    const publicPage = await request(ctx.app).get(`/site/${slug}`).expect(200);
+    expect(publicPage.text).toContain('Esgotado');
+    expect(publicPage.text).toContain('disabled');
+
+    await request(ctx.app).post(`/api/public/sites/${slug}/orders`).send({
+      customer, items: [{ productIndex: 0, quantity: 1 }],
+    }).expect(409);
+    expect(ctx.store.db.businessOrders).toHaveLength(1);
+  });
+
+  it('rejects invalid product stock values in website drafts', async () => {
+    const { token } = await ctx.registerUser({ email: 'inventory-invalid@ember.test', username: 'inventory_invalid' });
+    await request(ctx.app).put('/api/business/website/draft').set('Authorization', `Bearer ${token}`).send({
+      draft: { brand: 'Invalid Stock', products: [{ name: 'Item', description: '', price: '10 €', stock: -1 }] },
+    }).expect(400);
+    await request(ctx.app).put('/api/business/website/draft').set('Authorization', `Bearer ${token}`).send({
+      draft: { brand: 'Invalid Stock', products: [{ name: 'Item', description: '', price: '10 €', stock: 1.5 }] },
+    }).expect(400);
+  });
+
   it('publishes the AI customer support widget and validates public chat input', async () => {
     const { token } = await ctx.registerUser({ email: 'store-support@ember.test', username: 'store_support' });
     const auth = { Authorization: `Bearer ${token}` };
