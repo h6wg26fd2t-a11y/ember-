@@ -14,6 +14,7 @@ const starters = [
 export default function BusinessAIChat({ workspaceId, projectId, businessName, onOpenWebsite, onNavigate, onClose, compact = false }: { workspaceId: string; projectId?: string; businessName: string; onOpenWebsite?: (instruction: string) => void; onNavigate?: (section: string) => void; onClose?: () => void; compact?: boolean }) {
   const storageKey = 'ember-ai-chat-' + workspaceId + '-' + (projectId || 'default');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [historyReady, setHistoryReady] = useState(false);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
@@ -25,6 +26,8 @@ export default function BusinessAIChat({ workspaceId, projectId, businessName, o
 
   useEffect(() => {
     let active = true;
+    setHistoryReady(false);
+    setMessages([]);
     const readLocalHistory = () => {
       try {
         const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
@@ -39,17 +42,20 @@ export default function BusinessAIChat({ workspaceId, projectId, businessName, o
         item && (item.role === 'user' || item.role === 'model') && typeof item.content === 'string'
       ).slice(-40) : [];
       setMessages(safe);
+      setHistoryReady(true);
       try { localStorage.setItem(storageKey, JSON.stringify(safe)); } catch { /* Server history remains available. */ }
     }).catch(() => {
-      if (active) setMessages(readLocalHistory());
+      if (active) { setMessages(readLocalHistory()); setHistoryReady(true); }
     });
     return () => { active = false; };
   }, [storageKey, projectId]);
 
   useEffect(() => {
-    try { localStorage.setItem(storageKey, JSON.stringify(messages.slice(-40))); } catch { /* Local history is optional. */ }
+    if (historyReady) {
+      try { localStorage.setItem(storageKey, JSON.stringify(messages.slice(-40))); } catch { /* Local history is optional. */ }
+    }
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages, storageKey]);
+  }, [messages, storageKey, historyReady]);
 
   useEffect(() => () => { try { recognitionRef.current?.stop(); } catch { /* Already stopped. */ } }, []);
 
