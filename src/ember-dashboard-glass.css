@@ -603,3 +603,142 @@
     padding: 18px 20px !important;
   }
 }
+
+
+/* Contrast refinement — deep emerald-black glass, without changing layout. */
+.ember-business-shell {
+  background:
+    radial-gradient(ellipse 52% 38% at 8% 0%, rgba(20,115,78,.13), transparent 72%),
+    radial-gradient(ellipse 42% 34% at 100% 78%, rgba(15,92,64,.10), transparent 74%),
+    #0B0F0D !important;
+  color: #F3F7F4 !important;
+}
+.ember-business-shell > aside,
+.ember-business-shell > main > header {
+  background: rgba(11,17,14,.86) !important;
+  border-color: rgba(255,255,255,.10) !important;
+  box-shadow: 0 16px 42px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.035) !important;
+  backdrop-filter: blur(16px) saturate(135%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(135%) !important;
+}
+.ember-business-shell aside nav button[class] { color: #A8B8B2 !important; }
+.ember-business-shell aside nav button[class~="ring-1"] {
+  color: #DDF7E9 !important;
+  background: rgba(32,132,91,.18) !important;
+  border-color: rgba(82,202,147,.24) !important;
+}
+.ember-business-shell main .ember-overview-hero > div.relative,
+.ember-business-shell main .ember-overview-metrics > div,
+.ember-business-shell main .ember-overview-metrics > button,
+.ember-business-shell main .ember-overview-chart-grid > *,
+.ember-business-shell main .ember-overview-activity-grid > *,
+.ember-business-shell main .ember-glass-panel,
+.ember-business-shell main .ember-overview-revenue,
+.ember-business-shell main section.rounded-2xl,
+.ember-business-shell main article.rounded-xl {
+  background: rgba(18,26,23,.68) !important;
+  border: 1px solid rgba(255,255,255,.10) !important;
+  box-shadow: 0 14px 36px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.055) !important;
+  backdrop-filter: blur(16px) saturate(130%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(130%) !important;
+}
+.ember-business-shell main .ember-overview-hero > div.relative {
+  background: linear-gradient(120deg,rgba(18,31,25,.82),rgba(15,23,19,.78) 58%,rgba(13,20,16,.84)) !important;
+  border-color: rgba(255,255,255,.11) !important;
+  box-shadow: 0 16px 38px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.06) !important;
+}
+.ember-business-shell .ember-overview-orbit { opacity: .16 !important; }
+.ember-business-shell .ember-overview-hero > div.relative::after {
+  background: linear-gradient(115deg,rgba(255,255,255,.035),transparent 40%,transparent 78%,rgba(58,190,130,.025)) !important;
+}
+.ember-business-shell main .ember-overview-revenue {
+  background: rgba(11,22,16,.72) !important;
+  border-color: rgba(93,177,130,.20) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.045), 0 10px 28px rgba(0,0,0,.22) !important;
+}
+.ember-business-shell main .ember-overview-revenue > div:first-child > div,
+.ember-business-shell main .ember-overview-revenue > div:first-child > span {
+  color: #C0D0C8 !important;
+}
+.ember-business-shell main .ember-overview-revenue > div:first-child > span {
+  border-color: rgba(111,190,146,.24) !important;
+  background: rgba(64,142,99,.13) !important;
+}
+.ember-business-shell main .ember-overview-revenue p { color: #A8B8B2 !important; }
+.ember-business-shell main .ember-overview-revenue button {
+  min-height: 36px !important;
+  padding: 8px 12px !important;
+  border: 1px solid rgba(135,205,163,.25) !important;
+  border-radius: 10px !important;
+  background: rgba(52,126,83,.17) !important;
+  color: #D8E9DF !important;
+}
+.ember-business-shell main section[aria-label="Próximo passo recomendado pela EMBER AI"] {
+  background: rgba(17,25,21,.78) !important;
+  border-color: rgba(255,255,255,.10) !important;
+  box-shadow: 0 14px 34px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.05) !important;
+}
+.ember-business-shell main section[aria-label="Próximo passo recomendado pela EMBER AI"] > div:first-child {
+  opacity: .48 !important;
+}
+.ember-business-shell main section[aria-label="Próximo passo recomendado pela EMBER AI"] h2 {
+  color: #F0F5F1 !important;
+}
+.ember-business-shell main section[aria-label="Próximo passo recomendado pela EMBER AI"] p,
+.ember-business-shell main section[aria-label="Próximo passo recomendado pela EMBER AI"] span {
+  color: #B7C2BE !important;
+}
+.ember-business-shell main section[aria-label="Próximo passo recomendado pela EMBER AI"] button {
+  min-height: 36px !important;
+  padding: 8px 13px !important;
+  border: 1px solid rgba(255,255,255,.14) !important;
+  border-radius: 10px !important;
+  background: rgba(255,255,255,.055) !important;
+  color: #E1EAE5 !important;
+}
+.ember-business-shell main section[aria-label="Próximo passo recomendado pela EMBER AI"] button:last-child {
+  background: #CFE6D6 !important;
+  border-color: rgba(207,230,214,.75) !important;
+  color: #102017 !important;
+}
+.ember-business-shell main .ember-overview-metrics > div > div:first-child,
+.ember-business-shell main .ember-overview-metrics p,
+.ember-business-shell main .ember-overview-chart-grid .text-neutral-500,
+.ember-business-shell main .ember-overview-chart-grid .text-neutral-600,
+.ember-business-shell main .ember-overview-activity-grid .text-neutral-500,
+.ember-business-shell main .ember-overview-activity-grid .text-neutral-600,
+.ember-business-shell main .ember-glass-panel .text-neutral-500,
+.ember-business-shell main .ember-glass-panel .text-neutral-600 {
+  color: #A8B8B2 !important;
+}
+.ember-business-shell main .ember-overview-chart-grid .text-neutral-400,
+.ember-business-shell main .ember-overview-activity-grid .text-neutral-400,
+.ember-business-shell main .ember-glass-panel .text-neutral-400 {
+  color: #B7C2BE !important;
+}
+.ember-business-shell main .ember-overview-chart-grid h2,
+.ember-business-shell main .ember-overview-activity-grid h2,
+.ember-business-shell main .ember-glass-panel h2 {
+  color: #F0F5F1 !important;
+}
+.ember-business-shell main .ember-overview-chart-grid svg line {
+  stroke: rgba(210,230,219,.13) !important;
+}
+.ember-business-shell main .ember-overview-chart-grid button,
+.ember-business-shell main .ember-overview-activity-grid button,
+.ember-business-shell main .ember-overview-revenue button {
+  padding: 8px 12px !important;
+  border-radius: 10px !important;
+}
+.ember-business-shell main .ember-overview button:focus-visible {
+  outline: 2px solid rgba(91,204,147,.75) !important;
+  outline-offset: 3px !important;
+}
+@media (max-width:767px) {
+  .ember-business-shell main .ember-overview-hero > div.relative,
+  .ember-business-shell main .ember-overview-metrics > div,
+  .ember-business-shell main .ember-overview-chart-grid > *,
+  .ember-business-shell main .ember-overview-activity-grid > * {
+    background-color: rgba(18,26,23,.76) !important;
+  }
+}
