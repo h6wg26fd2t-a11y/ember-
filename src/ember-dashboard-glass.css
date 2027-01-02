@@ -563,3 +563,43 @@
     max-width: 100% !important;
   }
 }
+
+
+/* Compact stacked dashboard — closer vertical rhythm, one full-width panel per row. */
+@media (min-width: 768px) {
+  .ember-business-shell main > div.mx-auto {
+    padding-top: 22px !important;
+    padding-bottom: 48px !important;
+  }
+  .ember-business-shell main .ember-overview {
+    gap: 10px !important;
+  }
+  .ember-business-shell main .ember-overview-hero > div.relative {
+    padding: 21px 24px !important;
+    border-radius: 17px !important;
+  }
+  .ember-business-shell main .ember-overview-metrics {
+    gap: 10px !important;
+  }
+  .ember-business-shell main .ember-overview-metrics > div,
+  .ember-business-shell main .ember-overview-metrics > button {
+    min-height: 104px !important;
+    padding: 14px 16px !important;
+    border-radius: 14px !important;
+  }
+  .ember-business-shell main .ember-overview-chart-grid,
+  .ember-business-shell main .ember-overview-activity-grid {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 10px !important;
+  }
+  .ember-business-shell main .ember-overview-chart-grid > *,
+  .ember-business-shell main .ember-overview-activity-grid > * {
+    width: 100% !important;
+    border-radius: 15px !important;
+  }
+  .ember-business-shell main .ember-overview-chart-grid section,
+  .ember-business-shell main .ember-overview-activity-grid section {
+    padding: 18px 20px !important;
+  }
+}
