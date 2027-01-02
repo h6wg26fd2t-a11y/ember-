@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { api, type BusinessAIRecommendation } from '../lib/api.ts';
 import GrowthTree from './GrowthTree.tsx';
 
 type Props = {
@@ -9,9 +10,45 @@ type Props = {
   onNavigate: (section: string) => void;
   compact?: boolean;
   showNextStep?: boolean;
+  projectId?: string;
 };
 
-export default function GrowthGuide({ salesCount, projectCount, goalCount, isDemo, onNavigate, compact = false, showNextStep = true }: Props) {
+export default function GrowthGuide({ salesCount, projectCount, goalCount, isDemo, onNavigate, compact = false, showNextStep = true, projectId }: Props) {
+  const [aiRecommendation,setAiRecommendation]=useState<BusinessAIRecommendation|null>(null);
+  const [aiBusy,setAiBusy]=useState(false);
+  const [aiError,setAiError]=useState('');
+  useEffect(()=>{
+    let active=true;
+    setAiRecommendation(null);setAiError('');
+    if(!compact||isDemo||!projectId)return()=>{active=false;};
+    setAiBusy(true);
+    api.getBusinessAutomation(projectId).then(async result=>{
+      if(!active)return;
+      if(result.automation.aiRecommendation){setAiRecommendation(result.automation.aiRecommendation);return;}
+      const generated=await api.generateBusinessAIRecommendation(projectId);
+      if(active)setAiRecommendation(generated.recommendation);
+    }).catch(error=>{
+      if(active)setAiError(error instanceof Error?error.message:'A recomendação IA está temporariamente indisponível.');
+    }).finally(()=>{if(active)setAiBusy(false);});
+    return()=>{active=false;};
+  },[compact,isDemo,projectId]);
+  async function decideAIRecommendation(status:'approved'|'dismissed'){
+    if(!aiRecommendation||!projectId||aiBusy)return;
+    setAiBusy(true);setAiError('');
+    try{
+      const result=await api.decideBusinessAIRecommendation(aiRecommendation.id,status,projectId);
+      setAiRecommendation(result.recommendation);
+    }catch(error){setAiError(error instanceof Error?error.message:'Não foi possível guardar a decisão.');}
+    finally{setAiBusy(false);}
+  }
+  async function regenerateAIRecommendation(){
+    if(!projectId||aiBusy)return;
+    setAiBusy(true);setAiError('');
+    try{const result=await api.generateBusinessAIRecommendation(projectId);setAiRecommendation(result.recommendation);}
+    catch(error){setAiError(error instanceof Error?error.message:'Não foi possível gerar uma nova recomendação.');}
+    finally{setAiBusy(false);}
+  }
+
   const nextStep = projectCount === 0
     ? {
         title: 'Cria o teu primeiro site',
@@ -35,9 +72,25 @@ export default function GrowthGuide({ salesCount, projectCount, goalCount, isDem
 
   if (compact) return (
     <div className="ember-overview-next-action">
-      <span className="ember-overview-next-action-label">PRÓXIMO PASSO</span>
-      <strong className="ember-overview-next-action-title">{nextStep.title}</strong>
-      <button type="button" onClick={() => onNavigate(nextStep.section)}>{nextStep.action}<span aria-hidden="true"> →</span></button>
+      {aiRecommendation ? <>
+        <span className="ember-overview-next-action-label">RECOMENDAÇÃO DA EMBER AI</span>
+        <strong className="ember-overview-next-action-title">{aiRecommendation.title}</strong>
+        <p className="mt-2 max-w-2xl text-[11px] leading-5 text-neutral-400">{aiRecommendation.evidence}</p>
+        <p className="mt-2 max-w-2xl text-[11px] leading-5 text-neutral-300">{aiRecommendation.recommendation}</p>
+        <div className="mt-2 text-[10px] text-neutral-500">Próxima ação: {aiRecommendation.nextAction}</div>
+        <div className="mt-2 text-[9px] text-neutral-600">Métrica: {aiRecommendation.metric} · Confiança {aiRecommendation.confidence==='high'?'alta':aiRecommendation.confidence==='medium'?'média':'baixa'}</div>
+        {aiRecommendation.status==='pending' ? <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button type="button" disabled={aiBusy} onClick={()=>void decideAIRecommendation('approved')} className="rounded-lg border border-white/15 bg-white/[.08] px-3 py-2 text-[10px] font-medium text-white hover:bg-white/[.12] disabled:opacity-40">{aiBusy?'A guardar…':'Aprovar plano'}</button>
+          <button type="button" disabled={aiBusy} onClick={()=>void decideAIRecommendation('dismissed')} className="rounded-lg border border-white/[.08] px-3 py-2 text-[10px] text-neutral-400 hover:text-white disabled:opacity-40">Recusar</button>
+        </div> : aiRecommendation.status==='approved' ? <p className="mt-3 text-[10px] text-[#a9c5ae]">Plano aprovado e guardado. Ainda não foi executado.</p> : <div className="mt-3 flex flex-wrap items-center gap-2"><span className="text-[10px] text-neutral-500">Recomendação recusada.</span><button type="button" disabled={aiBusy} onClick={()=>void regenerateAIRecommendation()} className="text-[10px] font-medium text-neutral-200 underline underline-offset-2">Gerar outra</button></div>}
+      </> : <>
+        <span className="ember-overview-next-action-label">PRÓXIMO PASSO</span>
+        <strong className="ember-overview-next-action-title">{nextStep.title}</strong>
+        <button type="button" onClick={() => onNavigate(nextStep.section)}>{nextStep.action}<span aria-hidden="true"> →</span></button>
+        {aiBusy&&<p className="mt-2 text-[9px] text-neutral-600">A EMBER está a analisar o teu negócio para preparar uma recomendação.</p>}
+        {aiError&&<p className="mt-2 text-[9px] text-neutral-600">{aiError}</p>}
+      </>}
+      {aiRecommendation&&aiError&&<p role="status" className="mt-2 text-[9px] text-neutral-600">{aiError}</p>}
     </div>
   );
 
