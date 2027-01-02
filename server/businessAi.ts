@@ -142,7 +142,7 @@ export type BusinessAIActionRecommendation = {
   recommendation: string;
   nextAction: string;
   actionType: 'draft_campaign' | 'edit_website_copy' | 'review_orders' | 'review_stock' | 'prepare_checklist';
-  actionPayload: { task: string; draftTitle?: string; draftBody?: string; audience?: string; channel?: 'instagram' | 'facebook' | 'email' | 'other' };
+  actionPayload: { task: string; product?: string; draftTitle?: string; draftBody?: string; cta?: string; audience?: string; channel?: 'instagram' | 'facebook' | 'email' | 'other' };
   metric: string;
   confidence: 'low' | 'medium' | 'high';
 };
@@ -161,7 +161,7 @@ export async function generateBusinessActionRecommendation(input: {
     'És o motor de recomendações da EMBER Business. Cria UMA recomendação inicial, específica e útil para este negócio.',
     'Responde apenas com JSON válido, sem markdown, com as chaves: title, evidence, recommendation, nextAction, actionType, actionPayload, metric, confidence.',
     'actionType deve ser um destes valores: draft_campaign, edit_website_copy, review_orders, review_stock, prepare_checklist.',
-    'actionPayload deve ser um objeto com task obrigatório e, quando fizer sentido, draftTitle, draftBody, audience e channel (instagram, facebook, email ou other).',
+    'actionPayload deve ser um objeto com task obrigatório e, quando fizer sentido, product, draftTitle, draftBody, cta, audience e channel (instagram, facebook, email ou other).',
     'Não executes nada, não alteres dados e não publiques campanhas ou websites. A recomendação será apresentada ao utilizador para aprovação; a aprovação apenas guarda a decisão e não executa a ação.',
     'Usa apenas os dados fornecidos. Não inventes vendas, clientes, stock, margens, preços, descontos, resultados ou integrações. Se não houver vendas reais, recomenda um passo de preparação (por exemplo, completar catálogo, publicar website ou começar a medir), sem fingir que há vendas.',
     'Se houver moedas misturadas ou avisos de qualidade, não faças recomendações financeiras nem compares valores. Se o website não estiver publicado, considera se publicar a loja é a prioridade. Se existirem produtos com stock registado, não recomendes vender acima do stock.',
@@ -209,8 +209,10 @@ export async function generateBusinessActionRecommendation(input: {
             actionType,
             actionPayload: {
               task: clean(payload.task, 220),
+              ...(clean(payload.product, 100) ? { product: clean(payload.product, 100) } : {}),
               ...(clean(payload.draftTitle, 90) ? { draftTitle: clean(payload.draftTitle, 90) } : {}),
               ...(clean(payload.draftBody, 500) ? { draftBody: clean(payload.draftBody, 500) } : {}),
+              ...(clean(payload.cta, 24) ? { cta: clean(payload.cta, 24) } : {}),
               ...(clean(payload.audience, 120) ? { audience: clean(payload.audience, 120) } : {}),
               ...(channel ? { channel } : {}),
             },
