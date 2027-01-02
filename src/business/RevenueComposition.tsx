@@ -7,7 +7,7 @@ const money = (value: number, currency: string) => new Intl.NumberFormat('pt-PT'
   style: 'currency', currency, maximumFractionDigits: 0,
 }).format(value);
 
-const colors = ['#e87970', '#a6a9c8', '#d2a66f', '#7c91a9', '#8eaa9b', '#a78bb8'];
+const colors = ['#22c55e', '#10b981', '#6ee7b7', '#4ade80', '#15803d', '#a7f3d0'];
 
 export default function RevenueComposition({ items, currency }: Props) {
   const total = items.reduce((sum, item) => sum + item.revenue, 0);
@@ -18,7 +18,7 @@ export default function RevenueComposition({ items, currency }: Props) {
 
   return <section className="ember-glass-panel min-w-0 rounded-2xl p-5 sm:p-6">
     <div className="flex items-start justify-between gap-3">
-      <div><p className="text-[9px] font-semibold uppercase tracking-[.2em] text-[#e18a82]">Composição da receita</p><h2 className="mt-2 text-base font-medium text-white">Produtos com maior faturação</h2></div>
+      <div><p className="text-[9px] font-semibold uppercase tracking-[.2em] text-[#9bd7ad]">Composição da receita</p><h2 className="mt-2 text-base font-medium text-white">Produtos com maior faturação</h2></div>
       <span className="rounded-full border border-white/10 px-2.5 py-1 text-[9px] text-neutral-500">30 dias</span>
     </div>
     {!visible.length || total <= 0 ? <div className="mt-5 grid min-h-44 place-items-center rounded-xl border border-dashed border-white/10 px-5 text-center"><div><p className="text-xs text-neutral-300">Ainda sem composição de receita</p><p className="mt-2 text-[10px] leading-5 text-neutral-600">Quando existirem vendas com produtos identificados, a distribuição aparece aqui.</p></div></div> : <div className="mt-5 flex flex-col items-center gap-6 sm:flex-row sm:items-center">
