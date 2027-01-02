@@ -163,7 +163,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ messages }),
       // Prevent a stalled upstream AI request from leaving the chat waiting forever.
-      signal: AbortSignal.timeout(35_000),
+      signal: AbortSignal.timeout(90_000),
     }),
 
   diagnoseBusinessAI: () =>
