@@ -157,7 +157,7 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
  <section className="rounded-2xl border border-white/[.08] bg-[#111312] p-4 md:p-5">
   <div className="flex flex-wrap items-center justify-between gap-3">
    <div><div className="flex items-center gap-2 text-sm font-medium text-neutral-100"><Sparkles size={16} className="text-[#8bb69a]"/> Cria o teu website com IA</div><p className="mt-1 text-[11px] leading-5 text-neutral-500">Descreve o site que imaginas. A EMBER constrói-o e podes continuar a pedir alterações.</p></div>
-   <button type="button" onClick={()=>setManualMode(value=>!value)} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] font-medium text-neutral-300 hover:bg-white/[.04]">{manualMode?'Fechar editor manual':'Editar manualmente'}</button>
+   <button type="button" onClick={()=>{setManualMode(value=>!value);setMobileStudioView(manualMode?'preview':'edit');}} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] font-medium text-neutral-300 hover:bg-white/[.04]">{manualMode?'Fechar editor manual':'Editar manualmente'}</button>
   </div>
   {chatMessages.length>0&&<div className="mt-4 max-h-56 space-y-3 overflow-y-auto rounded-xl border border-white/[.06] bg-black/20 p-3">{chatMessages.map((message,index)=><div key={index} className={message.role==='user'?'ml-6 rounded-xl bg-[#1c2921] px-3 py-2.5 text-[11px] leading-5 text-[#e2eee5]':'mr-5 rounded-xl bg-white/[.045] px-3 py-2.5 text-[11px] leading-5 text-neutral-300'}><div className="mb-1 text-[9px] font-semibold uppercase tracking-[.12em] text-neutral-500">{message.role==='user'?'Tu':'EMBER AI'}</div>{message.content}</div>)}</div>}
   <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-end">
