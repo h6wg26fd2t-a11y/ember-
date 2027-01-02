@@ -171,7 +171,6 @@ export default function BusinessApp(){
      <div className="mb-5 flex items-center gap-2 text-[9px] font-semibold uppercase tracking-[.24em] text-[#9bb7a0]"><span className="h-px w-7 bg-[#789b80]"/> EMBER <span className="text-[#526257]">/</span> BUSINESS</div>
      <p className="max-w-md text-[clamp(1.35rem,2.7vw,2rem)] font-medium leading-[1.2] tracking-[-.045em] text-[#edf2ed]">Clareza para decidir. <span className="text-[#9bb7a0]">Espaço para crescer.</span></p>
      <p className="mt-3 max-w-sm text-[12px] leading-6 text-[#9aa69c]">Uma leitura simples do momento do teu negócio — sem ruído.</p>
-     <GrowthGuide compact salesCount={sales.length} projectCount={businessProjects.length} goalCount={businessGoals.length} isDemo={isDemo} onNavigate={(target)=>setSection(target)}/>
     </div>
     <div className="ember-overview-revenue">
      <div className="flex items-center justify-between gap-3"><div className="text-[9px] font-semibold uppercase tracking-[.2em] text-[#a2b9a5]">Receita registada</div><span className="rounded-full border border-[#789b80]/25 bg-[#789b80]/[.08] px-2.5 py-1 text-[9px] text-[#b8cbbb]">{sales.length?'Dados reais':'À espera de dados'}</span></div>
@@ -180,6 +179,7 @@ export default function BusinessApp(){
     </div>
    </div>
   </div>
+  <GrowthGuide compact salesCount={sales.length} projectCount={businessProjects.length} goalCount={businessGoals.length} isDemo={isDemo} onNavigate={(target)=>setSection(target)}/>
   <div className="ember-overview-metrics">
    <div><div className="text-[9px] font-medium uppercase tracking-[.18em] text-[#829087]">Encomendas</div><div className="mt-2 text-[25px] font-medium tracking-[-.05em] text-[#edf2ed]">{orders}</div></div>
    <div><div className="text-[9px] font-medium uppercase tracking-[.18em] text-[#829087]">Valor médio</div><div className="mt-2 text-[25px] font-medium tracking-[-.05em] text-[#edf2ed]">{hasMixedCurrencies?'—':money(aov,currency)}</div></div>
