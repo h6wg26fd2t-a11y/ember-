@@ -1466,46 +1466,24 @@
 }
 
 
-/* EMBER AI opens as a full workspace view, not a nested tab/card. */
-.ember-ai-mode {
-  height: 100dvh;
-  min-height: 0;
-  overflow: hidden !important;
-}
-.ember-ai-mode > main {
-  width: 100%;
-  height: 100dvh;
-  min-height: 0;
-  padding-left: 0 !important;
-  overflow: hidden;
-}
+/* EMBER AI remains inside the business workspace and fills the available content area. */
 .ember-ai-page {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  width: 100vw;
-  max-width: none;
-  height: 100dvh;
-  min-height: 0;
-  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
-  overflow: hidden;
-  background: #0d0d0e;
+  width: 100%;
+  min-height: calc(100dvh - 112px);
 }
 .ember-ai-page > .ember-ai-panel {
   width: 100%;
-  height: 100%;
+  min-height: min(760px, calc(100dvh - 112px));
+  height: calc(100dvh - 112px);
   max-width: none;
-  min-height: 0;
 }
 .ember-ai-panel {
-  border: 0;
-  border-radius: 0;
+  border: 1px solid rgba(220,232,223,.09);
+  border-radius: 14px;
   background: #0d0d0e;
-  box-shadow: none;
+  box-shadow: 0 12px 36px rgba(0,0,0,.16);
 }
-.ember-ai-panel > div:first-child {
-  flex: 0 0 auto;
-}
+.ember-ai-panel > div:first-child { flex: 0 0 auto; }
 .ember-ai-panel > div:nth-child(2) {
   min-height: 0;
   flex: 1 1 auto;
@@ -1514,4 +1492,11 @@
 .ember-ai-panel > form {
   flex: 0 0 auto;
   padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+@media (max-width: 767px) {
+  .ember-ai-page { min-height: calc(100dvh - 96px); }
+  .ember-ai-page > .ember-ai-panel {
+    height: calc(100dvh - 96px);
+    min-height: 520px;
+  }
 }
