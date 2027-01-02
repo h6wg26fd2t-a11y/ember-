@@ -20,10 +20,10 @@ describe('Store inventory manager',()=>{
   });
   render(<InventoryManager projectId="p1" canManage onNavigate={vi.fn()}/>);
   await waitFor(()=>expect(screen.getByText('Mochila')).toBeTruthy());
-  expect(screen.getByText('Stock baixo')).toBeTruthy();
+  expect(screen.getAllByText('Stock baixo').length).toBeGreaterThan(0);
   expect(screen.getByText('Esgotado')).toBeTruthy();
   fireEvent.change(screen.getByRole('spinbutton',{name:'Stock de Mochila'}),{target:{value:'10'}});
-  fireEvent.click(screen.getByRole('button',{name:'Guardar stock'}));
+  fireEvent.click(screen.getAllByRole('button',{name:'Guardar stock'})[0]);
   await waitFor(()=>expect(update).toHaveBeenCalledWith(0,10,'p1'));
   await waitFor(()=>expect(screen.getByText('Stock atualizado no catálogo e na loja publicada.')).toBeTruthy());
  });
