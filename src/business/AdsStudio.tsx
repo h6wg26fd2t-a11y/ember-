@@ -116,7 +116,7 @@ export default function AdsStudio({ businessName, websiteUrl, workspaceId, proje
     const payload=approvedRecommendation.actionPayload;
     const nextProduct=payload.product||product;
     const nextAudience=payload.audience||audience;
-    const nextPlatform=payload.channel==='instagram'?'Instagram e Facebook':payload.channel==='facebook'?'Facebook Ads':payload.channel==='email'?'Email':'Instagram e Facebook';
+    const nextPlatform=payload.channel==='google'?'Google Ads':payload.channel==='tiktok'?'TikTok Ads':'Instagram e Facebook';
     const nextCampaign={
       headline:payload.draftTitle||approvedRecommendation.title,
       body:payload.draftBody||approvedRecommendation.recommendation,
