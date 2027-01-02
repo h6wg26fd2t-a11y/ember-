@@ -191,7 +191,8 @@ export async function generateBusinessActionRecommendation(input: {
             config: { temperature: 0.35, maxOutputTokens: 700 },
           });
           const raw = (response.text || '').trim().replace(/^\u0060\u0060\u0060(?:json)?\s*/i, '').replace(/\s*\u0060\u0060\u0060$/, '');
-          const parsed = JSON.parse(raw) as Record<string, unknown>;
+          let parsed: Record<string, unknown>;
+          try { parsed = JSON.parse(raw) as Record<string, unknown>; } catch { throw new Error('AI_INVALID_RESPONSE'); }
           const actionType = ['draft_campaign', 'edit_website_copy', 'review_orders', 'review_stock', 'prepare_checklist'].includes(String(parsed.actionType))
             ? parsed.actionType as BusinessAIActionRecommendation['actionType']
             : 'prepare_checklist';
