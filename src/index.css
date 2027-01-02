@@ -1439,16 +1439,28 @@
   transform:translateY(-1px);
 }
 @media (max-width: 640px) {
+  /* Keep the same clear label / next action / button hierarchy as desktop. */
   .ember-overview-next-action {
-    flex-wrap:wrap;
-    gap:8px 11px;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;
+    gap:7px 10px;
     padding:12px 13px;
   }
+  .ember-overview-next-action-label {
+    grid-column:1 / -1;
+  }
   .ember-overview-next-action-title {
-    flex-basis:calc(100% - 112px);
+    min-width:0;
+    width:auto;
     font-size:12px;
+    line-height:1.4;
   }
   .ember-overview-next-action button {
-    margin-left:auto;
+    justify-self:end;
+    margin-left:0;
+    min-height:36px;
+    padding:0 11px;
+    font-size:10px;
   }
 }
