@@ -127,7 +127,7 @@ export interface StoredBusinessSalesDataset {
   importedBy: string;
   filename: string;
   importedAt: string;
-  rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string }>;
+  rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string; cost?: number; expenses?: number }>;
 }
 
 export interface StoredBusinessWebsiteDraft {
