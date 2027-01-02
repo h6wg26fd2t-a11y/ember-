@@ -4,6 +4,8 @@ export type SalesOrder = {
   total: number;
   currency: string;
   product?: string;
+  cost?: number;
+  expenses?: number;
 };
 
 export type CsvIssue = { row: number; field: string; message: string };
@@ -15,6 +17,8 @@ const aliases: Record<string, string[]> = {
   total: ["total", "amount", "revenue", "order_total"],
   currency: ["currency", "currency_code"],
   product: ["product", "product_name", "item"],
+  cost: ["cost", "cogs", "product_cost", "cost_of_goods"],
+  expenses: ["expenses", "expense", "operating_expenses", "overhead"],
 };
 
 function detectCsvDelimiter(header: string): string {
@@ -132,15 +136,19 @@ export function previewSalesCsv(csv: string): CsvPreview {
     const date = parseDate(get("date"));
     const total = parseSalesAmount(get("total"));
     const currency = (get("currency") || "EUR").toUpperCase();
+    const cost = get("cost") ? parseSalesAmount(get("cost")) : undefined;
+    const expenses = get("expenses") ? parseSalesAmount(get("expenses")) : undefined;
     let invalid = false;
     if (!orderId) { issues.push({ row: i + 1, field: "orderId", message: "Order ID is required." }); invalid = true; }
     if (!date) { issues.push({ row: i + 1, field: "date", message: "Date is invalid." }); invalid = true; }
     if (!get("total") || !Number.isFinite(total) || total < 0) { issues.push({ row: i + 1, field: "total", message: "Total must be a non-negative number." }); invalid = true; }
     if (!/^[A-Z]{3}$/.test(currency)) { issues.push({ row: i + 1, field: "currency", message: "Currency must be a 3-letter code." }); invalid = true; }
+    if (cost !== undefined && (!Number.isFinite(cost) || cost < 0)) { issues.push({ row: i + 1, field: "cost", message: "Cost must be a non-negative number." }); invalid = true; }
+    if (expenses !== undefined && (!Number.isFinite(expenses) || expenses < 0)) { issues.push({ row: i + 1, field: "expenses", message: "Expenses must be a non-negative number." }); invalid = true; }
     if (invalid) continue;
     if (seen.has(orderId)) { duplicates.push(orderId); continue; }
     seen.add(orderId);
-    rows.push({ orderId, date: date!, total, currency, ...(get("product") ? { product: get("product") } : {}) });
+    rows.push({ orderId, date: date!, total, currency, ...(get("product") ? { product: get("product") } : {}), ...(cost !== undefined ? { cost } : {}), ...(expenses !== undefined ? { expenses } : {}) });
   }
   return { rows, issues, duplicates };
 }
@@ -277,6 +285,13 @@ export type BusinessAICommerceContext = {
   monthlyTrend: Array<{ month: string; revenue: number; orders: number }>;
   topProducts: Array<{ name: string; revenue: number; orders: number }>;
   websiteOrders: { total: number; byStatus: Record<string, number> };
+  grossProfit: number | null;
+  grossMargin: number | null;
+  operatingExpenses: number | null;
+  netProfit: number | null;
+  netMargin: number | null;
+  costCoverage: number;
+  expenseCoverage: number;
   dataWarnings: string[];
 };
 
@@ -316,6 +331,15 @@ export function buildBusinessAICommerceContext(
 
   const orderCount = new Set(sales.map((row) => row.orderId)).size;
   const revenue = hasMixedCurrencies ? null : Math.round(sales.reduce((sum, row) => sum + row.total, 0) * 100) / 100;
+  const costRows = sales.filter((row) => Number.isFinite(row.cost));
+  const expenseRows = sales.filter((row) => Number.isFinite(row.expenses));
+  const costCoverage = sales.length ? costRows.length / sales.length : 0;
+  const expenseCoverage = sales.length ? expenseRows.length / sales.length : 0;
+  const grossProfit = !hasMixedCurrencies && sales.length > 0 && costRows.length === sales.length
+    ? Math.round((sales.reduce((sum, row) => sum + row.total - (row.cost || 0), 0)) * 100) / 100 : null;
+  const operatingExpenses = !hasMixedCurrencies && sales.length > 0 && expenseRows.length === sales.length
+    ? Math.round(expenseRows.reduce((sum, row) => sum + (row.expenses || 0), 0) * 100) / 100 : null;
+  const netProfit = grossProfit !== null && operatingExpenses !== null ? Math.round((grossProfit - operatingExpenses) * 100) / 100 : null;
   const websiteOrderCounts: Record<string, number> = {
     pending: 0, confirmed: 0, processing: 0, shipped: 0, completed: 0, cancelled: 0,
   };
@@ -325,6 +349,8 @@ export function buildBusinessAICommerceContext(
   const dataWarnings: string[] = [];
   if (!sales.length) dataWarnings.push("Não existem vendas CSV importadas; não tirar conclusões de receita.");
   if (hasMixedCurrencies) dataWarnings.push("Existem várias moedas; não somar nem comparar valores monetários entre moedas.");
+  if (sales.length && costRows.length !== sales.length) dataWarnings.push("Os custos por encomenda estão ausentes ou incompletos; não calcular lucro nem margem bruta.");
+  if (sales.length && expenseRows.length !== sales.length) dataWarnings.push("As despesas por encomenda estão ausentes ou incompletas; não calcular lucro líquido.");
   if (sales.length && sales.filter((row) => !row.product || row.product === "Sem produto").length / sales.length > 0.2) {
     dataWarnings.push("Mais de 20% das linhas não identificam produto; análise por produto é incompleta.");
   }
@@ -350,6 +376,13 @@ export function buildBusinessAICommerceContext(
       .slice(0, 5)
       .map(([name, value]) => ({ name, revenue: Math.round(value.revenue * 100) / 100, orders: value.orderIds.size })),
     websiteOrders: { total: websiteOrderStatuses.length, byStatus: websiteOrderCounts },
+    grossProfit,
+    grossMargin: grossProfit !== null && revenue !== null && revenue > 0 ? Math.round((grossProfit / revenue) * 10000) / 100 : null,
+    operatingExpenses,
+    netProfit,
+    netMargin: netProfit !== null && revenue !== null && revenue > 0 ? Math.round((netProfit / revenue) * 10000) / 100 : null,
+    costCoverage,
+    expenseCoverage,
     dataWarnings,
   };
 }
