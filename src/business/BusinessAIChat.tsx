@@ -150,7 +150,7 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
     window.speechSynthesis?.cancel?.();
   }
 
-  return <section className={`ember-ai-panel relative mx-auto flex max-w-5xl flex-col overflow-hidden rounded-[22px] border ${compact ? "h-[min(560px,calc(100dvh-230px))] min-h-[410px]" : "h-[min(720px,calc(100dvh-180px))] min-h-[480px]"} border-[#55b88a]/20 bg-[radial-gradient(ellipse_at_50%_-20%,rgba(61,169,130,.12),transparent_58%),#0d0d0e] shadow-[0_28px_100px_rgba(0,0,0,.34)]`}>
+  return <section className="ember-ai-panel flex h-full min-h-0 w-full flex-col overflow-hidden">
     <div className="flex items-center justify-between border-b border-white/[.07] px-4 py-4 sm:px-6">
       <div className="flex items-center gap-3">
         <div className="grid h-9 w-9 place-items-center rounded-xl border border-[#55b88a]/35 bg-[#55b88a]/[.07] text-[#a7ddc1]"><svg viewBox="0 0 32 32" className="h-5 w-5" aria-hidden="true"><path d="M24 5H9.5A3.5 3.5 0 0 0 6 8.5v15A3.5 3.5 0 0 0 9.5 27H24M7 16h13M7 9h17M7 23h17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
