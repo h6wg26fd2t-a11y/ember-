@@ -231,8 +231,6 @@ export default function BusinessApp(){
 
  </section>}
 
-
- {section==='Overview'&&<GrowthGuide salesCount={sales.length} projectCount={businessProjects.length} goalCount={businessGoals.length} isDemo={isDemo} onNavigate={(target)=>setSection(target)} showNextStep={false}/>}
  {section==='Commerce'&&<div className="space-y-4">
  <section className="relative overflow-hidden rounded-xl border border-[#789b80]/20 bg-[linear-gradient(125deg,#142019,#0d110e_62%,#111713)] px-4 py-3 sm:px-5"><div className="flex flex-wrap items-center justify-between gap-2"><div><div className="text-[9px] font-semibold uppercase tracking-[.18em] text-[#91b99a]">Operações comerciais</div><h2 className="mt-1 text-base font-medium text-[#edf3ed]">O teu negócio, num só lugar.</h2></div><div className="flex items-center gap-2 rounded-full border border-[#8ab596]/20 bg-black/20 px-3 py-2 text-[10px] text-[#b8cdbb]"><ShoppingBag size={13}/> {orders} encomendas</div></div></section>
  <InventoryManager projectId={activeProjectId} canManage={workspaceRole==='owner'||workspaceRole==='admin'} onNavigate={(target)=>setSection(target)}/>
