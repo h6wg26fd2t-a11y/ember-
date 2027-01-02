@@ -208,10 +208,10 @@ export default function BusinessApp(){
    </div>
   </div>
   <GrowthGuide compact salesCount={sales.length} projectCount={businessProjects.length} goalCount={businessGoals.length} isDemo={isDemo} onNavigate={(target)=>setSection(target)}/>
-  <div className="ember-overview-metrics">
-   <div><div className="text-[9px] font-medium uppercase tracking-[.18em] text-[#829087]">Encomendas</div><div className="mt-2 text-[25px] font-medium tracking-[-.05em] text-[#edf2ed]">{orders}</div><p className="mt-1 text-[10px] text-neutral-600">No conjunto importado</p></div>
-   <div><div className="text-[9px] font-medium uppercase tracking-[.18em] text-[#829087]">Valor médio</div><div className="mt-2 text-[25px] font-medium tracking-[-.05em] text-[#edf2ed]">{hasMixedCurrencies?'—':money(aov,currency)}</div><p className="mt-1 text-[10px] text-neutral-600">Por encomenda</p></div>
-   <div><div className="text-[9px] font-medium uppercase tracking-[.18em] text-[#829087]">Projetos</div><div className="mt-2 text-[25px] font-medium tracking-[-.05em] text-[#edf2ed]">{businessProjects.length}</div><p className="mt-1 text-[10px] text-neutral-600">No teu espaço de trabalho</p></div>
+  <div className="ember-overview-metrics ember-kpi-rows">
+   <div className="ember-kpi-row"><span className="ember-kpi-label">Encomendas</span><strong className="ember-kpi-value">{orders}</strong></div>
+   <div className="ember-kpi-row"><span className="ember-kpi-label">Valor médio</span><strong className="ember-kpi-value">{hasMixedCurrencies?'—':money(aov,currency)}</strong></div>
+   <div className="ember-kpi-row"><span className="ember-kpi-label">Projetos</span><strong className="ember-kpi-value">{businessProjects.length}</strong></div>
    <button onClick={()=>setSection('Analytics')} className="ember-overview-analytics inline-flex items-center gap-2 text-[10px] text-[#9bd7ad] transition hover:text-white">Análise completa <ArrowUpRight size={13}/></button>
   </div>
   <div className="ember-overview-chart-grid mt-5 grid min-w-0 gap-4 xl:grid-cols-[1.35fr_.85fr]">
