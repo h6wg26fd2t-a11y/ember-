@@ -57,7 +57,7 @@ import { Pool } from 'pg';
 import { createSnapshotSync, loadUpload, restoreSnapshot, saveUpload, type Queryable } from './server/pgPersistence.ts';
 import { generateWebsiteCopy } from './server/websiteAi.ts';
 import { generateBusinessAdCopy } from './server/businessMarketing.ts';
-import { diagnoseGeminiConnection, hasGeminiApiKey, replyAsBusinessAI, replyAsStoreSupportAI } from './server/businessAi.ts';
+import { diagnoseGeminiConnection, generateBusinessActionRecommendation, hasGeminiApiKey, replyAsBusinessAI, replyAsStoreSupportAI } from './server/businessAi.ts';
 import {
   canManageMember,
   canManageRole,
@@ -2920,6 +2920,133 @@ app.get('/api/business/automations', requireAuth, (req: AuthedRequest, res) => {
     automation = { workspaceId: workspace.id, ...(resolved.project ? { projectId: resolved.project.id } : {}), weeklySummaryEnabled: false, updatedAt: new Date().toISOString(), lastRun: null };
   }
   res.json({ automation });
+});
+
+const businessAiRecommendationLimiter = limiters.create({ max: 4, windowMs: 60_000 });
+app.post('/api/business/ai/recommendation/generate', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (!workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  if (membership.role !== 'owner' && membership.role !== 'admin') return res.status(403).json({ error: 'Só o proprietário ou um administrador pode gerar recomendações para este projeto.' });
+  const resolved = resolveBusinessProject(workspace.id, req.body?.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const projectId = resolved.project?.id ?? null;
+  let automation = getProjectAutomation(workspace.id, projectId);
+  if (automation?.aiRecommendation?.status === 'pending' || automation?.aiRecommendation?.status === 'approved') {
+    return res.json({ recommendation: automation.aiRecommendation });
+  }
+  const limit = businessAiRecommendationLimiter.check('business-ai-recommendation:' + req.user!.id);
+  setRateLimitHeaders(res, limit);
+  if (!limit.allowed) return res.status(429).json({ error: 'Atingiste o limite de recomendações. Tenta novamente dentro de um minuto.' });
+
+  const project = resolved.project;
+  const goal = project ? store.db.businessGoals.find((item) => item.workspaceId === workspace.id && item.projectId === project.id) : undefined;
+  const dataset = getProjectSales(workspace.id, projectId);
+  const rows = dataset?.rows ?? [];
+  const sales = buildBusinessAICommerceContext(
+    rows.map((row) => ({ orderId: row.orderId, date: row.date, total: Number(row.total || 0), currency: row.currency || 'EUR', product: row.product, cost: row.cost, expenses: row.expenses })),
+    []
+  );
+  const websiteRecord = getProjectWebsiteDraft(workspace.id, projectId);
+  const websiteDraft = websiteRecord?.draft ?? {};
+  const websiteProducts = Array.isArray(websiteDraft.products) ? websiteDraft.products.slice(0, 20).flatMap((raw) => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
+    const item = raw as Record<string, unknown>;
+    const name = typeof item.name === 'string' ? item.name.trim().slice(0, 100) : '';
+    if (!name) return [];
+    const stock = Number.isInteger(item.stock) && Number(item.stock) >= 0 ? Number(item.stock) : undefined;
+    return [{
+      name,
+      description: typeof item.description === 'string' ? item.description.trim().slice(0, 180) : '',
+      price: typeof item.price === 'string' ? item.price.trim().slice(0, 30) : '',
+      ...(stock === undefined ? {} : { stock }),
+    }];
+  }) : [];
+  const orders = store.db.businessOrders.filter((order) =>
+    order.workspaceId === workspace.id && Boolean(websiteRecord?.publishedSlug) && order.siteSlug === websiteRecord?.publishedSlug
+  );
+  const orderStatus = orders.reduce<Record<string, number>>((acc, order) => {
+    acc[order.status] = (acc[order.status] || 0) + 1;
+    return acc;
+  }, {});
+  const integrations = store.db.businessIntegrations
+    .filter((item) => item.workspaceId === workspace.id && (!item.projectId || item.projectId === projectId))
+    .map((item) => ({ provider: item.provider, connected: true, lastSyncedAt: item.lastSyncedAt }));
+  const recommendationContext = {
+    business: {
+      name: workspace.name,
+      projectName: project?.name || '',
+      projectType: project?.type || '',
+      description: project?.description || '',
+      goal: goal ? goal.title + ' — ' + goal.target + ' ' + goal.currency : '',
+    },
+    website: {
+      draftExists: Boolean(websiteRecord?.draft),
+      published: Boolean(websiteRecord?.publishedHtml),
+      productCount: websiteProducts.length,
+      products: websiteProducts,
+    },
+    sales: {
+      ...sales,
+      websiteOrders: { total: orders.length, byStatus: orderStatus },
+    },
+    signals: generateWeeklyActions(rows).map((item) => ({
+      title: item.title,
+      evidence: item.evidence,
+      recommendation: item.recommendation,
+      confidence: item.confidence,
+    })),
+    integrations,
+  };
+  void generateBusinessActionRecommendation(recommendationContext).then((generated) => {
+    const now = new Date().toISOString();
+    if (!automation) {
+      automation = {
+        workspaceId: workspace.id,
+        ...(project ? { projectId: project.id } : {}),
+        weeklySummaryEnabled: false,
+        updatedAt: now,
+        lastRun: null,
+      };
+      store.db.businessAutomations.push(automation);
+    }
+    const recommendation = {
+      id: createId('rec'),
+      ...generated,
+      status: 'pending' as const,
+      generatedAt: now,
+    };
+    automation.aiRecommendation = recommendation;
+    automation.updatedAt = now;
+    store.scheduleSave();
+    return res.json({ recommendation });
+  }).catch((error: unknown) => {
+    const code = error instanceof Error ? error.message : '';
+    if (code === 'AI_NOT_CONFIGURED') return res.status(503).json({ error: 'A EMBER AI ainda não está configurada no servidor. Verifica a chave Gemini no Render.' });
+    if (code === 'AI_INVALID_RESPONSE') return res.status(502).json({ error: 'A EMBER AI não conseguiu criar uma recomendação válida. Tenta novamente.' });
+    console.error('[EMBER AI recommendation] generation failed', { code: code.slice(0, 80) });
+    return res.status(502).json({ error: 'Não foi possível gerar uma recomendação agora. Tenta novamente mais tarde.' });
+  });
+});
+
+app.patch('/api/business/ai/recommendation/:recommendationId/decision', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (!workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  if (membership.role !== 'owner' && membership.role !== 'admin') return res.status(403).json({ error: 'Só o proprietário ou um administrador pode aprovar recomendações.' });
+  const resolved = resolveBusinessProject(workspace.id, req.body?.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const status = req.body?.status;
+  if (status !== 'approved' && status !== 'dismissed') return res.status(400).json({ error: 'Decisão inválida.' });
+  const automation = getProjectAutomation(workspace.id, resolved.project?.id ?? null);
+  const recommendation = automation?.aiRecommendation;
+  if (!recommendation || recommendation.id !== String(req.params.recommendationId || '')) return res.status(404).json({ error: 'Esta recomendação já não está disponível.' });
+  if (recommendation.status !== 'pending') return res.status(409).json({ error: 'Esta recomendação já foi decidida. Gera uma nova para continuar.' });
+  const now = new Date().toISOString();
+  recommendation.status = status;
+  recommendation.decidedAt = now;
+  recommendation.decidedBy = req.user!.id;
+  automation.updatedAt = now;
+  store.scheduleSave();
+  return res.json({ recommendation, executed: false });
 });
 
 app.patch('/api/business/actions/:actionId/decision', requireAuth, (req: AuthedRequest, res) => {
