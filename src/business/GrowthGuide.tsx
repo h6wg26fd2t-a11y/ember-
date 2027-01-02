@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import GrowthTree from './GrowthTree.tsx';
 
 type Props = {
@@ -41,16 +41,7 @@ export default function GrowthGuide({ salesCount, productCount, projectCount, go
         <p className="mt-1 text-[10px] text-neutral-400">A tua árvore cresce contigo.</p>
       </div>
       <div className="ember-growth-guide-tree px-3 pt-1 md:px-5">
-        <GrowthTree salesCount={salesCount} projectCount={projectCount} goalCount={goalCount}/>
-      </div>
-      <div className="mx-3 mb-3 flex items-center justify-between gap-3 rounded-xl border border-white/[.07] bg-black/20 px-3 py-2.5 md:mx-5 md:mb-4 md:px-4">
-        <div className="min-w-0">
-          <div className="text-[8px] font-semibold uppercase tracking-[.14em] text-[#a7c2aa]">Próximo passo</div>
-          <h3 className="mt-0.5 text-[11px] font-medium text-white md:text-xs">{nextStep.title}</h3>
-          <p className="mt-0.5 text-[9px] leading-4 text-neutral-400">{nextStep.detail}</p>
-          {isDemo && <p className="mt-1 text-[8px] text-amber-300/80">Estás a ver dados de demonstração.</p>}
-        </div>
-        <button onClick={() => onNavigate(nextStep.section)} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#dce9de] px-2.5 py-2 text-[9px] font-semibold text-[#142018] transition hover:bg-white md:px-3">{nextStep.action}<ArrowRight size={11}/></button>
+        <GrowthTree salesCount={salesCount} projectCount={projectCount} goalCount={goalCount} nextStep={nextStep} isDemo={isDemo} onNavigate={onNavigate}/>
       </div>
     </section>
   );
