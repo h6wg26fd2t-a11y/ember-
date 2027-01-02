@@ -487,3 +487,22 @@
 @media (prefers-reduced-motion: reduce) {
   .ember-business-shell main button:not(:disabled) { transition: none; }
 }
+
+/* Final selector corrections for the workspace switcher and section cards. */
+.ember-business-shell aside > div:nth-of-type(2) {
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+}
+.ember-business-shell aside > div:nth-of-type(3) {
+  border: 1px solid var(--line);
+  background: rgba(255,255,255,.025);
+  border-radius: 13px;
+}
+.ember-business-shell main section.ember-growth-guide {
+  border-width: 1px;
+  border-style: solid;
+  border-color: var(--line);
+  border-radius: 18px;
+  background: linear-gradient(145deg, #111813, #0d120f);
+}
