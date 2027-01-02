@@ -73,13 +73,14 @@ describe('Website Studio',()=>{
   });
   expect(screen.getByText('Peças essenciais para todos os dias. Design cuidado, sem excessos.')).toBeTruthy();
  });
- it('keeps chat history separate between different projects',()=>{
+ it('keeps chat history separate between different projects',async()=>{
+  vi.spyOn(api,'getBusinessWebsiteDraft').mockResolvedValue({draft:null,updatedAt:null,publishedUrl:null,publishedAt:null,needsRepublish:false});
   localStorage.setItem('ember-website-ai-chat-workspace-project-a',JSON.stringify([{role:'user',content:'Conversa do projeto A.'}]));
   localStorage.setItem('ember-website-ai-chat-workspace-project-b',JSON.stringify([{role:'user',content:'Conversa do projeto B.'}]));
   const view=render(<WebsiteStudio workspaceId="workspace" projectId="project-a"/>);
   expect(screen.getByText('Conversa do projeto A.')).toBeTruthy();
   view.rerender(<WebsiteStudio workspaceId="workspace" projectId="project-b"/>);
-  expect(screen.getByText('Conversa do projeto B.')).toBeTruthy();
+  await waitFor(()=>expect(screen.getByText('Conversa do projeto B.')).toBeTruthy());
   expect(screen.queryByText('Conversa do projeto A.')).toBeNull();
  });
 
