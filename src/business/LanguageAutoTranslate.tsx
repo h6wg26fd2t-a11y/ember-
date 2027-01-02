@@ -16,43 +16,93 @@ const LANGUAGES=[
  {code:'he',label:'עברית'},{code:'hr',label:'Hrvatski'},{code:'sk',label:'Slovenčina'},{code:'bg',label:'Български'}
 ];
 const supported=new Set(LANGUAGES.map(item=>item.code));
-function browserLanguage(){const preferences=[...(navigator.languages||[]),navigator.language||'en'];for(const value of preferences){const code=value.toLowerCase().split('-')[0];if(supported.has(code))return code;if(value.toLowerCase().startsWith('zh'))return 'zh-CN';}return 'en';}
-function setGoogleCookie(language:string){const value=language==='pt'?'':'/pt/'+language;document.cookie='googtrans='+value+';path=/;max-age='+(language==='pt'?0:31536000)+';SameSite=Lax';}
+function browserLanguage(){
+ const preferences=[...(navigator.languages||[]),navigator.language||'en'];
+ for(const value of preferences){
+  const normalized=value.toLowerCase();
+  const code=normalized.split('-')[0];
+  if(supported.has(code))return code;
+  if(normalized.startsWith('zh'))return 'zh-CN';
+ }
+ return 'en';
+}
+function setGoogleCookie(language:string){
+ const value=language==='pt'?'':'/pt/'+language;
+ document.cookie='googtrans='+value+';path=/;max-age='+(language==='pt'?0:31536000)+';SameSite=Lax';
+}
 export default function LanguageAutoTranslate({section=''}:{section?:string}){
  const initial=useMemo(()=>{try{return localStorage.getItem('ember-language')||'auto'}catch{return 'auto'}},[]);
  const [language,setLanguage]=useState(initial);
+ const target=language==='auto'?browserLanguage():language;
+
  useEffect(()=>{
-  const target=language==='auto'?browserLanguage():language;
-  document.documentElement.lang='pt-PT';
-  if(target==='pt'){setGoogleCookie('pt');return;}
+  document.documentElement.lang='pt';
   setGoogleCookie(target);
-  const init=()=>{try{if(window.google?.translate?.TranslateElement){new window.google.translate.TranslateElement({pageLanguage:'pt',includedLanguages:LANGUAGES.filter(x=>x.code!=='auto'&&x.code!=='pt').map(x=>x.code).join(','),autoDisplay:false,multilanguagePage:true},'ember-google-translate');}}catch{/* Translation service may be unavailable; app remains usable. */}};
+  if(target==='pt')return;
+  const init=()=>{
+   try{
+    if(window.google?.translate?.TranslateElement){
+     new window.google.translate.TranslateElement({
+      pageLanguage:'pt',
+      includedLanguages:LANGUAGES.filter(x=>x.code!=='auto'&&x.code!=='pt').map(x=>x.code).join(','),
+      autoDisplay:false,
+      multilanguagePage:true
+     },'ember-google-translate');
+    }
+   }catch{/* Translation service may be unavailable; app remains usable. */}
+  };
   window.emberGoogleTranslateInit=init;
   if(window.google?.translate?.TranslateElement){init();return;}
   let script=document.querySelector<HTMLScriptElement>('script[data-ember-google-translate]');
-  if(!script){script=document.createElement('script');script.src='https://translate.google.com/translate_a/element.js?cb=emberGoogleTranslateInit';script.async=true;script.dataset.emberGoogleTranslate='true';document.head.appendChild(script);}
+  if(!script){
+   script=document.createElement('script');
+   script.src='https://translate.google.com/translate_a/element.js?cb=emberGoogleTranslateInit';
+   script.async=true;
+   script.dataset.emberGoogleTranslate='true';
+   document.head.appendChild(script);
+  }
   return()=>{if(window.emberGoogleTranslateInit===init)delete window.emberGoogleTranslateInit;};
- },[language]);
- // Google Translate initially translates the page, but React replaces tab content during SPA navigation.
- // Re-apply the selected language after each tab has rendered so newly mounted text is translated too.
+ },[target]);
+
+ // Google Translate's original widget is hidden, but its language selector is used
+ // to translate the complete React-rendered workspace, not just the navigation.
  useEffect(()=>{
-  const target=language==='auto'?browserLanguage():language;
   if(target==='pt')return;
-  let attempts=0;
-  let timer:number|undefined;
+  let disposed=false;
+  const timers:number[]=[];
   const apply=()=>{
+   if(disposed)return false;
    const selector=document.querySelector<HTMLSelectElement>('.goog-te-combo');
-   if(selector){
-    selector.value=target;
-    selector.dispatchEvent(new Event('change',{bubbles:true}));
-    return;
-   }
-   if(attempts++<12)timer=window.setTimeout(apply,250);
+   if(!selector)return false;
+   selector.value=target;
+   selector.dispatchEvent(new Event('change',{bubbles:true}));
+   return true;
   };
-  timer=window.setTimeout(apply,250);
-  return()=>{if(timer!==undefined)window.clearTimeout(timer)};
- },[language,section]);
- const change=(value:string)=>{const target=value==='auto'?browserLanguage():value;try{localStorage.setItem('ember-language',value)}catch{}setGoogleCookie(target);window.location.reload();};
+  [350,900,1800,3200,5500,8500].forEach(delay=>{
+   timers.push(window.setTimeout(()=>{apply();},delay));
+  });
+  const observer=new MutationObserver(records=>{
+   if(disposed)return;
+   const widgetReady=records.some(record=>{
+    const nodes=[...Array.from(record.addedNodes)];
+    return nodes.some(node=>node instanceof Element && (node.matches('.goog-te-combo')||node.querySelector('.goog-te-combo')));
+   });
+   if(widgetReady)apply();
+  });
+  observer.observe(document.body,{childList:true,subtree:true});
+  return()=>{
+   disposed=true;
+   timers.forEach(timer=>window.clearTimeout(timer));
+   observer.disconnect();
+  };
+ },[target,section]);
+
+ const change=(value:string)=>{
+  const next=value==='auto'?browserLanguage():value;
+  try{localStorage.setItem('ember-language',value)}catch{}
+  setGoogleCookie(next);
+  window.location.reload();
+ };
  return <div className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] right-3 z-[120] flex items-center gap-2 rounded-xl border border-white/10 bg-[#111318]/90 px-2.5 py-2 shadow-xl backdrop-blur-xl sm:right-5">
   <Globe2 size={14} className="shrink-0 text-[#9bb6a0]"/>
   <label htmlFor="ember-language-select" className="sr-only">Idioma da EMBER</label>
