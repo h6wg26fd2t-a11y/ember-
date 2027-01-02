@@ -28,11 +28,13 @@ function buildHtml(d:Draft){
 }
 export default function WebsiteStudio({workspaceId='local',projectId,initialBrief=null,initialInstruction=''}:{workspaceId?:string;projectId?:string;initialBrief?:{projectName:string;description:string;projectType:string}|null;initialInstruction?:string}){
  const key='ember-website-draft-'+workspaceId+'-'+(projectId||'default');
+ const chatHistoryKey='ember-website-ai-chat-'+workspaceId+'-'+(projectId||'default');
  const [draft,setDraft]=useState<Draft>(()=>initialBrief?{...defaults,brand:initialBrief.projectName,category:initialBrief.projectType,offer:initialBrief.description||defaults.offer,audience:'Clientes que procuram '+initialBrief.projectType.toLowerCase()+'.'}:defaults);
  const draftRef=useRef(draft);
  const historyRef=useRef<Draft[]>([draft]);
  const historyIndexRef=useRef(0);
  const historyGroupRef=useRef({at:0,keys:''});
+ const draftScope=workspaceId+':'+(projectId||'default');
  const [draftLoadedFor,setDraftLoadedFor]=useState('');
  const savedDraftRef=useRef('');
  const saveAttemptRef=useRef(0);
@@ -41,6 +43,7 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
  const [manualMode,setManualMode]=useState(false);
  const [chatPrompt,setChatPrompt]=useState('');
  const [chatMessages,setChatMessages]=useState<Array<{role:'user'|'assistant';content:string}>>([]);
+ const [chatHistoryLoadedFor,setChatHistoryLoadedFor]=useState('');
  const [chatGenerating,setChatGenerating]=useState(false);
  const [preview,setPreview]=useState<'desktop'|'mobile'>('desktop'),[notice,setNotice]=useState(''),[generating,setGenerating]=useState(false),[editingSection,setEditingSection]=useState(false),[editingHero,setEditingHero]=useState(false),[heroInstruction,setHeroInstruction]=useState(''),[selectedSection,setSelectedSection]=useState(0),[editInstruction,setEditInstruction]=useState(''),[publishing,setPublishing]=useState(false),[publishedUrl,setPublishedUrl]=useState(''),[publishedNeedsRepublish,setPublishedNeedsRepublish]=useState(false);
  useEffect(()=>{
@@ -70,7 +73,9 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
    setNotice('Não foi possível carregar o rascunho da cloud. As alterações não serão sincronizadas até recuperar a ligação.');
   });
   return()=>{cancelled=true;};
- },[key,workspaceId,projectId]);
+ },[key,draftScope,workspaceId,projectId]);
+ useEffect(()=>{setChatHistoryLoadedFor('');let saved:Array<{role:'user'|'assistant';content:string}>=[];try{const raw=JSON.parse(localStorage.getItem(chatHistoryKey)||'[]');if(Array.isArray(raw))saved=raw.filter((item)=>item&&(item.role==='user'||item.role==='assistant')&&typeof item.content==='string').slice(-30);}catch{/* Ignore invalid conversation history. */}setChatMessages(saved);setChatHistoryLoadedFor(chatHistoryKey);},[chatHistoryKey]);
+ useEffect(()=>{if(chatHistoryLoadedFor!==chatHistoryKey)return;try{localStorage.setItem(chatHistoryKey,JSON.stringify(chatMessages.slice(-30)));}catch{/* The website draft is stored separately. */}},[chatMessages,chatHistoryKey,chatHistoryLoadedFor]);
  useEffect(()=>{
   if(draftLoadedFor!==workspaceId)return;
   const serialized=JSON.stringify(draft);
@@ -99,7 +104,7 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
  async function generateWithAi(){
   setGenerating(true);setNotice('');
   try{
-   const result=await api.generateBusinessWebsiteCopy({brand:draft.brand,category:draft.category,audience:draft.audience,offer:draft.offer,currentHeadline:draft.headline,currentDescription:draft.description});
+   const result=await api.generateBusinessWebsiteCopy({brand:draft.brand,category:draft.category,audience:draft.audience,offer:draft.offer,currentHeadline:draft.headline,currentDescription:draft.description,currentDraft:draft as unknown as Record<string,unknown>,conversationHistory:chatMessages.slice(-12)});
    update({brand:result.copy.brand,category:result.copy.category,audience:result.copy.audience,offer:result.copy.offer,headline:result.copy.headline,description:result.copy.description,cta:result.copy.cta,aboutHeadline:result.copy.aboutHeadline,aboutDescription:result.copy.aboutDescription,productSectionHeadline:result.copy.productSectionHeadline,valueHeadline:result.copy.valueHeadline,valueDescription:result.copy.valueDescription,closingHeadline:result.copy.closingHeadline,closingDescription:result.copy.closingDescription,accent:result.copy.accent,animation:result.copy.animation,heroLayout:result.copy.heroLayout,generatedSections:result.copy.sections});
    setNotice('Website criado com Gemini: textos, duas secções personalizadas, cor e animação. Revê os conteúdos antes de publicar.');
   }catch(error){
@@ -113,11 +118,12 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
   setChatMessages(messages=>[...messages,{role:'user',content:prompt}]);
   setChatPrompt('');setChatGenerating(true);setNotice('');
   try{
-   const result=await api.generateBusinessWebsiteCopy({brand:draft.brand,category:draft.category,audience:draft.audience,offer:draft.offer,currentHeadline:draft.headline,currentDescription:draft.description,userPrompt:prompt});
+   const conversationHistory=[...chatMessages,{role:'user' as const,content:prompt}].slice(-12);
+   const result=await api.generateBusinessWebsiteCopy({brand:draft.brand,category:draft.category,audience:draft.audience,offer:draft.offer,currentHeadline:draft.headline,currentDescription:draft.description,userPrompt:prompt,currentDraft:draft as unknown as Record<string,unknown>,conversationHistory});
    update({brand:result.copy.brand,category:result.copy.category,audience:result.copy.audience,offer:result.copy.offer,headline:result.copy.headline,description:result.copy.description,cta:result.copy.cta,aboutHeadline:result.copy.aboutHeadline,aboutDescription:result.copy.aboutDescription,productSectionHeadline:result.copy.productSectionHeadline,valueHeadline:result.copy.valueHeadline,valueDescription:result.copy.valueDescription,closingHeadline:result.copy.closingHeadline,closingDescription:result.copy.closingDescription,accent:result.copy.accent,animation:result.copy.animation,heroLayout:result.copy.heroLayout,generatedSections:result.copy.sections});
-   setChatMessages(messages=>[...messages,{role:'assistant',content:result.copy.message}]);
+   setChatMessages([...conversationHistory,{role:'assistant',content:result.copy.message}].slice(-30));
    setMobileStudioView('preview');setNotice('Pré-visualização atualizada. As alterações ficam guardadas automaticamente.');
-  }catch(error){const message=error instanceof Error?error.message:'Não foi possível gerar o website agora.';setChatMessages(messages=>[...messages,{role:'assistant',content:message}]);}
+  }catch(error){const message=error instanceof Error?error.message:'Não foi possível gerar o website agora.';setChatMessages(messages=>[...messages,{role:'assistant',content:message}].slice(-30));}
   finally{setChatGenerating(false);}
  }
  async function refineSection(){
@@ -126,7 +132,7 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
   if(!current||!editInstruction.trim()){setNotice('Escolhe uma secção e escreve o que queres alterar.');return;}
   setEditingSection(true);setNotice('');
   try{
-   const result=await api.generateBusinessWebsiteCopy({brand:draft.brand,category:draft.category,audience:draft.audience,offer:draft.offer,currentHeadline:current.title,currentDescription:current.body,editInstruction:'Reescreve e redesenha a secção selecionada. '+editInstruction.trim()+' Mantém o tema: '+current.eyebrow+'. Escolhe também o estilo visual mais adequado.'});
+   const result=await api.generateBusinessWebsiteCopy({brand:draft.brand,category:draft.category,audience:draft.audience,offer:draft.offer,currentHeadline:current.title,currentDescription:current.body,currentDraft:draft as unknown as Record<string,unknown>,conversationHistory:chatMessages.slice(-12),editInstruction:'Reescreve e redesenha a secção selecionada. '+editInstruction.trim()+' Mantém o tema: '+current.eyebrow+'. Escolhe também o estilo visual mais adequado.'});
    const replacement=result.copy.sections[0];
    if(!replacement)throw new Error('A IA não devolveu uma secção válida.');
    const next=[...sections];next[selectedSection]=replacement;update({generatedSections:next});
@@ -139,7 +145,7 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
   if(!heroInstruction.trim()){setNotice('Escreve o que queres melhorar no Hero.');return;}
   setEditingHero(true);setNotice('');
   try{
-   const result=await api.generateBusinessWebsiteCopy({brand:draft.brand,category:draft.category,audience:draft.audience,offer:draft.offer,currentHeadline:draft.headline,currentDescription:draft.description,editInstruction:'Edita apenas o Hero (primeira secção): cria um título forte e uma descrição clara, curta e premium. Instrução: '+heroInstruction.trim()+'. Não inventes características, preços, resultados ou garantias.'});
+   const result=await api.generateBusinessWebsiteCopy({brand:draft.brand,category:draft.category,audience:draft.audience,offer:draft.offer,currentHeadline:draft.headline,currentDescription:draft.description,currentDraft:draft as unknown as Record<string,unknown>,conversationHistory:chatMessages.slice(-12),editInstruction:'Edita apenas o Hero (primeira secção): cria um título forte e uma descrição clara, curta e premium. Instrução: '+heroInstruction.trim()+'. Não inventes características, preços, resultados ou garantias.'});
    update({headline:result.copy.headline,description:result.copy.description,cta:result.copy.cta});
    setHeroInstruction('');setNotice('Hero atualizado pela IA. Revê o texto, a imagem e a composição antes de publicar.');
   }catch(error){setNotice(error instanceof Error?error.message:'Não foi possível editar o Hero.');}
@@ -164,7 +170,7 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
    <textarea value={chatPrompt} onChange={event=>setChatPrompt(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();void sendWebsitePrompt();}}} maxLength={1500} rows={3} placeholder="Ex.: Quero uma loja de roupa minimalista, com tons bege e preto, aspeto premium e uma página inicial moderna…" className="min-h-[82px] flex-1 resize-y rounded-xl border border-white/10 bg-black/25 p-3 text-xs leading-5 text-white outline-none placeholder:text-neutral-600 focus:border-[#789b80]/50"/>
    <button type="button" onClick={sendWebsitePrompt} disabled={chatGenerating||!chatPrompt.trim()} className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#dce8df] px-4 py-3 text-xs font-semibold text-[#172019] disabled:opacity-40"><Sparkles size={14}/>{chatGenerating?'A construir…':'Criar / alterar site'}</button>
   </div>
-  <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><span className="text-[9px] text-neutral-600">Escreve normalmente. Shift + Enter para nova linha.</span><span className="text-[9px] text-neutral-600">Os produtos e preços reais são adicionados por ti.</span></div>
+  <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><span className="text-[9px] text-neutral-600">Escreve normalmente. Shift + Enter para nova linha.</span><div className="flex items-center gap-3"><span className="text-[9px] text-neutral-600">Os produtos e preços reais são adicionados por ti.</span>{chatMessages.length>0&&<button type="button" onClick={()=>setChatMessages([])} className="text-[9px] text-neutral-500 underline underline-offset-2 hover:text-neutral-300">Limpar conversa</button>}</div></div>
  </section>
  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#55b88a]/15 bg-[radial-gradient(ellipse_at_80%_0%,rgba(61,169,130,.09),transparent_55%),#111112] p-5"><div><div className="flex flex-wrap items-center gap-2 text-sm font-medium"><WandSparkles size={16} className="text-[#55b88a]"/> Criador de sites <span className={'rounded-full border px-2 py-1 text-[9px] font-medium '+(saveStatus==='saved'?'border-emerald-500/20 bg-emerald-500/10 text-emerald-300':saveStatus==='saving'?'border-amber-500/20 bg-amber-500/10 text-amber-300':saveStatus==='error'?'border-red-500/20 bg-red-500/10 text-red-300':'border-white/10 bg-white/[.04] text-neutral-400')}>{saveStatus==='saved'?'Rascunho guardado':saveStatus==='saving'?'A guardar…':saveStatus==='error'?'Erro ao guardar':saveStatus==='local'?'Guardado neste dispositivo':'A carregar…'}</span></div><p className="mt-1 text-xs text-neutral-500">Cria um website com IA, personaliza o design e publica uma versão responsiva. O rascunho sincroniza com o workspace.</p></div><div className="flex flex-wrap gap-2"><button onClick={publishSite} disabled={publishing||workspaceId==='local'} className="flex items-center gap-2 rounded-lg bg-[#326f4e] px-4 py-2.5 text-xs font-semibold text-white disabled:opacity-50"><Globe size={14}/> {publishing?'A publicar…':'Publicar website'}</button><button onClick={exportSite} className="flex items-center gap-2 rounded-lg border border-white/10 px-4 py-2.5 text-xs font-semibold text-neutral-300"><Download size={14}/> Exportar</button></div></div>
  <div className="flex gap-2 rounded-xl border border-white/[.07] bg-[#111112] p-1.5 xl:hidden"><button type="button" onClick={()=>{setManualMode(true);setMobileStudioView('edit');}} aria-pressed={mobileStudioView==='edit'} className={'flex-1 rounded-lg px-3 py-2.5 text-xs font-medium '+(mobileStudioView==='edit'?'bg-white/[.09] text-white':'text-neutral-500')}>Editar website</button><button type="button" onClick={()=>setMobileStudioView('preview')} aria-pressed={mobileStudioView==='preview'} className={'flex-1 rounded-lg px-3 py-2.5 text-xs font-medium '+(mobileStudioView==='preview'?'bg-white/[.09] text-white':'text-neutral-500')}>Pré-visualizar</button></div>
