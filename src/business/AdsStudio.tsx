@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { api } from '../lib/api.ts';
+import { api, type BusinessAIRecommendation } from '../lib/api.ts';
 import { Megaphone, Sparkles, Eye, Copy, CheckCircle2, ImagePlus, Target, Globe2, Film, Clapperboard, Download, WandSparkles } from 'lucide-react';
 
 type Goal = 'sales' | 'traffic' | 'awareness';
@@ -11,11 +11,12 @@ export default function AdsStudio({ businessName, websiteUrl, workspaceId, proje
   const [platform,setPlatform]=useState('Instagram e Facebook');
   const [tone,setTone]=useState('Premium e direto');
   const [campaign,setCampaign]=useState<{headline:string;body:string;cta:string;hashtags?:string[];creativeDirection?:string}|null>(null);
+  const [approvedRecommendation,setApprovedRecommendation]=useState<BusinessAIRecommendation|null>(null);
   const [copyGenerating,setCopyGenerating]=useState(false);
   const [copyError,setCopyError]=useState('');
   const [draftLoading,setDraftLoading]=useState(true);
   const storageKey='ember-ad-draft-'+(workspaceId||'local')+'-'+(projectId||'default');
-  useEffect(()=>{let active=true;const restore=(draft:any)=>{if(!draft||typeof draft!=='object')return;setProduct(typeof draft.product==='string'?draft.product:'');setAudience(typeof draft.audience==='string'?draft.audience:'');setOffer(typeof draft.offer==='string'?draft.offer:'');if(['sales','traffic','awareness'].includes(draft.goal))setGoal(draft.goal);if(typeof draft.platform==='string')setPlatform(draft.platform);if(typeof draft.tone==='string')setTone(draft.tone);if(draft.campaign&&typeof draft.campaign==='object')setCampaign(draft.campaign);if(draft.videoBrief&&typeof draft.videoBrief==='object')setVideoBrief(draft.videoBrief);};try{restore(JSON.parse(localStorage.getItem(storageKey)||'null'));}catch{/* Ignore invalid local campaign cache. */}if(workspaceId){api.getBusinessMarketingDraft(projectId).then(result=>{if(active&&result.draft)restore(result.draft);}).catch(()=>{/* Local draft remains available when cloud sync is offline. */}).finally(()=>{if(active)setDraftLoading(false);});}else setDraftLoading(false);return()=>{active=false;};},[storageKey,workspaceId,projectId]);
+  useEffect(()=>{let active=true;const restore=(draft:any)=>{if(!draft||typeof draft!=='object')return;setProduct(typeof draft.product==='string'?draft.product:'');setAudience(typeof draft.audience==='string'?draft.audience:'');setOffer(typeof draft.offer==='string'?draft.offer:'');if(['sales','traffic','awareness'].includes(draft.goal))setGoal(draft.goal);if(typeof draft.platform==='string')setPlatform(draft.platform);if(typeof draft.tone==='string')setTone(draft.tone);if(draft.campaign&&typeof draft.campaign==='object')setCampaign(draft.campaign);if(draft.videoBrief&&typeof draft.videoBrief==='object')setVideoBrief(draft.videoBrief);};try{restore(JSON.parse(localStorage.getItem(storageKey)||'null'));}catch{/* Ignore invalid local campaign cache. */}if(workspaceId){api.getBusinessMarketingDraft(projectId).then(result=>{if(active&&result.draft)restore(result.draft);}).catch(()=>{/* Local draft remains available when cloud sync is offline. */}).finally(()=>{if(active)setDraftLoading(false);});api.getBusinessAutomation(projectId).then(result=>{const recommendation=result.automation.aiRecommendation;if(active&&recommendation?.status==='approved'&&recommendation.actionType==='draft_campaign')setApprovedRecommendation(recommendation);}).catch(()=>{/* Recommendation is optional; the existing campaign draft remains available. */});}else setDraftLoading(false);return()=>{active=false;};},[storageKey,workspaceId,projectId]);
   const [imageDataUrl,setImageDataUrl]=useState('');
   const [imageError,setImageError]=useState('');
   const [imageGenerating,setImageGenerating]=useState(false);
@@ -110,11 +111,32 @@ export default function AdsStudio({ businessName, websiteUrl, workspaceId, proje
   const draft=useMemo(()=>({businessName,product,audience,offer,goal,platform,tone,campaign,imageDataUrl,updatedAt:new Date().toISOString()}),[businessName,product,audience,offer,goal,platform,tone,campaign,imageDataUrl]);
   const save=async()=>{try{localStorage.setItem(storageKey,JSON.stringify(draft));if(workspaceId){await api.saveBusinessMarketingDraft({product,audience,offer,goal,platform,tone,campaign,videoBrief},projectId);}setSaved(true)}catch(error){setSaved(false);setCopyError(error instanceof Error?error.message:'Não foi possível guardar o rascunho na cloud.')}};
   const copy=async()=>{if(!campaign)return;try{await navigator.clipboard.writeText(campaign.headline+'\n\n'+campaign.body+'\n\n'+campaign.cta+(campaign.hashtags?.length?'\n\n'+campaign.hashtags.join(' '):''));setCopied(true);window.setTimeout(()=>setCopied(false),1800)}catch{}};
+  const importApprovedRecommendation=async()=>{
+    if(!approvedRecommendation||!projectId||draftLoading)return;
+    const payload=approvedRecommendation.actionPayload;
+    const nextProduct=payload.product||product;
+    const nextAudience=payload.audience||audience;
+    const nextPlatform=payload.channel==='instagram'?'Instagram e Facebook':payload.channel==='facebook'?'Facebook Ads':payload.channel==='email'?'Email':'Instagram e Facebook';
+    const nextCampaign={
+      headline:payload.draftTitle||approvedRecommendation.title,
+      body:payload.draftBody||approvedRecommendation.recommendation,
+      cta:payload.cta||'Saber mais',
+      hashtags:[] as string[],
+      creativeDirection:'Rascunho preparado pela EMBER AI. Revê o conteúdo, a imagem, o público e o orçamento antes de qualquer publicação.',
+    };
+    setProduct(nextProduct);setAudience(nextAudience);setGoal('sales');setPlatform(nextPlatform);setCampaign(nextCampaign);setMode('image');setSaved(false);setCopyError('');
+    try{
+      await api.saveBusinessMarketingDraft({product:nextProduct,audience:nextAudience,offer,goal:'sales',platform:nextPlatform,tone,campaign:nextCampaign,videoBrief},projectId);
+      await api.markBusinessAIRecommendationPrepared(approvedRecommendation.id,projectId);
+      setSaved(true);setApprovedRecommendation(null);
+    }catch(error){setCopyError(error instanceof Error?error.message:'Não foi possível guardar o rascunho aprovado.');}
+  };
   return <div className="space-y-6">
     <div className="flex flex-wrap gap-2 rounded-xl border border-white/[.08] bg-[#111312] p-2">
       <button onClick={()=>setMode('image')} className={'flex items-center gap-2 rounded-lg px-4 py-3 text-xs font-semibold transition '+(mode==='image'?'bg-[#315c40] text-white':'text-neutral-400 hover:bg-white/5')}><ImagePlus size={15}/> Anúncios de imagem</button>
       <button onClick={()=>setMode('video')} className={'flex items-center gap-2 rounded-lg px-4 py-3 text-xs font-semibold transition '+(mode==='video'?'bg-[#315c40] text-white':'text-neutral-400 hover:bg-white/5')}><Film size={15}/> Anúncios de vídeo com IA <span className="rounded-full bg-white/10 px-2 py-0.5 text-[9px]">NOVO</span></button>
     </div>
+    {approvedRecommendation&&<section className="rounded-xl border border-[#789b80]/20 bg-[#111713] p-4 sm:p-5"><div className="text-[9px] font-semibold uppercase tracking-[.18em] text-[#9bb7a0]">Plano aprovado pela EMBER AI</div><h3 className="mt-2 text-sm font-medium text-neutral-100">{approvedRecommendation.title}</h3><p className="mt-1 text-[11px] leading-5 text-neutral-400">{approvedRecommendation.actionPayload.task}</p>{approvedRecommendation.actionPayload.draftTitle&&<p className="mt-2 text-xs text-neutral-200">{approvedRecommendation.actionPayload.draftTitle}</p>}{approvedRecommendation.actionPayload.draftBody&&<p className="mt-1 text-[11px] leading-5 text-neutral-400">{approvedRecommendation.actionPayload.draftBody}</p>}<button type="button" disabled={draftLoading} onClick={()=>void importApprovedRecommendation()} className="mt-3 rounded-lg border border-[#789b80]/30 bg-[#789b80]/[.12] px-3 py-2 text-[10px] font-medium text-[#d0e0d2] hover:bg-[#789b80]/[.18] disabled:opacity-40">Guardar como rascunho no Ads Studio</button><p className="mt-2 text-[9px] text-neutral-600">Guardar o rascunho não publica nem ativa anúncios.</p></section>}
     {mode==='video'?<>
       <div className="relative overflow-hidden rounded-[24px] border border-[#69c99a]/20 bg-gradient-to-br from-[#101713] via-[#101211] to-[#090909] p-6 sm:p-8">
         <div className="absolute -right-12 -top-20 h-64 w-64 rounded-full bg-[#69c99a]/[.08] blur-3xl"/>
