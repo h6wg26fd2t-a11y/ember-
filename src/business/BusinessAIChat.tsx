@@ -11,7 +11,7 @@ const starters = [
   'Revê a minha loja e diz-me como melhorar a conversão.',
 ];
 
-export default function BusinessAIChat({ workspaceId, projectId, businessName, onOpenWebsite, onNavigate, onClose, compact = false }: { workspaceId: string; projectId?: string; businessName: string; onOpenWebsite?: (instruction: string) => void; onNavigate?: (section: string) => void; onClose?: () => void; compact?: boolean }) {
+export default function BusinessAIChat({ workspaceId, projectId, businessName, onOpenWebsite, onNavigate, onClose, initialPrompt = '', onInitialPromptConsumed, compact = false }: { workspaceId: string; projectId?: string; businessName: string; onOpenWebsite?: (instruction: string) => void; onNavigate?: (section: string) => void; onClose?: () => void; initialPrompt?: string; onInitialPromptConsumed?: () => void; compact?: boolean }) {
   const storageKey = 'ember-ai-chat-' + workspaceId + '-' + (projectId || 'default');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [historyReady, setHistoryReady] = useState(false);
@@ -51,6 +51,12 @@ export default function BusinessAIChat({ workspaceId, projectId, businessName, o
     });
     return () => { active = false; };
   }, [storageKey, projectId]);
+
+  useEffect(() => {
+    if (!historyReady || !initialPrompt.trim()) return;
+    setInput(initialPrompt);
+    onInitialPromptConsumed?.();
+  }, [historyReady, initialPrompt, onInitialPromptConsumed]);
 
   useEffect(() => {
     if (historyReady && loadedStorageKeyRef.current === storageKey) {
