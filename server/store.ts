@@ -50,6 +50,7 @@ export interface StoredUser {
   settings: UserSettings;
   blockedUserIds: string[];
   createdAt: string;
+  activeBusinessWorkspaceId?: string | null;
 }
 
 export interface StoredSession {
@@ -77,6 +78,129 @@ export interface StoredUpload {
   createdAt: string;
 }
 
+export interface BusinessWorkspace {
+  id: string;
+  name: string;
+  ownerId: string;
+  createdAt: string;
+  updatedAt: string;
+  onboardingCompletedAt?: string | null;
+}
+
+export interface BusinessWorkspaceMember {
+  workspaceId: string;
+  userId: string;
+  role: 'owner' | 'admin' | 'member';
+  joinedAt: string;
+}
+
+export interface BusinessWorkspaceInvite { id: string; workspaceId: string; email: string; role: 'admin' | 'member'; tokenHash: string; invitedBy: string; createdAt: string; expiresAt: string; acceptedAt: string | null; }
+
+export interface StoredBusinessProject {
+  id: string;
+  workspaceId: string;
+  createdBy: string;
+  name: string;
+  description: string;
+  type: string;
+  status: 'active' | 'paused' | 'completed';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StoredBusinessGoal {
+  id: string;
+  workspaceId: string;
+  projectId: string;
+  createdBy: string;
+  title: string;
+  target: number;
+  currency: string;
+  dueDate: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StoredBusinessSalesDataset {
+  workspaceId: string;
+  projectId?: string;
+  importedBy: string;
+  filename: string;
+  importedAt: string;
+  rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string; cost?: number; expenses?: number }>;
+}
+
+export interface StoredBusinessWebsiteDraft {
+  workspaceId: string;
+  projectId?: string;
+  updatedBy: string;
+  updatedAt: string;
+  draft: Record<string, unknown>;
+  publishedSlug?: string;
+  publishedHtml?: string;
+  publishedDraft?: Record<string, unknown>;
+  publishedAt?: string;
+  publishedBy?: string;
+}
+
+export interface StoredBusinessAIConversation {
+  workspaceId: string;
+  projectId: string | null;
+  messages: Array<{ role: 'user' | 'model'; content: string }>;
+  updatedAt: string;
+}
+
+export interface StoredBusinessMarketingDraft {
+  workspaceId: string;
+  projectId: string | null;
+  updatedBy: string;
+  updatedAt: string;
+  draft: Record<string, unknown>;
+}
+
+export interface StoredBusinessSubscription {
+  workspaceId: string;
+  userId: string;
+  paypalSubscriptionId: string;
+  plan: 'pro' | 'business';
+  status: 'ACTIVE' | 'SUSPENDED' | 'CANCELLED' | 'EXPIRED' | 'APPROVAL_PENDING' | 'SUPERSEDED';
+  payerId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StoredBusinessIntegration {
+  workspaceId: string;
+  projectId?: string;
+  provider: 'shopify' | 'woocommerce';
+  storeUrl: string;
+  encryptedCredentials: string;
+  connectedAt: string;
+  lastTestedAt: string | null;
+  lastSyncedAt: string | null;
+  lastSyncCount: number;
+}
+
+export interface StoredBusinessOrder {
+  id: string;
+  workspaceId: string;
+  siteSlug: string;
+  customer: { name: string; email: string; phone: string; address: string; note: string };
+  items: Array<{ productName: string; quantity: number; priceLabel: string }>;
+  status: 'pending' | 'confirmed' | 'processing' | 'shipped' | 'completed' | 'cancelled';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StoredBusinessAutomation {
+  workspaceId: string;
+  projectId?: string;
+  weeklySummaryEnabled: boolean;
+  updatedAt: string;
+  actionDecisions?: Record<string, { status: 'approved' | 'dismissed'; decidedBy: string; decidedAt: string }>;
+  lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number; actions?: Array<{ id: string; title: string; evidence: string; recommendation: string; confidence: 'low' | 'medium' | 'high' }> };
+}
+
 export interface DatabaseSchema {
   version: number;
   users: StoredUser[];
@@ -97,6 +221,19 @@ export interface DatabaseSchema {
   parties: GamingParty[];
   pulse: PulseItem[];
   reports: UserReport[];
+  businessWorkspaces: BusinessWorkspace[];
+  businessWorkspaceMembers: BusinessWorkspaceMember[];
+  businessWorkspaceInvites: BusinessWorkspaceInvite[];
+  businessProjects: StoredBusinessProject[];
+  businessGoals: StoredBusinessGoal[];
+  businessSales: StoredBusinessSalesDataset[];
+  businessAutomations: StoredBusinessAutomation[];
+  businessWebsiteDrafts: StoredBusinessWebsiteDraft[];
+  businessOrders: StoredBusinessOrder[];
+  businessIntegrations: StoredBusinessIntegration[];
+  businessSubscriptions: StoredBusinessSubscription[];
+  businessAiConversations: StoredBusinessAIConversation[];
+  businessMarketingDrafts: StoredBusinessMarketingDraft[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -139,7 +276,7 @@ export function defaultUserSettings(): UserSettings {
 
 function emptyDb(): DatabaseSchema {
   return {
-    version: 2,
+    version: 8,
     users: [],
     sessions: [],
     resetTokens: [],
@@ -158,6 +295,19 @@ function emptyDb(): DatabaseSchema {
     parties: [],
     pulse: [],
     reports: [],
+    businessWorkspaces: [],
+    businessWorkspaceMembers: [],
+    businessWorkspaceInvites: [],
+    businessProjects: [],
+    businessGoals: [],
+    businessSales: [],
+    businessAutomations: [],
+    businessWebsiteDrafts: [],
+    businessOrders: [],
+    businessIntegrations: [],
+    businessSubscriptions: [],
+    businessAiConversations: [],
+    businessMarketingDrafts: [],
   };
 }
 
@@ -261,6 +411,9 @@ export interface StoreHealthStatus {
 
 export interface EmberStoreOptions {
   backupIntervalMs?: number;
+  onFlush?: () => Promise<void>;
+  saveUploadBlob?: (filename: string, content: Uint8Array) => Promise<void>;
+  loadUploadBlob?: (filename: string) => Promise<Uint8Array | null>;
 }
 
 const REQUIRED_CORE_ARRAYS = [
@@ -279,7 +432,7 @@ const REQUIRED_CORE_ARRAYS = [
   'notifications',
 ] as const;
 
-const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports'] as const;
+const OPTIONAL_ARRAYS = ['uploads', 'parties', 'pulse', 'reports', 'businessWorkspaces', 'businessWorkspaceMembers', 'businessWorkspaceInvites', 'businessProjects', 'businessGoals', 'businessSales', 'businessAutomations', 'businessWebsiteDrafts', 'businessOrders', 'businessIntegrations', 'businessSubscriptions', 'businessAiConversations', 'businessMarketingDrafts'] as const;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -323,6 +476,17 @@ function normalizeParsedDb(parsed: Record<string, unknown>): DatabaseSchema {
     parties: Array.isArray(parsed.parties) ? (parsed.parties as GamingParty[]) : [],
     pulse: Array.isArray(parsed.pulse) ? (parsed.pulse as PulseItem[]) : [],
     reports: Array.isArray(parsed.reports) ? (parsed.reports as UserReport[]) : [],
+    businessWorkspaces: Array.isArray(parsed.businessWorkspaces) ? (parsed.businessWorkspaces as BusinessWorkspace[]) : [],
+    businessWorkspaceMembers: Array.isArray(parsed.businessWorkspaceMembers) ? (parsed.businessWorkspaceMembers as BusinessWorkspaceMember[]) : [],
+    businessWorkspaceInvites: Array.isArray(parsed.businessWorkspaceInvites) ? (parsed.businessWorkspaceInvites as BusinessWorkspaceInvite[]) : [],
+    businessSales: Array.isArray(parsed.businessSales) ? (parsed.businessSales as StoredBusinessSalesDataset[]) : [],
+    businessAutomations: Array.isArray(parsed.businessAutomations) ? (parsed.businessAutomations as StoredBusinessAutomation[]) : [],
+    businessWebsiteDrafts: Array.isArray(parsed.businessWebsiteDrafts) ? (parsed.businessWebsiteDrafts as StoredBusinessWebsiteDraft[]) : [],
+    businessOrders: Array.isArray(parsed.businessOrders) ? (parsed.businessOrders as StoredBusinessOrder[]) : [],
+    businessIntegrations: Array.isArray(parsed.businessIntegrations) ? (parsed.businessIntegrations as StoredBusinessIntegration[]) : [],
+    businessSubscriptions: Array.isArray(parsed.businessSubscriptions) ? (parsed.businessSubscriptions as StoredBusinessSubscription[]) : [],
+    businessAiConversations: Array.isArray(parsed.businessAiConversations) ? (parsed.businessAiConversations as StoredBusinessAIConversation[]) : [],
+    businessMarketingDrafts: Array.isArray(parsed.businessMarketingDrafts) ? (parsed.businessMarketingDrafts as StoredBusinessMarketingDraft[]) : [],
   };
 }
 
@@ -431,6 +595,11 @@ export class EmberStore {
   public readonly backupFile: string;
   private readonly dbFile: string;
   private readonly backupIntervalMs: number;
+  private readonly onFlush?: () => Promise<void>;
+  private readonly saveUploadBlob?: (filename: string, content: Uint8Array) => Promise<void>;
+  private readonly loadUploadBlobFn?: (filename: string) => Promise<Uint8Array | null>;
+  private externalPersistenceQueue: Promise<void> = Promise.resolve();
+  private externalPersistenceError: Error | null = null;
   public db: DatabaseSchema;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingChanges = false;
@@ -449,6 +618,9 @@ export class EmberStore {
     this.dbFile = path.resolve(this.dataDir, 'ember-store.json');
     this.backupFile = path.resolve(this.backupsDir, 'ember-store.bak.json');
     this.backupIntervalMs = Math.max(0, options.backupIntervalMs ?? 60_000);
+    this.onFlush = options.onFlush;
+    this.saveUploadBlob = options.saveUploadBlob;
+    this.loadUploadBlobFn = options.loadUploadBlob;
     ensureDirectories(this.dataDir);
     fs.mkdirSync(this.backupsDir, { recursive: true });
     this.db = this.load();
@@ -550,7 +722,17 @@ export class EmberStore {
               : 'community';
       }
     }
-    this.db.version = 2;
+    if (!Array.isArray(this.db.businessWorkspaces)) this.db.businessWorkspaces = [];
+    if (!Array.isArray(this.db.businessWorkspaceMembers)) this.db.businessWorkspaceMembers = [];
+    if (!Array.isArray(this.db.businessWorkspaceInvites)) this.db.businessWorkspaceInvites = [];
+    if (!Array.isArray(this.db.businessProjects)) this.db.businessProjects = [];
+    if (!Array.isArray(this.db.businessGoals)) this.db.businessGoals = [];
+    if (!Array.isArray(this.db.businessSales)) this.db.businessSales = [];
+    if (!Array.isArray(this.db.businessAutomations)) this.db.businessAutomations = [];
+    if (!Array.isArray(this.db.businessWebsiteDrafts)) this.db.businessWebsiteDrafts = [];
+    if (!Array.isArray(this.db.businessAiConversations)) this.db.businessAiConversations = [];
+    if (!Array.isArray(this.db.businessMarketingDrafts)) this.db.businessMarketingDrafts = [];
+    this.db.version = 8;
   }
 
   public createBackup(label?: string): string | null {
@@ -599,13 +781,35 @@ export class EmberStore {
 
   public getHealthStatus(): StoreHealthStatus {
     return {
-      ready: this.consecutivePersistFailures === 0,
+      ready: this.consecutivePersistFailures === 0 && this.externalPersistenceError === null,
       hasPendingChanges: this.pendingChanges,
       lastSavedAt: this.lastSavedAt,
-      lastError: this.lastPersistError,
+      lastError: this.externalPersistenceError?.message ?? this.lastPersistError,
       consecutiveFailures: this.consecutivePersistFailures,
       backupAvailable: fs.existsSync(this.backupFile),
     };
+  }
+
+  private queueExternalPersistence(): void {
+    if (!this.onFlush) return;
+    const task = this.externalPersistenceQueue.then(async () => {
+      await this.onFlush!();
+      this.externalPersistenceError = null;
+    });
+    this.externalPersistenceQueue = task.catch((error: unknown) => {
+      this.externalPersistenceError = error instanceof Error ? error : new Error(String(error));
+      console.error('[EMBER store] External PostgreSQL persistence failed:', this.externalPersistenceError.message);
+    });
+  }
+
+  public async waitForExternalPersistence(): Promise<void> {
+    await this.externalPersistenceQueue;
+    if (this.externalPersistenceError) throw this.externalPersistenceError;
+  }
+
+  public async syncExternalPersistence(): Promise<void> {
+    this.queueExternalPersistence();
+    await this.waitForExternalPersistence();
   }
 
   public flushSync(options?: { forceBackup?: boolean }): FlushResult {
@@ -637,6 +841,7 @@ export class EmberStore {
       this.lastSavedAt = new Date().toISOString();
       this.lastPersistError = null;
       this.consecutivePersistFailures = 0;
+      this.queueExternalPersistence();
       return { ok: true };
     } catch (err) {
       const code = safeErrorCode(err);
@@ -1563,6 +1768,19 @@ export class EmberStore {
   public recordUpload(entry: StoredUpload): void {
     this.db.uploads.push(entry);
     this.scheduleSave();
+  }
+
+  public forgetUpload(filename: string): void {
+    this.db.uploads = this.db.uploads.filter((entry) => entry.filename !== filename);
+    this.scheduleSave();
+  }
+
+  public async persistUploadBlob(filename: string, content: Uint8Array): Promise<void> {
+    if (this.saveUploadBlob) await this.saveUploadBlob(filename, content);
+  }
+
+  public async loadUploadBlob(filename: string): Promise<Uint8Array | null> {
+    return this.loadUploadBlobFn ? this.loadUploadBlobFn(filename) : null;
   }
 
   public canUserAccessScope(userId: string, scopeType: 'channel' | 'dm', scopeId: string): boolean {

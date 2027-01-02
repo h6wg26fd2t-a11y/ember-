@@ -15,33 +15,33 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],
         manifest: {
           id: '/',
-          name: 'EMBER — Communities, Chat & Voice',
+          name: 'EMBER Business — Inteligência para negócios online',
           short_name: 'EMBER',
           description:
-            'Minimalist real-time communication for private communities, channels, direct messages, and peer-to-peer voice rooms.',
-          theme_color: '#070709',
-          background_color: '#0D0D10',
+            'Inteligência comercial para compreender vendas, tomar decisões e fazer crescer negócios online.',
+          theme_color: '#0B100D',
+          background_color: '#0B100D',
           display: 'standalone',
           start_url: '/',
           scope: '/',
           icons: [
             {
-              src: '/pwa-192x192.png',
-              sizes: '192x192',
+              src: '/apple-touch-icon.png',
+              sizes: '180x180',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
+              src: '/icon.svg',
+              sizes: 'any',
+              type: 'image/svg+xml',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'maskable',
+              src: '/icon.svg',
+              sizes: 'any',
+              type: 'image/svg+xml',
+              purpose: 'any maskable',
             },
           ],
         },
@@ -80,9 +80,6 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',

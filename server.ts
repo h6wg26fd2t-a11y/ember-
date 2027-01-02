@@ -21,6 +21,8 @@ import {
   verifyPassword,
   verifyResetCode,
   type StoredUser,
+  type StoredBusinessIntegration,
+  type StoredBusinessSubscription,
 } from './server/store.ts';
 import {
   RateLimiterRegistry,
@@ -31,6 +33,7 @@ import {
   createEnvPasswordResetSender,
   type PasswordResetEmailSender,
 } from './server/mailer.ts';
+import { createPayPalAccessTokenProvider } from './server/paypalAuth.ts';
 import type {
   Category,
   Channel,
@@ -47,6 +50,14 @@ import type {
   UserReport,
 } from './src/types/ember.ts';
 import { DEFAULT_MEMBER_PERMISSIONS } from './src/types/ember.ts';
+import { previewSalesCsv, calculateCommerceMetrics, generateWeeklyActions, buildBusinessAICommerceContext } from './src/business/commerce.ts';
+import { runDueBusinessAutomations } from './server/businessAutomations.ts';
+import { normalizeStoreUrl, encryptStoreCredentials, decryptStoreCredentials, testStoreConnection, syncStoreOrders, type StoreProvider, type StoreCredentials } from './server/businessIntegrations.ts';
+import { Pool } from 'pg';
+import { createSnapshotSync, loadUpload, restoreSnapshot, saveUpload, type Queryable } from './server/pgPersistence.ts';
+import { generateWebsiteCopy } from './server/websiteAi.ts';
+import { generateBusinessAdCopy } from './server/businessMarketing.ts';
+import { diagnoseGeminiConnection, hasGeminiApiKey, replyAsBusinessAI, replyAsStoreSupportAI } from './server/businessAi.ts';
 import {
   canManageMember,
   canManageRole,
@@ -112,6 +123,111 @@ const WS_DEFAULT_HEARTBEAT_MS = 30_000;
 const WS_DEFAULT_REVOKE_GRACE_MS = 500;
 const WS_DEFAULT_SHUTDOWN_GRACE_MS = 500;
 
+type PayPalSubscriptionSnapshot = {
+  id?: string;
+  status?: string;
+  plan_id?: string;
+  custom_id?: string;
+  subscriber?: { payer_id?: string };
+};
+
+function getPayPalEnvironment(): 'sandbox' | 'live' {
+  return process.env.PAYPAL_ENV?.trim().toLowerCase() === 'live' ? 'live' : 'sandbox';
+}
+
+function getPayPalApiBase(): string {
+  return getPayPalEnvironment() === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
+}
+
+function getPayPalCredentials(): { clientId: string; clientSecret: string; proPlanId: string; businessPlanId: string } | null {
+  const clientId = process.env.PAYPAL_CLIENT_ID?.trim() || '';
+  const clientSecret = process.env.PAYPAL_CLIENT_SECRET?.trim() || '';
+  const proPlanId = process.env.PAYPAL_PRO_PLAN_ID?.trim() || '';
+  const businessPlanId = process.env.PAYPAL_BUSINESS_PLAN_ID?.trim() || '';
+  return clientId && clientSecret && proPlanId && businessPlanId
+    ? { clientId, clientSecret, proPlanId, businessPlanId }
+    : null;
+}
+
+const getPayPalAccessToken = createPayPalAccessTokenProvider({
+  getCredentials: () => {
+    const credentials = getPayPalCredentials();
+    return credentials ? { clientId: credentials.clientId, clientSecret: credentials.clientSecret } : null;
+  },
+  getApiBase: getPayPalApiBase,
+  onAuthFailure: (failure) => {
+    // PayPal diagnostics are safe to log; credentials and access tokens are never included.
+    console.error('[EMBER PayPal] OAuth token request rejected:', JSON.stringify({
+      ...failure,
+      environment: getPayPalEnvironment(),
+    }));
+  },
+});
+async function cancelPayPalSubscription(subscriptionId: string, accessToken: string): Promise<void> {
+  const response = await fetch(`${getPayPalApiBase()}/v1/billing/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({ reason: 'Subscription cancelled by the EMBER workspace owner.' }),
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!response.ok && response.status !== 204) {
+    throw new Error('PayPal could not cancel this subscription.');
+  }
+}
+
+async function getPayPalSubscription(subscriptionId: string, accessToken: string): Promise<PayPalSubscriptionSnapshot> {
+  const response = await fetch(`${getPayPalApiBase()}/v1/billing/subscriptions/${encodeURIComponent(subscriptionId)}`, {
+    headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
+    signal: AbortSignal.timeout(12_000),
+  });
+  const payload = await response.json().catch(() => ({})) as PayPalSubscriptionSnapshot;
+  if (!response.ok) throw new Error('PayPal could not verify this subscription.');
+  return payload;
+}
+
+async function verifyPayPalWebhook(req: Request): Promise<boolean> {
+  const credentials = getPayPalCredentials();
+  const webhookId = process.env.PAYPAL_WEBHOOK_ID?.trim();
+  if (!credentials || !webhookId) return false;
+
+  const header = (name: string) => {
+    const value = req.header(name);
+    return typeof value === 'string' ? value : '';
+  };
+  const transmissionId = header('paypal-transmission-id');
+  const transmissionTime = header('paypal-transmission-time');
+  const certUrl = header('paypal-cert-url');
+  const authAlgo = header('paypal-auth-algo');
+  const transmissionSig = header('paypal-transmission-sig');
+  if (![transmissionId, transmissionTime, certUrl, authAlgo, transmissionSig].every(Boolean)) return false;
+
+  const accessToken = await getPayPalAccessToken();
+  const response = await fetch(`${getPayPalApiBase()}/v1/notifications/verify-webhook-signature`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({
+      auth_algo: authAlgo,
+      cert_url: certUrl,
+      transmission_id: transmissionId,
+      transmission_sig: transmissionSig,
+      transmission_time: transmissionTime,
+      webhook_id: webhookId,
+      webhook_event: req.body,
+    }),
+    signal: AbortSignal.timeout(12_000),
+  });
+  const result = await response.json().catch(() => ({})) as { verification_status?: string };
+  return response.ok && result.verification_status === 'SUCCESS';
+}
+
 function normalizeHttpOrigin(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed || trimmed === 'null') return null;
@@ -136,6 +252,40 @@ export function createEmberServer(options: CreateEmberServerOptions = {}) {
   let shuttingDown = false;
   let closePromise: Promise<void> | null = null;
   let lastFlushOk = true;
+  const automationSchedulerTimer = setInterval(() => {
+    try {
+      runDueBusinessAutomations(store);
+    } catch (error) {
+      console.error('[EMBER automations] Scheduled run failed:', error instanceof Error ? error.message : 'Unknown error');
+    }
+  }, 60_000);
+  automationSchedulerTimer.unref?.();
+
+  let integrationAutoSyncRunning = false;
+  const integrationAutoSyncRetryAfter = new Map<string, number>();
+  const integrationAutoSyncTimer = setInterval(async () => {
+    if (integrationAutoSyncRunning || shuttingDown) return;
+    integrationAutoSyncRunning = true;
+    try {
+      const now = Date.now();
+      for (const integration of store.db.businessIntegrations) {
+        const syncKey = [integration.workspaceId, integration.projectId || 'legacy', integration.provider].join(':');
+        const lastSync = integration.lastSyncedAt ? Date.parse(integration.lastSyncedAt) : 0;
+        if ((Number.isFinite(lastSync) && lastSync > 0 && now - lastSync < 15 * 60_000) ||
+            (integrationAutoSyncRetryAfter.get(syncKey) || 0) > now) continue;
+        try {
+          await syncStoredBusinessIntegration(store, integration);
+          integrationAutoSyncRetryAfter.delete(syncKey);
+        } catch (error) {
+          console.error('[EMBER integrations] Scheduled sync failed:', integration.provider, error instanceof Error ? error.message : 'Unknown error');
+          integrationAutoSyncRetryAfter.set(syncKey, now + 15 * 60_000);
+        }
+      }
+    } finally {
+      integrationAutoSyncRunning = false;
+    }
+  }, 60_000);
+  integrationAutoSyncTimer.unref?.();
 
   const explicitAllowedWsOrigins = new Set<string>();
   const addAllowedOrigin = (raw: string | undefined) => {
@@ -199,12 +349,16 @@ export function createEmberServer(options: CreateEmberServerOptions = {}) {
   const messageSendLimiter = limiters.create({ max: 45, windowMs: 60_000 });
   const friendRequestLimiter = limiters.create({ max: 15, windowMs: 60_000 });
   const reportCreateLimiter = limiters.create({ max: 10, windowMs: 15 * 60_000 });
+  const businessIntegrationLimiter = limiters.create({ max: 8, windowMs: 60_000 });
   const serverCreateLimiter = limiters.create({ max: 10, windowMs: 15 * 60_000 });
   const inviteCreateLimiter = limiters.create({ max: 15, windowMs: 60_000 });
   const inviteJoinLimiter = limiters.create({ max: 15, windowMs: 60_000 });
   const serverJoinLimiter = limiters.create({ max: 20, windowMs: 60_000 });
   const conversationCreateLimiter = limiters.create({ max: 20, windowMs: 60_000 });
   const userSearchLimiter = limiters.create({ max: 30, windowMs: 60_000 });
+  const publicOrderLimiter = limiters.create({ max: 8, windowMs: 15 * 60_000 });
+  const publicStoreSupportLimiter = limiters.create({ max: 10, windowMs: 60_000 });
+  const websitePublishLimiter = limiters.create({ max: 6, windowMs: 15 * 60_000 });
 
   // WebSocket event throttlers
   const wsSocketFrameLimiter = limiters.create({ max: 150, windowMs: 10_000 });
@@ -355,12 +509,14 @@ function isAllowedWsOrigin(req: http.IncomingMessage): boolean {
   const normalized = normalizeHttpOrigin(rawOrigin);
   if (!normalized) return false;
   if (explicitAllowedWsOrigins.has(normalized)) return true;
+  const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim();
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const expectedProtocol = forwardedProto === 'https' ? 'https:' : 'http:';
   try {
-    const originHost = new URL(normalized).host;
-    const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
-      .split(',')[0]
-      .trim();
-    return Boolean(expectedHost && originHost === expectedHost);
+    const parsedOrigin = new URL(normalized);
+    return Boolean(expectedHost && parsedOrigin.host === expectedHost && parsedOrigin.protocol === expectedProtocol);
   } catch {
     return false;
   }
@@ -471,7 +627,13 @@ function parseCookies(header: string | undefined): Record<string, string> {
   for (const pair of header.split(';')) {
     const idx = pair.indexOf('=');
     if (idx === -1) continue;
-    out[pair.slice(0, idx).trim()] = decodeURIComponent(pair.slice(idx + 1).trim());
+    const key = pair.slice(0, idx).trim();
+    if (!key) continue;
+    try {
+      out[key] = decodeURIComponent(pair.slice(idx + 1).trim());
+    } catch {
+      // Ignore malformed cookie values instead of allowing a URIError to become a 500.
+    }
   }
   return out;
 }
@@ -508,9 +670,11 @@ function isTrustedOrigin(req: Request): boolean {
   const origin = req.headers.origin;
   if (!origin) return false;
   try {
-    const originHost = new URL(origin).host;
+    const parsedOrigin = new URL(origin);
     const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
-    return Boolean(expectedHost && originHost === expectedHost);
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+    const expectedProtocol = req.secure || forwardedProto === 'https' ? 'https:' : 'http:';
+    return Boolean(expectedHost && parsedOrigin.host === expectedHost && parsedOrigin.protocol === expectedProtocol);
   } catch {
     return false;
   }
@@ -523,7 +687,7 @@ interface AuthedRequest extends Request {
 
 function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
   const { token, fromCookie } = extractToken(req);
-  if (!token) {
+  if (!token || !/^[a-f0-9]{64}$/i.test(token)) {
     res.status(401).json({ error: 'Authentication required.' });
     return;
   }
@@ -566,7 +730,22 @@ function canReferenceUrl(userId: string, url: string | null | undefined): boolea
 }
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
+app.use((req: Request, res: Response, next: NextFunction) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(), display-capture=(self)');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
+  res.setHeader('Content-Security-Policy', "base-uri 'self'; object-src 'none'; frame-ancestors 'none'");
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.secure || req.get('x-forwarded-proto')?.split(',')[0].trim() === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
 app.use(express.json({ limit: '16mb' }));
 app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
   if (err && typeof err === 'object') {
@@ -823,6 +1002,2205 @@ app.get('/api/auth/me', requireAuth, (req: AuthedRequest, res) => {
   res.json({ user: store.toAuthUser(req.user!) });
 });
 
+// ========================
+// EMBER BUSINESS WORKSPACES
+// ========================
+function hasFounderBusinessAccess(user: StoredUser): boolean {
+  const founderEmail = process.env.EMBER_FOUNDER_EMAIL?.trim().toLowerCase();
+  return Boolean(founderEmail && user.email.trim().toLowerCase() === founderEmail);
+}
+
+function getOrCreateBusinessWorkspace(user: StoredUser) {
+  const memberships = store.db.businessWorkspaceMembers.filter((m) => m.userId === user.id);
+  const preferred = user.activeBusinessWorkspaceId ? memberships.find((membership) => membership.workspaceId === user.activeBusinessWorkspaceId) : undefined;
+  const existing = (preferred ? [preferred] : memberships).map((membership) => ({ membership, workspace: store.db.businessWorkspaces.find((w) => w.id === membership.workspaceId) })).find((entry) => Boolean(entry.workspace));
+  if (existing?.workspace) return { workspace: existing.workspace, membership: existing.membership };
+  const now = new Date().toISOString();
+  const workspace = { id: createId('bws'), name: (user.displayName || user.username || 'My business').trim().slice(0, 60) || 'My business', ownerId: user.id, createdAt: now, updatedAt: now, onboardingCompletedAt: null as string | null };
+  const membership = { workspaceId: workspace.id, userId: user.id, role: 'owner' as const, joinedAt: now };
+  store.db.businessWorkspaces.push(workspace);
+  store.db.businessWorkspaceMembers.push(membership);
+  user.activeBusinessWorkspaceId = workspace.id;
+  store.scheduleSave();
+  return { workspace, membership };
+}
+
+app.get('/api/business/workspace', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getOrCreateBusinessWorkspace(req.user!);
+  res.json({ workspace, membership });
+});
+
+app.post('/api/billing/paypal/cancel', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const credentials = getPayPalCredentials();
+  if (!credentials) {
+    res.status(503).json({ error: 'Os pagamentos PayPal ainda não estão configurados.' });
+    return;
+  }
+  const { workspace, membership } = getOrCreateBusinessWorkspace(req.user!);
+  if (membership.role !== 'owner') {
+    res.status(403).json({ error: 'Só o proprietário do espaço de trabalho pode cancelar a subscrição.' });
+    return;
+  }
+  const active = store.db.businessSubscriptions.find((item) =>
+    item.workspaceId === workspace.id && item.status === 'ACTIVE'
+  );
+  if (!active) {
+    res.status(404).json({ error: 'Não existe uma subscrição ativa para cancelar.' });
+    return;
+  }
+
+  try {
+    const accessToken = await getPayPalAccessToken();
+    const remote = await getPayPalSubscription(active.paypalSubscriptionId, accessToken);
+    if (remote.id !== active.paypalSubscriptionId ||
+        remote.custom_id !== `${workspace.id}:${req.user!.id}`) {
+      res.status(403).json({ error: 'Não foi possível confirmar a titularidade desta subscrição.' });
+      return;
+    }
+    if (remote.status === 'ACTIVE' || remote.status === 'SUSPENDED') {
+      await cancelPayPalSubscription(active.paypalSubscriptionId, accessToken);
+    } else if (remote.status !== 'CANCELLED' && remote.status !== 'EXPIRED') {
+      res.status(409).json({ error: 'O estado atual da subscrição não permite cancelamento.' });
+      return;
+    }
+    active.status = 'CANCELLED';
+    active.updatedAt = new Date().toISOString();
+    store.scheduleSave();
+    res.json({ ok: true, status: 'CANCELLED' });
+  } catch (error) {
+    console.error('[EMBER PayPal] Subscription cancellation failed:', error instanceof Error ? error.message : 'Unknown error');
+    res.status(502).json({ error: 'Não foi possível cancelar a subscrição no PayPal. Tenta novamente.' });
+  }
+});
+
+app.post('/api/billing/paypal/webhook', async (req: Request, res: Response) => {
+  try {
+    const verified = await verifyPayPalWebhook(req);
+    if (!verified) {
+      res.status(401).json({ error: 'Assinatura do webhook PayPal inválida.' });
+      return;
+    }
+
+    const event = req.body as { id?: string; event_type?: string; resource?: { id?: string } };
+    const subscriptionId = typeof event?.resource?.id === 'string' ? event.resource.id : '';
+    const supportedEvents = new Set([
+      'BILLING.SUBSCRIPTION.ACTIVATED',
+      'BILLING.SUBSCRIPTION.UPDATED',
+      'BILLING.SUBSCRIPTION.CANCELLED',
+      'BILLING.SUBSCRIPTION.SUSPENDED',
+      'BILLING.SUBSCRIPTION.EXPIRED',
+    ]);
+    if (!subscriptionId || !supportedEvents.has(String(event?.event_type || ''))) {
+      res.status(200).json({ received: true, ignored: true });
+      return;
+    }
+
+    const stored = store.db.businessSubscriptions.find((item) => item.paypalSubscriptionId === subscriptionId);
+    if (!stored) {
+      res.status(200).json({ received: true, ignored: true });
+      return;
+    }
+
+    const accessToken = await getPayPalAccessToken();
+    const remote = await getPayPalSubscription(subscriptionId, accessToken);
+    const credentials = getPayPalCredentials();
+    if (!credentials || remote.id !== subscriptionId ||
+        remote.custom_id !== `${stored.workspaceId}:${stored.userId}`) {
+      res.status(200).json({ received: true, ignored: true });
+      return;
+    }
+
+    const plan = remote.plan_id === credentials.proPlanId ? 'pro'
+      : remote.plan_id === credentials.businessPlanId ? 'business'
+      : null;
+    const validStatuses: StoredBusinessSubscription['status'][] = [
+      'ACTIVE', 'SUSPENDED', 'CANCELLED', 'EXPIRED', 'APPROVAL_PENDING', 'SUPERSEDED',
+    ];
+    if (!plan || !validStatuses.includes(remote.status as StoredBusinessSubscription['status'])) {
+      res.status(200).json({ received: true, ignored: true });
+      return;
+    }
+
+    stored.plan = plan;
+    stored.status = remote.status as StoredBusinessSubscription['status'];
+    stored.payerId = remote.subscriber?.payer_id || stored.payerId;
+    stored.updatedAt = new Date().toISOString();
+    store.scheduleSave();
+    res.status(200).json({ received: true });
+  } catch (error) {
+    console.error('[EMBER PayPal] Webhook processing failed:', error instanceof Error ? error.message : 'Unknown error');
+    res.status(500).json({ error: 'Não foi possível processar o webhook PayPal.' });
+  }
+});
+
+app.get('/api/billing/paypal/config', requireAuth, async (req: AuthedRequest, res) => {
+  const credentials = getPayPalCredentials();
+  const { workspace } = getOrCreateBusinessWorkspace(req.user!);
+  const founderAccess = hasFounderBusinessAccess(req.user!);
+  const stored = store.db.businessSubscriptions.find((item) =>
+    item.workspaceId === workspace.id && item.status === 'ACTIVE'
+  );
+  if (!founderAccess && stored && credentials) {
+    try {
+      const token = await getPayPalAccessToken();
+      const remote = await getPayPalSubscription(stored.paypalSubscriptionId, token);
+      const nextStatus = ['ACTIVE', 'SUSPENDED', 'CANCELLED', 'EXPIRED', 'APPROVAL_PENDING'].includes(remote.status || '')
+        ? remote.status as StoredBusinessSubscription['status']
+        : stored.status;
+      if (nextStatus !== stored.status) {
+        stored.status = nextStatus;
+        stored.updatedAt = new Date().toISOString();
+        store.scheduleSave();
+      }
+    } catch (error) {
+      console.warn('[EMBER PayPal] Subscription status refresh failed:', error instanceof Error ? error.message : 'Unknown error');
+    }
+  }
+  const active = store.db.businessSubscriptions.find((item) =>
+    item.workspaceId === workspace.id && item.status === 'ACTIVE'
+  );
+  res.json({
+    enabled: Boolean(credentials),
+    clientId: credentials?.clientId || null,
+    workspaceId: workspace.id,
+    userId: req.user!.id,
+    canManageBilling: store.db.businessWorkspaceMembers.some((item) => item.workspaceId === workspace.id && item.userId === req.user!.id && item.role === 'owner'),
+    environment: getPayPalEnvironment(),
+    proPlanId: credentials?.proPlanId || null,
+    businessPlanId: credentials?.businessPlanId || null,
+    currentPlan: founderAccess ? 'business' : active?.plan || 'free',
+    subscriptionStatus: founderAccess && !active ? 'FOUNDER' : active?.status || null,
+    founderAccess,
+  });
+});
+
+app.post('/api/billing/paypal/create', requireAuth, async (req: AuthedRequest, res: Response) => {
+  if (hasFounderBusinessAccess(req.user!)) {
+    res.status(409).json({ error: 'Esta conta já tem acesso permanente ao EMBER Business.' });
+    return;
+  }
+  const credentials = getPayPalCredentials();
+  if (!credentials) { res.status(503).json({ error: 'Os pagamentos PayPal ainda não estão configurados.' }); return; }
+  const plan = req.body?.plan === 'pro' || req.body?.plan === 'business' ? req.body.plan : null;
+  if (!plan) { res.status(400).json({ error: 'Seleciona um plano válido.' }); return; }
+  const { workspace, membership } = getOrCreateBusinessWorkspace(req.user!);
+  if (membership.role !== 'owner') { res.status(403).json({ error: 'Só o proprietário do espaço de trabalho pode alterar o plano.' }); return; }
+  const active = store.db.businessSubscriptions.find((item) => item.workspaceId === workspace.id && item.status === 'ACTIVE');
+  if (active) { res.status(409).json({ error: 'Este espaço já tem uma subscrição ativa. Cancela-a antes de iniciar outra.' }); return; }
+  try {
+    const accessToken = await getPayPalAccessToken();
+    const appUrl = (process.env.PUBLIC_APP_URL?.trim() || 'https://ember-business-app.onrender.com').replace(/\/+$/, '');
+    const expectedPlanId = plan === 'pro' ? credentials.proPlanId : credentials.businessPlanId;
+    const response = await fetch(`${getPayPalApiBase()}/v1/billing/subscriptions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', Accept: 'application/json', Prefer: 'return=representation', 'PayPal-Request-Id': createId('ember-sub') },
+      body: JSON.stringify({
+        plan_id: expectedPlanId,
+        custom_id: `${workspace.id}:${req.user!.id}`,
+        application_context: {
+          brand_name: 'EMBER Business', locale: 'pt-PT', user_action: 'SUBSCRIBE_NOW',
+          return_url: `${appUrl}/?paypal=return&plan=${plan}`,
+          cancel_url: `${appUrl}/?paypal=cancelled`,
+        },
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const payload = await response.json().catch(() => ({})) as {
+      id?: string;
+      links?: Array<{ href?: string; rel?: string }>;
+      name?: string;
+      message?: string;
+      debug_id?: string;
+      details?: Array<{ issue?: string; description?: string }>;
+    };
+    if (!response.ok) {
+      // PayPal error payloads contain useful API diagnostics. Log only non-secret fields.
+      console.error('[EMBER PayPal] Subscription creation rejected:', JSON.stringify({
+        status: response.status,
+        name: payload.name || 'unknown_error',
+        message: (payload.message || '').slice(0, 240),
+        details: (payload.details || []).slice(0, 5).map((detail) => ({
+          issue: (detail.issue || '').slice(0, 100),
+          description: (detail.description || '').slice(0, 240),
+        })),
+        debugId: payload.debug_id || null,
+        environment: getPayPalEnvironment(),
+        plan: plan,
+      }));
+      res.status(502).json({ error: 'O PayPal não conseguiu iniciar a subscrição. Confirma os planos e as permissões da aplicação Sandbox.' }); return;
+    }
+    const approvalUrl = payload.links?.find((link) => link.rel === 'approve')?.href;
+    if (!payload.id || !approvalUrl) {
+      console.error('[EMBER PayPal] Subscription creation returned no approval link.');
+      res.status(502).json({ error: 'O PayPal não devolveu o endereço de aprovação. Tenta novamente.' }); return;
+    }
+    const approval = new URL(approvalUrl);
+    if (approval.protocol !== 'https:' || !(approval.hostname === 'paypal.com' || approval.hostname.endsWith('.paypal.com'))) {
+      res.status(502).json({ error: 'O PayPal devolveu um endereço de aprovação inválido.' }); return;
+    }
+    res.json({ subscriptionId: payload.id, approvalUrl: approval.toString() });
+  } catch (error) {
+    console.error('[EMBER PayPal] Subscription creation failed:', error instanceof Error ? error.message : 'Unknown error');
+    res.status(502).json({ error: 'Não foi possível iniciar o checkout PayPal. Tenta novamente.' });
+  }
+});
+
+app.post('/api/billing/paypal/activate', requireAuth, async (req: AuthedRequest, res) => {
+  if (hasFounderBusinessAccess(req.user!)) {
+    res.status(409).json({ error: 'Esta conta já tem acesso permanente ao EMBER Business.' });
+    return;
+  }
+  const credentials = getPayPalCredentials();
+  if (!credentials) {
+    res.status(503).json({ error: 'Os pagamentos PayPal ainda não estão configurados.' });
+    return;
+  }
+  const subscriptionId = typeof req.body?.subscriptionId === 'string' ? req.body.subscriptionId.trim() : '';
+  const plan = req.body?.plan === 'pro' || req.body?.plan === 'business' ? req.body.plan : null;
+  if (!plan || !/^[A-Z0-9-]{8,80}$/i.test(subscriptionId)) {
+    res.status(400).json({ error: 'Subscrição ou plano inválido.' });
+    return;
+  }
+  const { workspace, membership } = getOrCreateBusinessWorkspace(req.user!);
+  if (membership.role !== 'owner') {
+    res.status(403).json({ error: 'Só o proprietário do espaço de trabalho pode alterar o plano.' });
+    return;
+  }
+  const existing = store.db.businessSubscriptions.find((item) =>
+    item.workspaceId === workspace.id && item.status === 'ACTIVE'
+  );
+  if (existing && existing.paypalSubscriptionId !== subscriptionId) {
+    res.status(409).json({ error: 'Este espaço já tem uma subscrição ativa. Cancela-a antes de iniciar outra.' });
+    return;
+  }
+  try {
+    const accessToken = await getPayPalAccessToken();
+    const remote = await getPayPalSubscription(subscriptionId, accessToken);
+    const expectedPlanId = plan === 'pro' ? credentials.proPlanId : credentials.businessPlanId;
+    if (remote.id !== subscriptionId || remote.status !== 'ACTIVE' || remote.plan_id !== expectedPlanId ||
+        remote.custom_id !== `${workspace.id}:${req.user!.id}`) {
+      res.status(403).json({ error: 'O PayPal não confirmou uma subscrição ativa válida para este espaço.' });
+      return;
+    }
+    const now = new Date().toISOString();
+    const previous = store.db.businessSubscriptions.find((item) =>
+      item.workspaceId === workspace.id && item.paypalSubscriptionId === subscriptionId
+    );
+    if (previous) {
+      previous.plan = plan;
+      previous.status = 'ACTIVE';
+      previous.payerId = remote.subscriber?.payer_id;
+      previous.updatedAt = now;
+    } else {
+      const record: StoredBusinessSubscription = {
+        workspaceId: workspace.id,
+        userId: req.user!.id,
+        paypalSubscriptionId: subscriptionId,
+        plan,
+        status: 'ACTIVE',
+        payerId: remote.subscriber?.payer_id,
+        createdAt: now,
+        updatedAt: now,
+      };
+      store.db.businessSubscriptions.push(record);
+    }
+    store.scheduleSave();
+    res.json({ ok: true, plan, status: 'ACTIVE' });
+  } catch (error) {
+    console.error('[EMBER PayPal] Subscription verification failed:', error instanceof Error ? error.message : 'Unknown error');
+    res.status(502).json({ error: 'Não foi possível confirmar a subscrição no PayPal. Tenta novamente.' });
+  }
+});
+
+app.patch('/api/business/workspace', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getOrCreateBusinessWorkspace(req.user!);
+  if (membership.role !== 'owner' && membership.role !== 'admin') {
+    res.status(403).json({ error: 'You do not have permission to edit this workspace.' });
+    return;
+  }
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  if (name.length < 2 || name.length > 60) {
+    res.status(400).json({ error: 'Workspace name must contain 2–60 characters.' });
+    return;
+  }
+  workspace.name = name;
+  workspace.updatedAt = new Date().toISOString();
+  store.scheduleSave();
+  res.json({ workspace, membership });
+});
+
+app.get('/api/business/workspaces', requireAuth, (req: AuthedRequest, res) => {
+  const memberships = store.db.businessWorkspaceMembers.filter((item) => item.userId === req.user!.id);
+  const workspaces = memberships.map((membership) => {
+    const workspace = store.db.businessWorkspaces.find((item) => item.id === membership.workspaceId);
+    return workspace ? { workspace, membership, active: req.user!.activeBusinessWorkspaceId === workspace.id } : null;
+  }).filter(Boolean);
+  res.json({ workspaces });
+});
+app.post('/api/business/workspaces/active', requireAuth, (req: AuthedRequest, res) => {
+  const workspaceId = typeof req.body?.workspaceId === 'string' ? req.body.workspaceId : '';
+  const membership = store.db.businessWorkspaceMembers.find((item) => item.userId === req.user!.id && item.workspaceId === workspaceId);
+  if (!membership) return res.status(403).json({ error: 'You do not have access to this workspace.' });
+  const workspace = store.db.businessWorkspaces.find((item) => item.id === workspaceId);
+  if (!workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  req.user!.activeBusinessWorkspaceId = workspace.id;
+  store.scheduleSave();
+  res.json({ workspace, membership });
+});
+
+// ========================
+// EMBER BUSINESS TEAM
+// ========================
+function getWorkspaceMembers(workspaceId: string) {
+  return store.db.businessWorkspaceMembers.filter((member) => member.workspaceId === workspaceId).map((member) => {
+    const user = store.getUserById(member.userId);
+    return user ? { userId: user.id, username: user.username, displayName: user.displayName, email: user.email, role: member.role, joinedAt: member.joinedAt } : null;
+  }).filter(Boolean);
+}
+app.get('/api/business/workspace/members', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (membership.role !== 'owner' && membership.role !== 'admin') return res.status(403).json({ error: 'Only workspace owners and admins can view the team.' });
+  const invites = store.db.businessWorkspaceInvites.filter((invite) => invite.workspaceId === workspace.id && !invite.acceptedAt && Date.parse(invite.expiresAt) > Date.now()).map(({ tokenHash: _tokenHash, ...invite }) => invite);
+  res.json({ members: getWorkspaceMembers(workspace.id), invites });
+});
+app.post('/api/business/workspace/invites', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (membership.role !== 'owner' && membership.role !== 'admin') return res.status(403).json({ error: 'Only workspace owners and admins can invite members.' });
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const role: 'admin' | 'member' | null = req.body?.role === 'admin' ? 'admin' : req.body?.role === 'member' ? 'member' : null;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !role) return res.status(400).json({ error: 'Provide a valid email address and role.' });
+  if (membership.role !== 'owner' && role === 'admin') return res.status(403).json({ error: 'Only the workspace owner can invite administrators.' });
+  const existingUser = store.getUserByEmail(email);
+  if (existingUser && store.db.businessWorkspaceMembers.some((item) => item.workspaceId === workspace.id && item.userId === existingUser.id)) return res.status(409).json({ error: 'This account is already a workspace member.' });
+  const now = new Date();
+  for (const old of store.db.businessWorkspaceInvites) if (old.workspaceId === workspace.id && old.email === email && !old.acceptedAt) old.expiresAt = now.toISOString();
+  const token = crypto.randomBytes(32).toString('base64url');
+  const invite = { id: createId('bwi'), workspaceId: workspace.id, email, role, tokenHash: sha256(token), invitedBy: req.user!.id, createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + 7 * 86400000).toISOString(), acceptedAt: null };
+  store.db.businessWorkspaceInvites.push(invite); store.scheduleSave();
+  res.status(201).json({ invite: { id: invite.id, email, role, expiresAt: invite.expiresAt }, token });
+});
+app.post('/api/business/workspace/invites/accept', requireAuth, (req: AuthedRequest, res) => {
+  const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+  if (token.length < 32 || token.length > 128) return res.status(400).json({ error: 'Invalid invitation token.' });
+  const invite = store.db.businessWorkspaceInvites.find((item) => item.tokenHash === sha256(token));
+  if (!invite || invite.acceptedAt || Date.parse(invite.expiresAt) <= Date.now()) return res.status(404).json({ error: 'Invitation is invalid, expired or already used.' });
+  if (req.user!.email.toLowerCase() !== invite.email) return res.status(403).json({ error: 'Sign in with the email address that received this invitation.' });
+  if (!store.db.businessWorkspaces.some((item) => item.id === invite.workspaceId)) return res.status(404).json({ error: 'Business workspace no longer exists.' });
+  if (store.db.businessWorkspaceMembers.some((item) => item.workspaceId === invite.workspaceId && item.userId === req.user!.id)) return res.status(409).json({ error: 'This account is already a workspace member.' });
+  const member = { workspaceId: invite.workspaceId, userId: req.user!.id, role: invite.role, joinedAt: new Date().toISOString() };
+  store.db.businessWorkspaceMembers.push(member); invite.acceptedAt = new Date().toISOString(); req.user!.activeBusinessWorkspaceId = invite.workspaceId; store.scheduleSave();
+  const workspace = store.db.businessWorkspaces.find((item) => item.id === invite.workspaceId)!;
+  res.status(201).json({ workspace, membership: member });
+});
+app.patch('/api/business/workspace/members/:userId', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (membership.role !== 'owner') return res.status(403).json({ error: 'Only the workspace owner can change member roles.' });
+  const target = store.db.businessWorkspaceMembers.find((item) => item.workspaceId === workspace.id && item.userId === req.params.userId);
+  if (!target || target.role === 'owner') return res.status(404).json({ error: 'Workspace member not found.' });
+  if (req.body?.role !== 'admin' && req.body?.role !== 'member') return res.status(400).json({ error: 'Role must be admin or member.' });
+  target.role = req.body.role; store.scheduleSave();
+  res.json({ member: getWorkspaceMembers(workspace.id).find((item) => item?.userId === target.userId) });
+});
+app.delete('/api/business/workspace/members/:userId', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  const target = store.db.businessWorkspaceMembers.find((item) => item.workspaceId === workspace.id && item.userId === req.params.userId);
+  if (!target || target.role === 'owner') return res.status(404).json({ error: 'Workspace member not found.' });
+  if (membership.role !== 'owner' && (membership.role !== 'admin' || target.role !== 'member')) return res.status(403).json({ error: 'You do not have permission to remove this member.' });
+  store.db.businessWorkspaceMembers = store.db.businessWorkspaceMembers.filter((item) => !(item.workspaceId === workspace.id && item.userId === target.userId));
+  store.scheduleSave(); res.json({ ok: true });
+});
+
+// ========================
+ // EMBER BUSINESS PROJECTS & FIRST-RUN ONBOARDING
+ // ========================
+app.get('/api/business/onboarding', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace } = getBusinessWorkspaceForUser(req.user!);
+  const projects = store.db.businessProjects
+    .filter((project) => project.workspaceId === workspace.id)
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  const projectIds = new Set(projects.map((project) => project.id));
+  const goals = store.db.businessGoals
+    .filter((goal) => goal.workspaceId === workspace.id && projectIds.has(goal.projectId))
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  res.json({ completed: Boolean(workspace.onboardingCompletedAt) || projects.length > 0, completedAt: workspace.onboardingCompletedAt ?? null, projects, goals });
+});
+
+app.post('/api/business/onboarding', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (!membership || !['owner', 'admin', 'member'].includes(membership.role)) {
+    return res.status(403).json({ error: 'You do not have access to this workspace.' });
+  }
+  const name = typeof req.body?.projectName === 'string' ? req.body.projectName.trim() : '';
+  const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
+  const type = typeof req.body?.projectType === 'string' ? req.body.projectType.trim() : '';
+  const title = typeof req.body?.goalTitle === 'string' ? req.body.goalTitle.trim() : '';
+  const target = Number(req.body?.goalTarget);
+  const rawDueDate = typeof req.body?.dueDate === 'string' ? req.body.dueDate.trim() : '';
+  const allowedTypes = new Set(['Loja online', 'Marca', 'Serviço', 'Website', 'Outro']);
+  if (name.length < 2 || name.length > 60) return res.status(400).json({ error: 'O nome do projeto deve ter entre 2 e 60 caracteres.' });
+  if (description.length > 180) return res.status(400).json({ error: 'A descrição não pode exceder 180 caracteres.' });
+  if (!allowedTypes.has(type)) return res.status(400).json({ error: 'Tipo de projeto inválido.' });
+  if (title.length < 2 || title.length > 80) return res.status(400).json({ error: 'A meta deve ter entre 2 e 80 caracteres.' });
+  if (!Number.isFinite(target) || target <= 0 || target > 1_000_000_000) return res.status(400).json({ error: 'Define uma meta válida superior a zero.' });
+  const dueDateTimestamp = rawDueDate ? Date.parse(rawDueDate + 'T00:00:00.000Z') : Number.NaN;
+  const dueDateIsValid = !rawDueDate || (/^\d{4}-\d{2}-\d{2}$/.test(rawDueDate) && Number.isFinite(dueDateTimestamp) && new Date(dueDateTimestamp).toISOString().slice(0, 10) === rawDueDate);
+  if (!dueDateIsValid) {
+    return res.status(400).json({ error: 'A data limite é inválida.' });
+  }
+
+  const now = new Date().toISOString();
+  const project = {
+    id: createId('bpr'),
+    workspaceId: workspace.id,
+    createdBy: req.user!.id,
+    name,
+    description,
+    type,
+    status: 'active' as const,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const goal = {
+    id: createId('bgo'),
+    workspaceId: workspace.id,
+    projectId: project.id,
+    createdBy: req.user!.id,
+    title,
+    target,
+    currency: 'EUR',
+    dueDate: rawDueDate || null,
+    createdAt: now,
+    updatedAt: now,
+  };
+  store.db.businessProjects.push(project);
+  store.db.businessGoals.push(goal);
+  workspace.onboardingCompletedAt = workspace.onboardingCompletedAt ?? now;
+  workspace.updatedAt = now;
+  store.scheduleSave();
+  const projects = store.db.businessProjects.filter((item) => item.workspaceId === workspace.id).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  const projectIds = new Set(projects.map((item) => item.id));
+  const goals = store.db.businessGoals.filter((item) => item.workspaceId === workspace.id && projectIds.has(item.projectId)).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  res.status(201).json({ completed: true, completedAt: workspace.onboardingCompletedAt ?? now, projects, goals });
+});
+
+
+app.patch('/api/business/projects/:projectId/status', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (!membership || !['owner', 'admin', 'member'].includes(membership.role)) {
+    return res.status(403).json({ error: 'You do not have access to this workspace.' });
+  }
+  const status = req.body?.status;
+  if (status !== 'active' && status !== 'paused' && status !== 'completed') {
+    return res.status(400).json({ error: 'Estado de projeto inválido.' });
+  }
+  const projectId = String(req.params.projectId || '').trim();
+  const project = store.db.businessProjects.find((item) => item.id === projectId && item.workspaceId === workspace.id);
+  if (!project) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  project.status = status;
+  project.updatedAt = new Date().toISOString();
+  store.scheduleSave();
+  return res.json({ project });
+});
+
+// ========================
+// EMBER BUSINESS SALES IMPORT
+// ========================
+function getBusinessWorkspaceForUser(user: StoredUser) {
+  return getOrCreateBusinessWorkspace(user);
+}
+
+function resolveBusinessProject(workspaceId: string, requestedProjectId: unknown) {
+ const projects=store.db.businessProjects.filter(x=>x.workspaceId===workspaceId).sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt));
+ if(requestedProjectId===undefined||requestedProjectId===null||requestedProjectId==='')return {project:projects[0]??null,invalid:false};
+ const project=projects.find(x=>x.id===requestedProjectId)??null;return {project,invalid:!project};
+}
+function getProjectSales(workspaceId:string,projectId:string|null){
+ const primary=store.db.businessProjects.filter(x=>x.workspaceId===workspaceId).sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt))[0]?.id??null;
+ const records=store.db.businessSales.filter(x=>x.workspaceId===workspaceId);
+ return records.find(x=>x.projectId===projectId&&Boolean(x.projectId)) ?? (primary===projectId ? records.find(x=>!x.projectId) : undefined) ?? null;
+}
+function getProjectAutomation(workspaceId:string,projectId:string|null){
+ const primary=store.db.businessProjects.filter(x=>x.workspaceId===workspaceId).sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt))[0]?.id??null;
+ const records=store.db.businessAutomations.filter(x=>x.workspaceId===workspaceId);
+ return records.find(x=>x.projectId===projectId&&Boolean(x.projectId)) ?? (primary===projectId ? records.find(x=>!x.projectId) : undefined);
+}
+function getProjectWebsiteDraft(workspaceId:string,projectId:string|null){
+ const primary=store.db.businessProjects.filter(x=>x.workspaceId===workspaceId).sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt))[0]?.id??null;
+ const records=store.db.businessWebsiteDrafts.filter(x=>x.workspaceId===workspaceId);
+ return records.find(x=>Boolean(x.projectId)&&x.projectId===projectId)
+   ?? (projectId===primary ? records.find(x=>!x.projectId) : undefined)
+   ?? (projectId===null ? records.find(x=>!x.projectId) : undefined);
+}
+
+function getProjectStoreIntegration(workspaceId: string, projectId: string | null, provider: StoreProvider) {
+  const primaryProjectId = store.db.businessProjects
+    .filter(item => item.workspaceId === workspaceId)
+    .sort((a,b) => Date.parse(a.createdAt)-Date.parse(b.createdAt))[0]?.id ?? null;
+  const records = store.db.businessIntegrations.filter(item => item.workspaceId === workspaceId && item.provider === provider);
+  return records.find(item => Boolean(item.projectId) && item.projectId === projectId)
+    ?? (projectId === primaryProjectId ? records.find(item => !item.projectId) : undefined);
+}
+
+async function syncStoredBusinessIntegration(targetStore: EmberStore, integration: StoredBusinessIntegration, importedBy = 'system') {
+  const credentials = decryptStoreCredentials(integration.encryptedCredentials);
+  const rows = await syncStoreOrders(integration.provider, integration.storeUrl, credentials);
+  const now = new Date().toISOString();
+  const projects = targetStore.db.businessProjects.filter(item => item.workspaceId === integration.workspaceId)
+    .sort((a,b) => Date.parse(a.createdAt)-Date.parse(b.createdAt));
+  const targetProjectId = integration.projectId ?? projects[0]?.id ?? null;
+  if (rows.length > 0) {
+    const dataset = {
+      workspaceId: integration.workspaceId,
+      ...(targetProjectId ? { projectId: targetProjectId } : {}),
+      importedBy,
+      filename: integration.provider + '-sync.csv',
+      importedAt: now,
+      rows,
+    };
+    const existingIndex = targetStore.db.businessSales.findIndex(item =>
+      item.workspaceId === integration.workspaceId &&
+      (item.projectId === targetProjectId || (!item.projectId && targetProjectId === projects[0]?.id))
+    );
+    if (existingIndex >= 0) targetStore.db.businessSales[existingIndex] = dataset;
+    else targetStore.db.businessSales.push(dataset);
+    const automation = targetStore.db.businessAutomations.find(item =>
+      item.workspaceId === integration.workspaceId &&
+      (item.projectId === targetProjectId || (!item.projectId && targetProjectId === projects[0]?.id))
+    );
+    if (automation) { automation.actionDecisions = {}; automation.lastRun = null; automation.updatedAt = now; }
+  }
+  integration.lastSyncedAt = now;
+  integration.lastSyncCount = rows.length;
+  targetStore.scheduleSave();
+  return { imported: rows.length, importedAt: now, source: integration.provider, preservedPreviousDataset: rows.length === 0 };
+}
+
+function getStoreProvider(value: unknown): StoreProvider | null {
+  return value === 'shopify' || value === 'woocommerce' ? value : null;
+}
+
+function publicStoreIntegration(item: import('./server/store.ts').StoredBusinessIntegration) {
+  return {
+    provider: item.provider,
+    projectId: item.projectId ?? null,
+    storeUrl: item.storeUrl,
+    connectedAt: item.connectedAt,
+    lastTestedAt: item.lastTestedAt,
+    lastSyncedAt: item.lastSyncedAt,
+    lastSyncCount: item.lastSyncCount,
+  };
+}
+
+app.get('/api/business/integrations', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace } = getBusinessWorkspaceForUser(req.user!);
+  const resolved = resolveBusinessProject(workspace.id, req.query.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const primaryProjectId = store.db.businessProjects.filter(item => item.workspaceId === workspace.id)
+    .sort((a,b) => Date.parse(a.createdAt)-Date.parse(b.createdAt))[0]?.id ?? null;
+  const integrations = store.db.businessIntegrations
+    .filter(item => item.workspaceId === workspace.id &&
+      (item.projectId === (resolved.project?.id ?? null) ||
+       (!item.projectId && (resolved.project?.id ?? null) === primaryProjectId)))
+    .map(publicStoreIntegration);
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ integrations, encryptionConfigured: /^[a-f0-9]{64}$/i.test(process.env.EMBER_INTEGRATION_ENCRYPTION_KEY || '') });
+});
+
+app.post('/api/business/integrations/:provider/connect', requireAuth, makeRateLimitMiddleware(businessIntegrationLimiter, (req) => req.user!.id + ':' + req.params.provider), async (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (membership.role !== 'owner' && membership.role !== 'admin') return res.status(403).json({ error: 'Só o proprietário ou um administrador pode ligar uma loja.' });
+  const provider = getStoreProvider(req.params.provider);
+  if (!provider) return res.status(404).json({ error: 'Fornecedor de loja não suportado.' });
+  const resolved = resolveBusinessProject(workspace.id, req.body?.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const projectId = resolved.project?.id ?? null;
+  try {
+    const storeUrl = normalizeStoreUrl(provider, req.body?.storeUrl);
+    const credentials: StoreCredentials = provider === 'shopify'
+      ? { accessToken: typeof req.body?.accessToken === 'string' ? req.body.accessToken.trim() : '' }
+      : {
+          consumerKey: typeof req.body?.consumerKey === 'string' ? req.body.consumerKey.trim() : '',
+          consumerSecret: typeof req.body?.consumerSecret === 'string' ? req.body.consumerSecret.trim() : '',
+        };
+    const encryptedCredentials = encryptStoreCredentials(credentials);
+    await testStoreConnection(provider, storeUrl, credentials);
+    const connectedAt = new Date().toISOString();
+    const existing = getProjectStoreIntegration(workspace.id, projectId, provider);
+    const record: StoredBusinessIntegration = {
+      workspaceId: workspace.id, ...(projectId ? { projectId } : {}), provider, storeUrl, encryptedCredentials, connectedAt,
+      lastTestedAt: connectedAt, lastSyncedAt: existing?.lastSyncedAt ?? null, lastSyncCount: existing?.lastSyncCount ?? 0,
+    };
+    if (existing) Object.assign(existing, record);
+    else store.db.businessIntegrations.push(record);
+    store.scheduleSave();
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(200).json({ integration: publicStoreIntegration(record) });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Não foi possível ligar a loja.';
+    const status = message.includes('not configured') ? 503 : 400;
+    return res.status(status).json({ error: status === 503 ? 'A integração ainda não está configurada no servidor. É necessária uma chave de encriptação.' : message });
+  }
+});
+
+app.delete('/api/business/integrations/:provider', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (membership.role !== 'owner' && membership.role !== 'admin') return res.status(403).json({ error: 'Só o proprietário ou um administrador pode desligar uma loja.' });
+  const provider = getStoreProvider(req.params.provider);
+  if (!provider) return res.status(404).json({ error: 'Fornecedor de loja não suportado.' });
+  const resolved = resolveBusinessProject(workspace.id, req.query.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const projectId = resolved.project?.id ?? null;
+  const primaryProjectId = store.db.businessProjects.filter(item => item.workspaceId === workspace.id)
+    .sort((a,b) => Date.parse(a.createdAt)-Date.parse(b.createdAt))[0]?.id ?? null;
+  store.db.businessIntegrations = store.db.businessIntegrations.filter(item =>
+    !(item.workspaceId === workspace.id && item.provider === provider &&
+      (item.projectId === projectId || (!item.projectId && projectId === primaryProjectId)))
+  );
+  store.scheduleSave();
+  return res.json({ ok: true });
+});
+
+app.post('/api/business/integrations/:provider/sync', requireAuth, makeRateLimitMiddleware(businessIntegrationLimiter, (req) => req.user!.id + ':' + req.params.provider), async (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (membership.role !== 'owner' && membership.role !== 'admin') return res.status(403).json({ error: 'Só o proprietário ou um administrador pode sincronizar a loja.' });
+  const provider = getStoreProvider(req.params.provider);
+  if (!provider) return res.status(404).json({ error: 'Fornecedor de loja não suportado.' });
+  const resolved = resolveBusinessProject(workspace.id, req.body?.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const integration = getProjectStoreIntegration(workspace.id, resolved.project?.id ?? null, provider);
+  if (!integration) return res.status(404).json({ error: 'Esta loja ainda não está ligada a este projeto.' });
+  try {
+    const result = await syncStoredBusinessIntegration(store, integration, req.user!.id);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json(result);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Não foi possível sincronizar a loja.';
+    const status = message.includes('not configured') ? 503 : 502;
+    return res.status(status).json({ error: status === 503 ? 'A chave de encriptação da integração não está configurada no servidor.' : message });
+  }
+});
+
+
+app.get('/api/business/backup', requireAuth, (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access) return res.status(404).json({ error: 'Business workspace not found.' });
+  if (access.membership.role !== 'owner' && access.membership.role !== 'admin') {
+    return res.status(403).json({ error: 'Only workspace owners and admins can export a backup.' });
+  }
+
+  const workspaceId = access.workspace.id;
+  const backup = {
+    format: 'ember-business-workspace-backup',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    workspace: access.workspace,
+    members: store.db.businessWorkspaceMembers.filter((item) => item.workspaceId === workspaceId),
+    projects: store.db.businessProjects.filter((item) => item.workspaceId === workspaceId),
+    goals: store.db.businessGoals.filter((item) => item.workspaceId === workspaceId),
+    sales: store.db.businessSales.filter((item) => item.workspaceId === workspaceId),
+    automations: store.db.businessAutomations.filter((item) => item.workspaceId === workspaceId),
+    websiteDrafts: store.db.businessWebsiteDrafts.filter((item) => item.workspaceId === workspaceId),
+    marketingDrafts: store.db.businessMarketingDrafts.filter((item) => item.workspaceId === workspaceId),
+    aiConversations: store.db.businessAiConversations.filter((item) => item.workspaceId === workspaceId),
+    orders: store.db.businessOrders.filter((item) => item.workspaceId === workspaceId),
+    integrations: store.db.businessIntegrations.filter((item) => item.workspaceId === workspaceId).map(({ encryptedCredentials: _secret, ...integration }) => integration),
+    limitations: [
+      'This export excludes passwords, sessions, reset tokens, invite tokens and encrypted integration credentials.',
+      'Uploaded binary files are not included; download and preserve those separately.',
+      'This file is a workspace data export, not a complete server/database image or a verified restore package.',
+    ],
+  };
+
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Disposition', 'attachment; filename="ember-workspace-backup.json"');
+  return res.json(backup);
+});
+
+app.get('/api/business/sales', requireAuth, (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access) {
+    res.status(404).json({ error: 'Business workspace not found.' });
+    return;
+  }
+  const resolved = resolveBusinessProject(access.workspace.id, req.query.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const dataset = getProjectSales(access.workspace.id, resolved.project?.id ?? null);
+  res.json({ dataset });
+});
+
+app.post('/api/business/sales/import', requireAuth, (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access) {
+    res.status(404).json({ error: 'Business workspace not found.' });
+    return;
+  }
+  const resolved = resolveBusinessProject(access.workspace.id, req.body?.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const csv = typeof req.body?.csv === 'string' ? req.body.csv : '';
+  const filenameRaw = typeof req.body?.filename === 'string' ? req.body.filename : 'sales.csv';
+  const filename = filenameRaw.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120) || 'sales.csv';
+  if (!filename.toLowerCase().endsWith('.csv')) {
+    res.status(400).json({ error: 'Only CSV files are supported.' });
+    return;
+  }
+  if (!csv || Buffer.byteLength(csv, 'utf8') > 5 * 1024 * 1024) {
+    res.status(400).json({ error: 'CSV is empty or exceeds the 5 MB limit.' });
+    return;
+  }
+  let preview;
+  try {
+    preview = previewSalesCsv(csv);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : 'Invalid CSV file.' });
+    return;
+  }
+  if (preview.issues.length || preview.duplicates.length) {
+    res.status(400).json({
+      error: 'The CSV contains invalid rows or duplicate order IDs. Correct the file and try again.',
+      issues: preview.issues.slice(0, 100),
+      duplicates: preview.duplicates.slice(0, 100),
+    });
+    return;
+  }
+  if (preview.rows.length > 50_000) {
+    res.status(400).json({ error: 'A maximum of 50,000 orders can be imported at once.' });
+    return;
+  }
+  let metrics;
+  try {
+    metrics = calculateCommerceMetrics(preview.rows);
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : 'Invalid sales data.' });
+    return;
+  }
+  const dataset = {
+    workspaceId: access.workspace.id,
+    ...(resolved.project ? { projectId: resolved.project.id } : {}),
+    importedBy: req.user!.id,
+    filename,
+    importedAt: new Date().toISOString(),
+    rows: preview.rows,
+  };
+  const primaryProjectId = store.db.businessProjects.filter((item) => item.workspaceId === access.workspace.id).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))[0]?.id ?? null;
+  const targetProjectId = resolved.project?.id ?? null;
+  const existingIndex = store.db.businessSales.findIndex((item) => item.workspaceId === access.workspace.id && (item.projectId === targetProjectId || (!item.projectId && targetProjectId === primaryProjectId)));
+  if (existingIndex >= 0) store.db.businessSales[existingIndex] = dataset;
+  else store.db.businessSales.push(dataset);
+  // Decisions and reports describe a specific imported dataset; never carry them into a replacement import.
+  const automation = getProjectAutomation(access.workspace.id, resolved.project?.id ?? null);
+  if (automation) {
+    automation.actionDecisions = {};
+    automation.lastRun = null;
+    automation.updatedAt = dataset.importedAt;
+  }
+  store.scheduleSave();
+  res.status(201).json({ dataset, metrics });
+});
+
+
+// ========================
+// EMBER GEMINI CONNECTION DIAGNOSTICS
+// ========================
+const geminiDiagnosticsLimiter = limiters.create({ max: 3, windowMs: 60_000 });
+app.post('/api/business/ai/diagnostics', requireAuth, async (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  const limit = geminiDiagnosticsLimiter.check('gemini-diagnostics:' + req.user!.id);
+  setRateLimitHeaders(res, limit);
+  if (!limit.allowed) return res.status(429).json({ ok: false, code: 'DIAGNOSTICS_RATE_LIMITED', error: 'Aguarda um minuto antes de repetir o diagnóstico.' });
+
+  if (!hasGeminiApiKey()) {
+    return res.status(503).json({ ok: false, configured: false, code: 'AI_NOT_CONFIGURED', error: 'O servidor não recebeu GEMINI_API_KEY neste serviço/deploy.' });
+  }
+
+  try {
+    const result = await diagnoseGeminiConnection();
+    return res.json({ ok: true, configured: true, provider: 'Google Gemini', model: result.model, message: 'A autenticação e a chamada de teste ao Gemini funcionaram.' });
+  } catch (error: unknown) {
+    const record = error && typeof error === 'object'
+      ? error as { status?: unknown; code?: unknown; message?: unknown; error?: { code?: unknown; message?: unknown; status?: unknown } }
+      : {};
+    const nested = record.error && typeof record.error === 'object' ? record.error : {};
+    const status = Number(record.status ?? record.code ?? nested.code ?? nested.status ?? 0) || 0;
+    const raw = String(nested.message ?? record.message ?? 'Falha desconhecida no pedido ao Gemini')
+      .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_API_KEY]')
+      .replace(/AQ\.[0-9A-Za-z_-]{20,}/g, '[REDACTED_API_KEY]')
+      .slice(0, 300);
+    const invalidKey = /API_KEY_INVALID|API key not valid|invalid api key/i.test(raw);
+    const code = invalidKey || status === 401 || status === 403 ? 'GEMINI_AUTH_REJECTED'
+       : status === 429 ? 'GEMINI_QUOTA_OR_RATE_LIMIT'
+      : status === 503 ? 'GEMINI_TEMPORARILY_UNAVAILABLE'
+      : status === 404 ? 'GEMINI_MODEL_UNAVAILABLE'
+      : 'GEMINI_REQUEST_FAILED';
+    console.error('[EMBER AI] Gemini diagnostics failed', { code, status, message: raw });
+    return res.status(502).json({
+      ok: false, configured: true, provider: 'Google Gemini', code, providerStatus: status || null,
+      error: invalidKey || status === 401 || status === 403
+        ? 'O Google está a rejeitar a chave configurada: API_KEY_INVALID. A variável existe, mas o valor não é uma chave Gemini válida.'
+         : status === 429
+          ? 'A autenticação chegou ao Gemini, mas a quota ou limite de pedidos foi atingido.'
+          : status === 503
+            ? 'O Gemini está temporariamente sobrecarregado. A EMBER já tentou novamente; aguarda um pouco e tenta outra vez.'
+            : status === 404
+            ? 'A chave foi aceite pelo serviço, mas o modelo/API pedido não está disponível.'
+            : 'O servidor tentou contactar o Gemini, mas o pedido falhou.',
+      detail: raw,
+    });
+  }
+});
+
+// ========================
+// EMBER BUSINESS CONVERSATIONAL AI
+// ========================
+// Conversation history is stored per workspace and project, so the assistant can
+// retain decisions across devices without mixing separate businesses.
+app.get('/api/business/ai/history', requireAuth, (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  const workspaceId = access.workspace.id;
+  const projects = store.db.businessProjects.filter((item) => item.workspaceId === workspaceId);
+  const requestedProjectId = typeof req.query.projectId === 'string' ? req.query.projectId.trim() : '';
+  if (requestedProjectId && !projects.some((item) => item.id === requestedProjectId)) {
+    return res.status(404).json({ error: 'Business project not found.' });
+  }
+  const projectId = requestedProjectId || projects[projects.length - 1]?.id || null;
+  const conversation = store.db.businessAiConversations.find((item) =>
+    item.workspaceId === workspaceId && (item.projectId ?? null) === projectId
+  );
+  return res.json({ messages: conversation?.messages.slice(-40) ?? [] });
+});
+
+app.delete('/api/business/ai/history', requireAuth, (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  const workspaceId = access.workspace.id;
+  const projects = store.db.businessProjects.filter((item) => item.workspaceId === workspaceId);
+  const requestedProjectId = typeof req.query.projectId === 'string' ? req.query.projectId.trim() : '';
+  if (requestedProjectId && !projects.some((item) => item.id === requestedProjectId)) {
+    return res.status(404).json({ error: 'Business project not found.' });
+  }
+  const projectId = requestedProjectId || projects[projects.length - 1]?.id || null;
+  const index = store.db.businessAiConversations.findIndex((item) =>
+    item.workspaceId === workspaceId && (item.projectId ?? null) === projectId
+  );
+  if (index >= 0) {
+    store.db.businessAiConversations.splice(index, 1);
+    store.scheduleSave();
+  }
+  return res.json({ ok: true });
+});
+
+const businessNextStepLimiter = limiters.create({ max: 6, windowMs: 10 * 60_000 });
+app.post('/api/business/ai/next-step', requireAuth, async (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  const limit = businessNextStepLimiter.check('business-next-step:' + req.user!.id);
+  setRateLimitHeaders(res, limit);
+  if (!limit.allowed) return res.status(429).json({ error: 'A EMBER já atualizou a prioridade recentemente. Aguarda alguns minutos.' });
+
+  const workspace = access.workspace;
+  const projects = store.db.businessProjects.filter((item) => item.workspaceId === workspace.id);
+  const requestedProjectId = typeof req.body?.projectId === 'string' ? req.body.projectId.trim() : '';
+  if (requestedProjectId && !projects.some((item) => item.id === requestedProjectId)) {
+    return res.status(404).json({ error: 'Business project not found.' });
+  }
+  const project = requestedProjectId
+    ? projects.find((item) => item.id === requestedProjectId)
+    : projects[projects.length - 1];
+  const projectId = project?.id ?? null;
+  const goal = project
+    ? store.db.businessGoals.find((item) => item.workspaceId === workspace.id && item.projectId === project.id)
+    : undefined;
+  const dataset = getProjectSales(workspace.id, projectId);
+  const rows = dataset?.rows ?? [];
+  const websiteRecord = getProjectWebsiteDraft(workspace.id, projectId);
+  const websiteDraft = websiteRecord?.draft ?? {};
+  const websiteOrders = store.db.businessOrders.filter((order) =>
+    order.workspaceId === workspace.id && (!websiteRecord?.publishedSlug || order.siteSlug === websiteRecord.publishedSlug)
+  );
+  const salesContext = buildBusinessAICommerceContext(
+    rows.map((row) => ({
+      orderId: row.orderId,
+      date: row.date,
+      total: Number(row.total || 0),
+      currency: row.currency || 'EUR',
+      product: row.product,
+      cost: row.cost,
+      expenses: row.expenses,
+    })),
+    websiteOrders.map((order) => order.status)
+  );
+  const readText = (value: unknown, max = 180): string =>
+    typeof value === 'string' || typeof value === 'number' ? String(value).trim().slice(0, max) : '';
+  const websiteProducts = Array.isArray(websiteDraft.products)
+    ? websiteDraft.products.slice(0, 30).map((raw) => {
+        const item = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+        return {
+          name: readText(item.name ?? item.title, 100),
+          description: readText(item.description, 240),
+          price: readText(item.price ?? item.priceLabel, 40),
+          category: readText(item.category, 80),
+        };
+      }).filter((item) => item.name)
+    : [];
+
+  try {
+    const recommendation = await replyAsBusinessAI({
+      messages: [{
+        role: 'user',
+        content: [
+          'Analisa o estado atual deste projeto e escolhe o próximo passo mais importante que devo executar agora.',
+          'Responde em português europeu e de forma curta, específica e útil.',
+          'Usa exatamente esta estrutura: “PRIORIDADE AGORA”, “PORQUÊ”, “FAZ AGORA” (até 3 passos numerados) e “COMO MEDIR”.',
+          'Se o website ainda não estiver pronto ou publicado, dá prioridade ao que falta para o tornar credível e pronto a receber clientes.',
+          'Se o website estiver publicado mas não houver vendas reais, escolhe um teste pequeno para conseguir as primeiras visitas ou vendas.',
+          'Se houver vendas, usa os dados para escolher uma oportunidade concreta de conversão, retenção ou rentabilidade.',
+          'Se faltarem dados, diz claramente o que falta e escolhe uma ação que possa ser feita sem inventar resultados.',
+          'Não afirmes que executaste qualquer ação. Não recomendes anúncios pagos sem orçamento confirmado.',
+        ].join('\n'),
+      }],
+      business: {
+        name: workspace.name,
+        projectName: project?.name || '',
+        projectType: project?.type || '',
+        description: project?.description || '',
+        goal: goal ? goal.title + ' — ' + goal.target + ' ' + goal.currency : '',
+      },
+      website: {
+        draftExists: Boolean(websiteRecord?.draft),
+        published: Boolean(websiteRecord?.publishedHtml),
+        headline: readText(websiteDraft.headline, 100),
+        productCount: websiteProducts.length,
+        products: websiteProducts,
+        customerSupportEnabled: websiteDraft.supportEnabled !== false,
+      },
+      sales: salesContext,
+      recommendations: generateWeeklyActions(rows),
+      workspaceContext: {
+        project: { name: project?.name || '', type: project?.type || '', description: project?.description || '' },
+        websiteOrders: { total: websiteOrders.length, statuses: websiteOrders.reduce<Record<string, number>>((counts, order) => {
+          counts[order.status] = (counts[order.status] || 0) + 1;
+          return counts;
+        }, {}) },
+      },
+    });
+    return res.json({ recommendation, provider: 'gemini', generatedAt: new Date().toISOString() });
+  } catch (error: unknown) {
+    const code = error instanceof Error ? error.message : '';
+    const record = error && typeof error === 'object' ? error as { status?: unknown; code?: unknown } : {};
+    const status = Number(record.status ?? record.code ?? 0) || 0;
+    console.error('[EMBER AI] Next-step recommendation failed', { code: code.slice(0, 80), status });
+    if (code === 'AI_NOT_CONFIGURED') return res.status(503).json({ error: 'A EMBER AI ainda não está configurada neste servidor.' });
+    if (code === 'AI_INVALID_RESPONSE') return res.status(502).json({ error: 'A EMBER AI devolveu uma recomendação inválida. Tenta novamente.' });
+    if (status === 429) return res.status(503).json({ error: 'O Gemini atingiu o limite de utilização. Tenta novamente mais tarde.' });
+    return res.status(502).json({ error: 'Não foi possível gerar a recomendação da EMBER agora. Podes tentar novamente.' });
+  }
+});
+
+const businessChatLimiter = limiters.create({ max: 20, windowMs: 60_000 });
+app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  const limit = businessChatLimiter.check('business-chat:' + req.user!.id);
+  setRateLimitHeaders(res, limit);
+  if (!limit.allowed) return res.status(429).json({ error: 'Atingiste o limite de mensagens. Espera um minuto e tenta novamente.' });
+
+  const rawMessages = req.body?.messages;
+  if (!Array.isArray(rawMessages) || rawMessages.length < 1 || rawMessages.length > 40) {
+    return res.status(400).json({ error: 'A conversa deve incluir entre 1 e 40 mensagens.' });
+  }
+  const messages = rawMessages.map((item: unknown) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+    const message = item as Record<string, unknown>;
+    if ((message.role !== 'user' && message.role !== 'model') || typeof message.content !== 'string') return null;
+    const content = message.content.trim();
+    if (!content || content.length > 3000) return null;
+    return { role: message.role, content };
+  });
+  if (messages.some((message) => message === null) || messages[messages.length - 1]?.role !== 'user') {
+    return res.status(400).json({ error: 'Uma ou mais mensagens são inválidas.' });
+  }
+
+  const workspace = access.workspace;
+  const projects = store.db.businessProjects.filter((item) => item.workspaceId === workspace.id);
+  const requestedProjectId = typeof req.body?.projectId === 'string' ? req.body.projectId.trim() : '';
+  if (requestedProjectId && !projects.some((item) => item.id === requestedProjectId)) {
+    return res.status(404).json({ error: 'Business project not found.' });
+  }
+  const project = requestedProjectId
+    ? projects.find((item) => item.id === requestedProjectId)
+    : projects[projects.length - 1];
+  const projectId = project?.id ?? null;
+  const goal = project
+    ? store.db.businessGoals.find((item) => item.workspaceId === workspace.id && item.projectId === project.id)
+    : undefined;
+  const dataset = getProjectSales(workspace.id, projectId);
+  const rows = dataset?.rows ?? [];
+  const websiteRecord = getProjectWebsiteDraft(workspace.id, projectId);
+  const websiteDraft = websiteRecord?.draft ?? {};
+  const websiteOrders = store.db.businessOrders.filter((order) =>
+    order.workspaceId === workspace.id && (!websiteRecord?.publishedSlug || order.siteSlug === websiteRecord.publishedSlug)
+  );
+  const commerceContext = buildBusinessAICommerceContext(
+    rows.map((row) => ({ orderId: row.orderId, date: row.date, total: Number(row.total || 0), currency: row.currency || 'EUR', product: row.product, cost: row.cost, expenses: row.expenses })),
+    websiteOrders.map((order) => order.status)
+  );
+  const readDraftText = (value: unknown, max = 180): string =>
+    typeof value === 'string' || typeof value === 'number' ? String(value).trim().slice(0, max) : '';
+  const websiteProducts = Array.isArray(websiteDraft.products)
+    ? websiteDraft.products.slice(0, 30).map((raw) => {
+        const item = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+        return {
+          name: readDraftText(item.name ?? item.title, 100),
+          description: readDraftText(item.description, 240),
+          price: readDraftText(item.price ?? item.priceLabel, 40),
+          category: readDraftText(item.category, 80),
+        };
+      }).filter((item) => item.name)
+    : [];
+  const websiteOrderProducts = new Map<string, number>();
+  for (const order of websiteOrders) {
+    if (order.status === 'cancelled') continue;
+    for (const item of order.items) {
+      const name = String(item.productName || '').trim().slice(0, 100);
+      if (name) websiteOrderProducts.set(name, (websiteOrderProducts.get(name) || 0) + Math.max(0, Number(item.quantity) || 0));
+    }
+  }
+  const automation = getProjectAutomation(workspace.id, projectId);
+  const integrationContext = store.db.businessIntegrations
+    .filter((item) => item.workspaceId === workspace.id && (!item.projectId || item.projectId === projectId))
+    .map((item) => ({
+      provider: item.provider,
+      connected: true,
+      lastTestedAt: item.lastTestedAt,
+      lastSyncedAt: item.lastSyncedAt,
+      lastSyncCount: item.lastSyncCount,
+    }));
+  const workspaceContext = {
+    projects: projects.slice(-10).map((item) => ({
+      name: item.name, type: item.type, description: item.description, status: item.status,
+    })),
+    goals: store.db.businessGoals
+      .filter((item) => item.workspaceId === workspace.id && (!projectId || item.projectId === projectId))
+      .slice(-10)
+      .map((item) => ({ title: item.title, target: item.target, currency: item.currency, dueDate: item.dueDate })),
+    websiteProducts,
+    websiteOrders: {
+      total: websiteOrders.length,
+      byStatus: commerceContext.websiteOrders.byStatus,
+      productsByQuantity: [...websiteOrderProducts.entries()]
+        .sort((a, b) => b[1] - a[1]).slice(0, 10)
+        .map(([name, quantity]) => ({ name, quantity })),
+    },
+    integrations: integrationContext,
+    automation: automation ? {
+      weeklySummaryEnabled: automation.weeklySummaryEnabled,
+      actionDecisions: Object.entries(automation.actionDecisions || {}).slice(-12)
+        .map(([id, decision]) => ({ id, status: decision.status, decidedAt: decision.decidedAt })),
+      lastRun: automation.lastRun ? {
+        ranAt: automation.lastRun.ranAt,
+        periodStart: automation.lastRun.periodStart,
+        periodEnd: automation.lastRun.periodEnd,
+        revenue: automation.lastRun.revenue,
+        orders: automation.lastRun.orders,
+        currency: automation.lastRun.currency,
+      } : null,
+    } : null,
+  };
+  const cleanMessages = messages as Array<{ role: 'user' | 'model'; content: string }>;
+  const conversationMemory = cleanMessages.slice(0, -16).slice(-20)
+    .map((message) => (message.role === 'user' ? 'Utilizador: ' : 'EMBER AI: ') + message.content.slice(0, 600))
+    .join('\n')
+    .slice(-12_000);
+
+  void replyAsBusinessAI({
+    messages: cleanMessages,
+    conversationMemory,
+    business: {
+      name: workspace.name,
+      projectName: project?.name || '',
+      projectType: project?.type || '',
+      description: project?.description || '',
+      goal: goal ? goal.title + ' — ' + goal.target + ' ' + goal.currency : '',
+    },
+    website: {
+      draftExists: Boolean(websiteRecord?.draft),
+      published: Boolean(websiteRecord?.publishedHtml),
+      headline: typeof websiteDraft.headline === 'string' ? websiteDraft.headline.slice(0, 100) : '',
+      productCount: websiteProducts.length,
+      products: websiteProducts,
+      customerSupportEnabled: websiteDraft.supportEnabled !== false,
+    },
+    sales: commerceContext,
+    recommendations: generateWeeklyActions(rows),
+    workspaceContext,
+  }).then((reply) => {
+    const savedMessages = [...cleanMessages, { role: 'model' as const, content: reply }].slice(-40);
+    const existingIndex = store.db.businessAiConversations.findIndex((item) =>
+      item.workspaceId === workspace.id && (item.projectId ?? null) === projectId
+    );
+    const conversation = { workspaceId: workspace.id, projectId, messages: savedMessages, updatedAt: new Date().toISOString() };
+    if (existingIndex >= 0) store.db.businessAiConversations[existingIndex] = conversation;
+    else store.db.businessAiConversations.push(conversation);
+    store.scheduleSave();
+    return res.json({ reply, provider: 'gemini' });
+  }).catch((error: unknown) => {
+    const code = error instanceof Error ? error.message : '';
+    const errorRecord = error && typeof error === 'object' ? error as { status?: unknown; code?: unknown; message?: unknown; name?: unknown } : {};
+    const safeMessage = String(errorRecord.message ?? code ?? 'Unknown Gemini error')
+      .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_API_KEY]')
+      .slice(0, 400);
+    const providerStatus = Number(errorRecord.status ?? errorRecord.code ?? 0)
+      || Number(safeMessage.match(/(?:\"code\"|\"status\"|code|status)[\\\"':= ]+(429|500|502|503|504)/i)?.[1] ?? 0);
+    console.error('[EMBER AI] Gemini request failed', {
+      name: String(errorRecord.name ?? 'Error').slice(0, 80),
+      status: providerStatus,
+      message: safeMessage,
+    });
+    if (code === 'AI_NOT_CONFIGURED') return res.status(503).json({ error: 'A EMBER AI ainda não está configurada. Define GEMINI_API_KEY nas variáveis de ambiente do servidor.' });
+    if (code === 'AI_INVALID_RESPONSE') return res.status(502).json({ error: 'A EMBER AI devolveu uma resposta inválida. Tenta novamente.' });
+    if (providerStatus === 401 || providerStatus === 403 || /API_KEY_INVALID|API key not valid|invalid api key/i.test(safeMessage)) return res.status(502).json({ error: 'O Google Gemini está a rejeitar todas as chaves configuradas no servidor. É necessário validar a chave Gemini nas variáveis do Render.' });
+    if (providerStatus === 429) return res.status(503).json({ error: 'A EMBER AI atingiu o limite de utilização do Gemini. Verifica a quota e tenta novamente mais tarde.' });
+    if (providerStatus === 503 || /UNAVAILABLE|high demand|temporarily unavailable/i.test(safeMessage)) return res.status(503).json({ error: 'O Gemini está temporariamente sobrecarregado. A EMBER tentou novamente automaticamente; espera um pouco e volta a enviar a mensagem.' });
+    if (providerStatus === 404) return res.status(502).json({ error: 'O modelo Gemini configurado não está disponível para esta chave ou API.' });
+    return res.status(502).json({ error: 'Não foi possível contactar a EMBER AI agora. Consulta os registos do servidor para identificar a causa.' });
+  });
+});
+
+// EMBER BUSINESS WEBSITE AI
+// ========================
+const websiteAiLimiter = limiters.create({ max: 8, windowMs: 60_000 });
+app.post('/api/business/website/generate', requireAuth, (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access) return res.status(404).json({ error: 'Business workspace not found.' });
+  const limit = websiteAiLimiter.check(`website-ai:${req.user!.id}`);
+  setRateLimitHeaders(res, limit);
+  if (!limit.allowed) return res.status(429).json({ error: 'Atingiste o limite de gerações. Tenta novamente dentro de um minuto.' });
+  const brief = req.body?.brief;
+  if (!brief || typeof brief !== 'object' || Array.isArray(brief)) {
+    return res.status(400).json({ error: 'Indica os dados do negócio para gerar o conteúdo.' });
+  }
+  const bounded = {
+    brand: typeof brief.brand === 'string' ? brief.brand.trim().slice(0, 50) : '',
+    category: typeof brief.category === 'string' ? brief.category.trim().slice(0, 70) : '',
+    audience: typeof brief.audience === 'string' ? brief.audience.trim().slice(0, 160) : '',
+    offer: typeof brief.offer === 'string' ? brief.offer.trim().slice(0, 180) : '',
+    currentHeadline: typeof brief.currentHeadline === 'string' ? brief.currentHeadline.trim().slice(0, 100) : '',
+    currentDescription: typeof brief.currentDescription === 'string' ? brief.currentDescription.trim().slice(0, 350) : '',
+    editInstruction: typeof brief.editInstruction === 'string' ? brief.editInstruction.trim().slice(0, 1200) : '',
+    userPrompt: typeof brief.userPrompt === 'string' ? brief.userPrompt.trim().slice(0, 1500) : '',
+    conversationHistory: Array.isArray(brief.conversationHistory) ? brief.conversationHistory.slice(-12).flatMap((item: unknown) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+      const message = item as Record<string, unknown>;
+      if ((message.role !== 'user' && message.role !== 'assistant') || typeof message.content !== 'string') return [];
+      const content = message.content.trim().slice(0, 900);
+      return content ? [{ role: message.role, content }] : [];
+    }) : [],
+    currentDraft: (() => {
+      const raw = brief.currentDraft && typeof brief.currentDraft === 'object' && !Array.isArray(brief.currentDraft)
+        ? brief.currentDraft as Record<string, unknown>
+        : {};
+      const result: Record<string, unknown> = {};
+      const limits: Record<string, number> = {
+        brand: 50, category: 70, audience: 160, offer: 180, headline: 100, description: 350,
+        cta: 35, aboutHeadline: 70, aboutDescription: 240, productSectionHeadline: 60,
+        valueHeadline: 65, valueDescription: 220, closingHeadline: 70, closingDescription: 180,
+        heroLayout: 20, heroImagePosition: 20, accent: 7, animation: 20, seoTitle: 60, seoDescription: 160,
+      };
+      for (const [field, max] of Object.entries(limits)) {
+        if (typeof raw[field] === 'string') result[field] = (raw[field] as string).trim().slice(0, max);
+      }
+      for (const field of ['showAbout', 'showContact']) {
+        if (typeof raw[field] === 'boolean') result[field] = raw[field];
+      }
+      if (Array.isArray(raw.products)) {
+        result.products = raw.products.slice(0, 8).flatMap((item: unknown) => {
+          if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+          const product = item as Record<string, unknown>;
+          return [{
+            name: typeof product.name === 'string' ? product.name.trim().slice(0, 100) : '',
+            description: typeof product.description === 'string' ? product.description.trim().slice(0, 160) : '',
+          }];
+        });
+      }
+      if (Array.isArray(raw.generatedSections)) {
+        result.generatedSections = raw.generatedSections.slice(0, 2).flatMap((item: unknown) => {
+          if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+          const section = item as Record<string, unknown>;
+          return [{
+            eyebrow: typeof section.eyebrow === 'string' ? section.eyebrow.trim().slice(0, 24) : '',
+            title: typeof section.title === 'string' ? section.title.trim().slice(0, 70) : '',
+            body: typeof section.body === 'string' ? section.body.trim().slice(0, 260) : '',
+            style: typeof section.style === 'string' ? section.style.slice(0, 20) : '',
+          }];
+        });
+      }
+      return result;
+    })(),
+  };
+  if (!bounded.brand || !bounded.category || !bounded.offer) {
+    return res.status(400).json({ error: 'Preenche a marca, o tipo de negócio e a oferta antes de gerar.' });
+  }
+  void generateWebsiteCopy(bounded).then((copy) => {
+    res.json({ copy, provider: 'gemini' });
+  }).catch((error: unknown) => {
+    const code = error instanceof Error ? error.message : '';
+    if (code === 'AI_NOT_CONFIGURED') return res.status(503).json({ error: 'A geração por IA ainda não está configurada neste servidor. Define GEMINI_API_KEY nas variáveis de ambiente.' });
+    if (code === 'AI_INVALID_RESPONSE') return res.status(502).json({ error: 'A IA devolveu uma resposta inválida. Tenta novamente.' });
+    return res.status(502).json({ error: 'Não foi possível gerar o conteúdo agora. Tenta novamente mais tarde.' });
+  });
+});
+
+// ========================
+// EMBER BUSINESS MARKETING
+// ========================
+const businessAdCopyLimiter = limiters.create({ max: 12, windowMs: 60_000 });
+app.post('/api/business/ads/copy/generate', requireAuth, async (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  if (!access.membership || !['owner', 'admin'].includes(access.membership.role)) {
+    return res.status(403).json({ error: 'Só o proprietário ou um administrador pode criar campanhas.' });
+  }
+  const limit = businessAdCopyLimiter.check('business-ad-copy:' + req.user!.id);
+  setRateLimitHeaders(res, limit);
+  if (!limit.allowed) return res.status(429).json({ error: 'Atingiste o limite de textos publicitários. Aguarda um minuto.' });
+  const raw = req.body?.brief;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return res.status(400).json({ error: 'Indica o briefing da campanha.' });
+  const goal = raw.goal;
+  if (!['sales', 'traffic', 'awareness'].includes(String(goal))) return res.status(400).json({ error: 'Objetivo de campanha inválido.' });
+  const brief = {
+    businessName: typeof raw.businessName === 'string' ? raw.businessName.trim().slice(0, 80) : access.workspace.name,
+    product: typeof raw.product === 'string' ? raw.product.trim().slice(0, 140) : '',
+    audience: typeof raw.audience === 'string' ? raw.audience.trim().slice(0, 180) : '',
+    offer: typeof raw.offer === 'string' ? raw.offer.trim().slice(0, 180) : '',
+    goal: goal as 'sales' | 'traffic' | 'awareness',
+    platform: typeof raw.platform === 'string' ? raw.platform.trim().slice(0, 80) : 'Instagram e Facebook',
+    tone: typeof raw.tone === 'string' ? raw.tone.trim().slice(0, 80) : 'Premium e direto',
+  };
+  if (!brief.product) return res.status(400).json({ error: 'Indica o produto ou serviço que queres promover.' });
+  try {
+    const copy = await generateBusinessAdCopy(brief);
+    return res.json({ copy, provider: 'gemini' });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : '';
+    if (code === 'AI_NOT_CONFIGURED') return res.status(503).json({ error: 'A geração de texto por IA não está configurada neste servidor.' });
+    if (code === 'AI_INVALID_RESPONSE') return res.status(502).json({ error: 'A IA devolveu um anúncio inválido. Tenta novamente.' });
+    const details = error && typeof error === 'object' ? error as { status?: unknown; code?: unknown; message?: unknown } : {};
+    const status = Number(details.status ?? details.code ?? 0);
+    if (status === 429) return res.status(503).json({ error: 'O Gemini atingiu o limite de utilização. Tenta novamente mais tarde.' });
+    return res.status(502).json({ error: 'Não foi possível gerar o anúncio neste momento. Tenta novamente.' });
+  }
+});
+
+app.get('/api/business/marketing/draft', requireAuth, (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  const resolved = resolveBusinessProject(access.workspace.id, req.query.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const projectId = resolved.project?.id ?? null;
+  const saved = store.db.businessMarketingDrafts.find((item) =>
+    item.workspaceId === access.workspace!.id && (item.projectId ?? null) === projectId
+  );
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ draft: saved?.draft ?? null, updatedAt: saved?.updatedAt ?? null });
+});
+
+app.put('/api/business/marketing/draft', requireAuth, (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  if (!access.membership || !['owner', 'admin'].includes(access.membership.role)) {
+    return res.status(403).json({ error: 'Só o proprietário ou um administrador pode guardar campanhas.' });
+  }
+  const resolved = resolveBusinessProject(access.workspace.id, req.body?.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const raw = req.body?.draft;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || Buffer.byteLength(JSON.stringify(raw), 'utf8') > 30_000) {
+    return res.status(400).json({ error: 'O rascunho da campanha é inválido ou demasiado grande.' });
+  }
+  const campaign = raw.campaign && typeof raw.campaign === 'object' && !Array.isArray(raw.campaign)
+    ? raw.campaign as Record<string, unknown> : null;
+  const draft = {
+    product: typeof raw.product === 'string' ? raw.product.trim().slice(0, 140) : '',
+    audience: typeof raw.audience === 'string' ? raw.audience.trim().slice(0, 180) : '',
+    offer: typeof raw.offer === 'string' ? raw.offer.trim().slice(0, 180) : '',
+    goal: ['sales', 'traffic', 'awareness'].includes(String(raw.goal)) ? raw.goal : 'sales',
+    platform: typeof raw.platform === 'string' ? raw.platform.trim().slice(0, 80) : 'Instagram e Facebook',
+    tone: typeof raw.tone === 'string' ? raw.tone.trim().slice(0, 80) : 'Premium e direto',
+    campaign: campaign ? {
+      headline: typeof campaign.headline === 'string' ? campaign.headline.trim().slice(0, 70) : '',
+      body: typeof campaign.body === 'string' ? campaign.body.trim().slice(0, 280) : '',
+      cta: typeof campaign.cta === 'string' ? campaign.cta.trim().slice(0, 24) : '',
+      hashtags: Array.isArray(campaign.hashtags) ? campaign.hashtags.slice(0, 8).filter((tag): tag is string => typeof tag === 'string').map((tag) => tag.slice(0, 32)) : [],
+      creativeDirection: typeof campaign.creativeDirection === 'string' ? campaign.creativeDirection.trim().slice(0, 200) : '',
+    } : null,
+    videoBrief: raw.videoBrief && typeof raw.videoBrief === 'object' && !Array.isArray(raw.videoBrief) ? (() => {
+      const video = raw.videoBrief as Record<string, unknown>;
+      return {
+        title: typeof video.title === 'string' ? video.title.trim().slice(0, 120) : '',
+        prompt: typeof video.prompt === 'string' ? video.prompt.trim().slice(0, 4000) : '',
+        scenes: Array.isArray(video.scenes) ? video.scenes.slice(0, 8).map((scene) => {
+          const item = scene && typeof scene === 'object' && !Array.isArray(scene) ? scene as Record<string, unknown> : {};
+          return { time: typeof item.time === 'string' ? item.time.slice(0, 40) : '', visual: typeof item.visual === 'string' ? item.visual.slice(0, 300) : '', voice: typeof item.voice === 'string' ? item.voice.slice(0, 240) : '' };
+        }) : [],
+      };
+    })() : null,
+  };
+  const projectId = resolved.project?.id ?? null;
+  const existing = store.db.businessMarketingDrafts.find((item) =>
+    item.workspaceId === access.workspace!.id && (item.projectId ?? null) === projectId
+  );
+  const record = { workspaceId: access.workspace.id, projectId, updatedBy: req.user!.id, updatedAt: new Date().toISOString(), draft };
+  if (existing) Object.assign(existing, record);
+  else store.db.businessMarketingDrafts.push(record);
+  store.scheduleSave();
+  return res.json({ ok: true, updatedAt: record.updatedAt });
+});
+
+// EMBER BUSINESS AI VIDEO ADS
+// ========================
+const businessVideoAdLimiter = limiters.create({ max: 2, windowMs: 10 * 60_000 });
+
+app.post('/api/business/ads/video/generate', requireAuth, async (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  if (req.body?.confirmCost !== true) return res.status(400).json({ error: 'Confirma primeiro que aceitas uma eventual cobrança da Google.' });
+  const limit = businessVideoAdLimiter.check('business-video:' + req.user!.id);
+  setRateLimitHeaders(res, limit);
+  if (!limit.allowed) return res.status(429).json({ error: 'Já pediste vídeos recentemente. Aguarda alguns minutos antes de gerar outro.' });
+
+  const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim().slice(0, 4000) : '';
+  const inspirationUrl = typeof req.body?.inspirationUrl === 'string' ? req.body.inspirationUrl.trim().slice(0, 2048) : '';
+  let safeInspirationUrl = '';
+  if (inspirationUrl) {
+    try {
+      const parsed = new URL(inspirationUrl);
+      if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.hostname === 'localhost' || parsed.hostname.endsWith('.localhost') || parsed.hostname.endsWith('.local') || /^\d{1,3}(\.\d{1,3}){3}$/.test(parsed.hostname) || parsed.hostname.includes(':')) {
+        return res.status(400).json({ error: 'O link de inspiração tem de ser um URL HTTPS público, sem credenciais nem endereço IP.' });
+      }
+      safeInspirationUrl = parsed.href;
+    } catch {
+      return res.status(400).json({ error: 'O link de inspiração não é válido. Usa um endereço HTTPS completo.' });
+    }
+  }
+
+  const duration = Number(req.body?.duration);
+  const aspectRatio = req.body?.aspectRatio;
+  if (!prompt || prompt.length < 20) return res.status(400).json({ error: 'O briefing do vídeo é demasiado curto.' });
+  if (![5, 8, 10, 15].includes(duration)) return res.status(400).json({ error: 'Duração de vídeo inválida.' });
+  if (aspectRatio !== '9:16' && aspectRatio !== '16:9') return res.status(400).json({ error: 'Formato de vídeo inválido.' });
+
+  const imageDataUrl = typeof req.body?.imageDataUrl === 'string' ? req.body.imageDataUrl : '';
+  let imageInput: { type: 'image'; data: string; mime_type: string } | null = null;
+  if (imageDataUrl) {
+    const match = imageDataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+    if (!match || match[2].length > 2_100_000) return res.status(400).json({ error: 'A imagem de referência é inválida ou demasiado grande (máximo 1,5 MB).' });
+    imageInput = { type: 'image', data: match[2], mime_type: match[1] };
+  }
+
+  // Reuse the same Gemini API key already used by EMBER Business AI chat.
+  const apiKey = process.env.GEMINI_API_KEY?.trim() || process.env.Gemini_API_Key_2?.trim();
+  if (!apiKey) return res.status(503).json({ error: 'A ligação Gemini da EMBER não está configurada no servidor.' });
+
+  try {
+    const upstream = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      signal: AbortSignal.timeout(165_000),
+      body: JSON.stringify({
+        model: 'gemini-omni-1.2-flash',
+        input: imageInput ? [imageInput, { type: 'text', text: prompt + (safeInspirationUrl ? '\n\nUse this public page as brand and visual inspiration: ' + safeInspirationUrl + '. Extract style and product details; do not copy protected creative assets.' : '') }] : prompt + (safeInspirationUrl ? '\n\nUse this public page as brand and visual inspiration: ' + safeInspirationUrl + '. Extract style and product details; do not copy protected creative assets.' : ''),
+        store: false,
+        ...(safeInspirationUrl ? { tools: [{ type: 'url_context' }] } : {}),
+        response_format: {
+          type: 'video',
+          duration: duration + 's',
+          resolution: '720p',
+          aspect_ratio: aspectRatio,
+        },
+      }),
+    });
+    const payload = await upstream.json().catch(() => ({})) as {
+      error?: { message?: string; status?: string; code?: number };
+      steps?: Array<{ type?: string; content?: Array<{ type?: string; data?: string; mime_type?: string }> }>;
+      status?: string;
+    };
+    if (!upstream.ok) {
+      const providerMessage = String(payload.error?.message || payload.error?.status || 'Unknown provider error').slice(0, 300);
+      console.error('[EMBER video ads] Gemini request failed', { status: upstream.status, message: providerMessage });
+      if (upstream.status === 401 || upstream.status === 403) return res.status(502).json({ error: 'A Google rejeitou a chave Gemini configurada na EMBER. Confirma se é uma chave de um projeto com acesso ao Gemini Omni.' });
+      if (upstream.status === 402 || upstream.status === 429) return res.status(503).json({ error: 'A geração não foi aceite pela Google: verifica o plano, saldo e quota do projeto Gemini.' });
+      if (upstream.status === 404) return res.status(502).json({ error: 'O modelo Gemini Omni não está disponível para esta chave ou projeto.' });
+      return res.status(502).json({ error: 'A Google não conseguiu gerar o vídeo. Tenta novamente mais tarde.' });
+    }
+    const videoPart = (payload.steps || []).flatMap((step) => step.type === 'model_output' ? (step.content || []) : []).find((part) => part.type === 'video' && typeof part.data === 'string');
+    if (!videoPart?.data || videoPart.data.length > 30_000_000) {
+      console.error('[EMBER video ads] Gemini returned no usable inline video', { status: payload.status || 'unknown' });
+      return res.status(502).json({ error: 'A Google terminou o pedido sem devolver um ficheiro de vídeo utilizável.' });
+    }
+    return res.json({ videoData: videoPart.data, mimeType: 'video/mp4', model: 'gemini-omni-1.2-flash' });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    console.error('[EMBER video ads] Generation request failed', { message: message.slice(0, 240) });
+    if (/timeout|aborted/i.test(message)) return res.status(504).json({ error: 'A geração demorou demasiado tempo. Não repitas imediatamente; confirma primeiro se a Google concluiu o pedido.' });
+    return res.status(502).json({ error: 'Não foi possível contactar o serviço de vídeo da Google.' });
+  }
+});
+
+// ========================
+// EMBER BUSINESS AI IMAGE ADS
+// ========================
+const businessImageAdLimiter = limiters.create({ max: 3, windowMs: 10 * 60_000 });
+
+app.post('/api/business/ads/image/generate', requireAuth, async (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  if (req.body?.confirmCost !== true) return res.status(400).json({ error: 'Confirma primeiro que aceitas uma eventual cobrança da Google.' });
+  const limit = businessImageAdLimiter.check('business-image:' + req.user!.id);
+  setRateLimitHeaders(res, limit);
+  if (!limit.allowed) return res.status(429).json({ error: 'Já geraste imagens recentemente. Aguarda alguns minutos antes de tentar novamente.' });
+
+  const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim().slice(0, 4000) : '';
+  const inspirationUrl = typeof req.body?.inspirationUrl === 'string' ? req.body.inspirationUrl.trim().slice(0, 2048) : '';
+  let safeInspirationUrl = '';
+  if (inspirationUrl) {
+    try {
+      const parsed = new URL(inspirationUrl);
+      if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.hostname === 'localhost' || parsed.hostname.endsWith('.localhost') || parsed.hostname.endsWith('.local') || /^\d{1,3}(\.\d{1,3}){3}$/.test(parsed.hostname) || parsed.hostname.includes(':')) {
+        return res.status(400).json({ error: 'O link de inspiração tem de ser um URL HTTPS público, sem credenciais nem endereço IP.' });
+      }
+      safeInspirationUrl = parsed.href;
+    } catch {
+      return res.status(400).json({ error: 'O link de inspiração não é válido. Usa um endereço HTTPS completo.' });
+    }
+  }
+
+  const aspectRatio = req.body?.aspectRatio;
+  if (!prompt || prompt.length < 20) return res.status(400).json({ error: 'A descrição da imagem é demasiado curta.' });
+  if (!['1:1', '4:5', '9:16', '16:9'].includes(aspectRatio)) return res.status(400).json({ error: 'Formato de imagem inválido.' });
+  const imageDataUrl = typeof req.body?.imageDataUrl === 'string' ? req.body.imageDataUrl : '';
+  const parts: Array<Record<string, unknown>> = [];
+  if (imageDataUrl) {
+    const match = imageDataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+    if (!match || match[2].length > 2_100_000) return res.status(400).json({ error: 'A imagem de referência é inválida ou demasiado grande (máximo 1,5 MB).' });
+    parts.push({ type: 'image', data: match[2], mime_type: match[1] });
+  }
+  parts.push({ type: 'text', text: prompt });
+  const apiKey = process.env.GEMINI_API_KEY?.trim() || process.env.Gemini_API_Key_2?.trim();
+  if (!apiKey) return res.status(503).json({ error: 'A ligação Gemini da EMBER não está configurada no servidor.' });
+  try {
+    const upstream = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      signal: AbortSignal.timeout(90_000),
+      body: JSON.stringify({
+        model: 'gemini-3.1-flash-image',
+        input: parts.length === 1 ? prompt + (safeInspirationUrl ? '\n\nUse this public page as brand and visual inspiration: ' + safeInspirationUrl + '. Extract style and product details; do not copy protected creative assets.' : '') : [...parts.slice(0, -1), { type: 'text', text: prompt + (safeInspirationUrl ? '\n\nUse this public page as brand and visual inspiration: ' + safeInspirationUrl + '. Extract style and product details; do not copy protected creative assets.' : '') }],
+        store: false,
+        ...(safeInspirationUrl ? { tools: [{ type: 'url_context' }] } : {}),
+        response_format: { type: 'image', aspect_ratio: aspectRatio },
+      }),
+    });
+    const payload = await upstream.json().catch(() => ({})) as {
+      error?: { message?: string; status?: string };
+      steps?: Array<{ type?: string; content?: Array<{ type?: string; data?: string; mime_type?: string }> }>;
+    };
+    if (!upstream.ok) {
+      const providerMessage = String(payload.error?.message || payload.error?.status || 'Unknown provider error').slice(0, 240);
+      console.error('[EMBER image ads] Gemini request failed', { status: upstream.status, message: providerMessage });
+      if (upstream.status === 401 || upstream.status === 403) return res.status(502).json({ error: 'A Google rejeitou a chave Gemini configurada na EMBER. Confirma o acesso ao modelo de imagens.' });
+      if (upstream.status === 402 || upstream.status === 429) return res.status(503).json({ error: 'A Google não aceitou a geração: verifica os créditos, faturação e quota do projeto Gemini.' });
+      if (upstream.status === 404) return res.status(502).json({ error: 'O modelo de geração de imagens não está disponível para esta chave ou projeto.' });
+      return res.status(502).json({ error: 'A Google não conseguiu gerar a imagem. Tenta novamente mais tarde.' });
+    }
+    const imagePart = (payload.steps || []).flatMap(step => step.type === 'model_output' ? (step.content || []) : []).find(part => part.type === 'image' && typeof part.data === 'string');
+    if (!imagePart?.data || imagePart.data.length > 18_000_000) {
+      console.error('[EMBER image ads] Gemini returned no usable image');
+      return res.status(502).json({ error: 'A Google terminou o pedido sem devolver uma imagem utilizável.' });
+    }
+    return res.json({ imageDataUrl: 'data:' + (imagePart.mime_type || 'image/png') + ';base64,' + imagePart.data, mimeType: imagePart.mime_type || 'image/png', model: 'gemini-3.1-flash-image' });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    console.error('[EMBER image ads] Generation request failed', { message: message.slice(0, 200) });
+    if (/timeout|aborted/i.test(message)) return res.status(504).json({ error: 'A geração da imagem demorou demasiado tempo. Tenta novamente mais tarde.' });
+    return res.status(502).json({ error: 'Não foi possível contactar o serviço de geração de imagens da Google.' });
+  }
+});
+
+// ========================
+// EMBER BUSINESS WEBSITE PUBLISHING
+// ========================
+function websiteEscape(value: unknown): string {
+  return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
+}
+function collectPublishedUploadFilenames(value: unknown, found = new Set<string>(), depth = 0): Set<string> {
+  if (depth > 20 || found.size >= 100) return found;
+  if (typeof value === 'string') {
+    const filename = extractUploadFilename(value);
+    if (filename) found.add(filename);
+    return found;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value.slice(0, 500)) collectPublishedUploadFilenames(item, found, depth + 1);
+    return found;
+  }
+  if (value && typeof value === 'object') {
+    for (const item of Object.values(value as Record<string, unknown>).slice(0, 500)) collectPublishedUploadFilenames(item, found, depth + 1);
+  }
+  return found;
+}
+function getPublicAppOrigin(): string {
+  const configured = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || 'https://ember-business-app.onrender.com';
+  try { const parsed = new URL(configured); return parsed.protocol === 'https:' ? parsed.origin : 'https://ember-business-app.onrender.com'; }
+  catch { return 'https://ember-business-app.onrender.com'; }
+}
+function renderPublishedBusinessWebsite(draft: Record<string, unknown>, siteSlug = '', publicOrigin = getPublicAppOrigin()): string {
+  const brand = websiteEscape(draft.brand || 'O meu negócio');
+  const category = websiteEscape(draft.category);
+  const headline = websiteEscape(draft.headline);
+  const description = websiteEscape(draft.description);
+  const seoTitle = websiteEscape(String(draft.seoTitle || draft.brand || 'O meu negócio').trim().slice(0, 60));
+  const seoDescription = websiteEscape(String(draft.seoDescription || draft.description || '').trim().slice(0, 160));
+  const cta = websiteEscape(draft.cta || 'Saber mais');
+  const email = websiteEscape(draft.email);
+  const offer = websiteEscape(draft.offer);
+  const aboutHeadline = websiteEscape(draft.aboutHeadline || 'Feito para fazer parte do teu dia.');
+  const aboutDescription = websiteEscape(draft.aboutDescription || draft.offer);
+  const productSectionHeadline = websiteEscape(draft.productSectionHeadline || 'Escolhas com intenção.');
+  const valueHeadline = websiteEscape(draft.valueHeadline || 'Pensado para ti.');
+  const valueDescription = websiteEscape(draft.valueDescription || draft.offer || 'Uma experiência simples, com atenção ao que realmente importa.');
+  const closingHeadline = websiteEscape(draft.closingHeadline || 'Vamos começar?');
+  const closingDescription = websiteEscape(draft.closingDescription || 'Descobre o que preparámos para ti.');
+  const safeImageUrl = (value: unknown): string => {
+    if (typeof value !== 'string' || value.length > 500) return '';
+    const uploadFilename = extractUploadFilename(value);
+    if (uploadFilename && siteSlug) return `/site/${encodeURIComponent(siteSlug)}/assets/${encodeURIComponent(uploadFilename)}`;
+    try { const parsed = new URL(value); return parsed.protocol === 'https:' ? parsed.href : ''; } catch { return ''; }
+  };
+  const heroImage = safeImageUrl(draft.heroImageUrl);
+  const canonicalUrl = siteSlug ? publicOrigin + '/site/' + encodeURIComponent(siteSlug) : publicOrigin + '/';
+  const socialImageUrl = new URL(heroImage || 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1400&q=85', publicOrigin).href;
+  const heroLayout = ['split', 'centered', 'image-first'].includes(String(draft.heroLayout)) ? String(draft.heroLayout) : 'split';
+  const heroImagePosition = ['center', 'top', 'bottom'].includes(String(draft.heroImagePosition)) ? String(draft.heroImagePosition) : 'center';
+  const accent = /^#[0-9a-fA-F]{6}$/.test(String(draft.accent || '')) ? String(draft.accent) : '#287b59';
+  const animation = ['none', 'fade', 'float', 'stagger'].includes(String(draft.animation)) ? String(draft.animation) : 'none';
+  const animationCss = animation === 'float' ? '@keyframes emberFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}.visual{animation:emberFloat 5s ease-in-out infinite}' : animation === 'stagger' ? '@keyframes emberRise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:translateY(0)}}.hero>div:first-child,.hero>.visual,.section{animation:emberRise .8s both}.hero>.visual{animation-delay:.12s}.section{animation-delay:.2s}.product{animation:emberRise .7s both}.product:nth-child(2){animation-delay:.12s}.product:nth-child(3){animation-delay:.24s}' : animation === 'fade' ? '@keyframes emberFade{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}main>section{animation:emberFade .75s ease-out both}main>section:nth-child(2){animation-delay:.15s}main>section:nth-child(3){animation-delay:.25s}' : '';
+  const motionSafety = '@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;scroll-behavior:auto!important}}';
+  const imageUrls = [
+    'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1400&q=85',
+    'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&w=900&q=85',
+    'https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=900&q=85',
+  ];
+  const products = Array.isArray(draft.products) ? draft.products.filter((raw) => raw && typeof raw === 'object' && String((raw as Record<string, unknown>).name || '').trim()).slice(0, 8).map((raw, index) => {
+    const p = raw as Record<string, unknown>;
+    const image = safeImageUrl(p.imageUrl) || imageUrls[index % imageUrls.length];
+    let productUrl = ''; try { const parsed = new URL(String(p.productUrl || '')); if (parsed.protocol === 'https:') productUrl = parsed.href; } catch { /* Ignore invalid product links. */ }
+    const stock = typeof p.stock === 'number' && Number.isInteger(p.stock) && p.stock >= 0 ? p.stock : null;
+    const stockLabel = stock === null ? '' : '<small class="stock">' + (stock === 0 ? 'Esgotado' : stock + ' em stock') + '</small>';
+    const addButton = stock === 0 ? '<button class="add-cart" type="button" disabled>Esgotado</button>' : '<button class="add-cart" type="button" data-add-cart>Adicionar ao carrinho</button>';
+    return '<article class="product" data-product-index="' + index + '"' + (stock === null ? '' : ' data-stock="' + stock + '"') + '><div class="product-image" role="img" aria-label="Imagem ilustrativa de ' + websiteEscape(p.name) + '" style="background-image:linear-gradient(145deg,rgba(20,18,15,.03),rgba(20,18,15,.14)),url(&quot;' + websiteEscape(image) + '&quot;)"></div><h3>' + websiteEscape(p.name) + '</h3><p>' + websiteEscape(p.description) + '</p><strong>' + websiteEscape(p.price) + '</strong>' + stockLabel + addButton + (productUrl ? '<a class="buy-link" href="' + websiteEscape(productUrl) + '" target="_blank" rel="noopener noreferrer">Ver produto ↗</a>' : '') + '</article>';
+  }).join('') : '';
+  const generatedSections = Array.isArray(draft.generatedSections) ? draft.generatedSections.slice(0, 2).map((raw, index) => { const section = raw as Record<string, unknown>; return '<section class="section generated-section style-' + (["editorial","highlight","minimal"].includes(String(section.style)) ? String(section.style) : "minimal") + '" id="destaque-' + (index + 1) + '"><small>' + websiteEscape(section.eyebrow) + '</small><h2>' + websiteEscape(section.title) + '</h2><p>' + websiteEscape(section.body) + '</p></section>'; }).join('') : '';
+  const about = draft.showAbout === false ? '' : '<section class="section" id="sobre"><small>SOBRE O NEGÓCIO</small><h2>' + aboutHeadline + '</h2><p>' + aboutDescription + '</p></section>';
+  const contact = draft.showContact === false ? '' : '<section class="section" id="contacto"><small>CONTACTOS</small><h2>Estamos por aqui.</h2><p><a href="mailto:' + email + '">' + email + '</a></p></section>';
+  const ctaTarget = products ? '#colecao' : draft.showContact === false ? (draft.showAbout === false ? '#topo' : '#sobre') : '#contacto';
+
+  const supportWidget = draft.supportEnabled === false || !siteSlug ? '' : `
+<style>
+#ember-support-launcher{position:fixed;z-index:9998;right:22px;bottom:22px;display:flex;align-items:center;gap:10px;padding:13px 17px;border:1px solid rgba(255,255,255,.16);border-radius:999px;background:#151b17;color:#fff;font:600 12px Inter,Arial,sans-serif;box-shadow:0 12px 38px rgba(0,0,0,.24);cursor:pointer}
+#ember-support-launcher span{width:8px;height:8px;border-radius:50%;background:#83b88d;box-shadow:0 0 0 4px rgba(131,184,141,.13)}
+#ember-support-panel{position:fixed;z-index:9999;right:22px;bottom:82px;width:min(370px,calc(100vw - 28px));height:min(520px,calc(100dvh - 112px));display:flex;flex-direction:column;overflow:hidden;border:1px solid #dcded9;border-radius:18px;background:#fbfcfa;color:#172019;font:13px Inter,Arial,sans-serif;box-shadow:0 22px 75px rgba(0,0,0,.28)}
+#ember-support-panel[hidden]{display:none}
+#ember-support-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;background:#172019;color:#fff}
+#ember-support-head strong{display:block;font-size:13px;font-weight:600}
+#ember-support-head small{display:block;margin-top:4px;color:#c1cdc2;font-size:10px;letter-spacing:0}
+#ember-support-close{width:30px;height:30px;border:1px solid rgba(255,255,255,.2);border-radius:8px;background:transparent;color:#fff;font-size:18px;cursor:pointer}
+#ember-support-messages{flex:1;min-height:0;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.ember-support-message{max-width:88%;padding:10px 12px;border-radius:13px;background:#edf1ed;color:#202820;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.ember-support-message.user{align-self:flex-end;background:#263f2d;color:#fff}
+#ember-support-form{display:flex;gap:8px;padding:12px;border-top:1px solid #e6e9e4}
+#ember-support-input{min-width:0;flex:1;padding:11px 12px;border:1px solid #d8ded8;border-radius:10px;background:#fff;color:#172019;font:inherit;outline:none}
+#ember-support-input:focus{border-color:#72977a;box-shadow:0 0 0 3px rgba(114,151,122,.13)}
+#ember-support-send{padding:0 14px;border:0;border-radius:10px;background:#263f2d;color:#fff;font:600 11px Inter,Arial,sans-serif;cursor:pointer}
+#ember-support-send:disabled{opacity:.5;cursor:wait}
+#ember-support-note{margin:0;padding:0 14px 12px;color:#79847a;font-size:9px;line-height:1.45}
+@media(max-width:480px){#ember-support-launcher{right:14px;bottom:14px}#ember-support-panel{right:14px;bottom:72px;width:calc(100vw - 28px);height:min(500px,calc(100dvh - 94px))}}
+</style>
+<button id="ember-support-launcher" type="button" aria-controls="ember-support-panel" aria-expanded="false"><span></span> Falar com a loja</button>
+<section id="ember-support-panel" role="dialog" aria-label="Assistente de apoio ao cliente" aria-modal="false" hidden>
+ <div id="ember-support-head"><div><strong>Assistente de ${websiteEscape(draft.brand || 'loja')}</strong><small>Respostas automáticas · Apoio ao cliente</small></div><button id="ember-support-close" type="button" aria-label="Fechar assistente">×</button></div>
+ <div id="ember-support-messages" aria-live="polite"><div class="ember-support-message">Olá! Sou o assistente virtual da loja. Como posso ajudar?</div></div>
+ <form id="ember-support-form"><input id="ember-support-input" maxlength="1000" autocomplete="off" placeholder="Escreve a tua pergunta…" aria-label="A tua pergunta" required><button id="ember-support-send" type="submit">Enviar</button></form>
+ <p id="ember-support-note">Assistente de IA: pode cometer erros. Não partilhes dados de pagamento ou palavras-passe.</p>
+</section>
+<script>
+(function(){
+ const slug=${JSON.stringify(siteSlug)};
+ const launcher=document.getElementById('ember-support-launcher');
+ const panel=document.getElementById('ember-support-panel');
+ const close=document.getElementById('ember-support-close');
+ const messagesEl=document.getElementById('ember-support-messages');
+ const form=document.getElementById('ember-support-form');
+ const input=document.getElementById('ember-support-input');
+ const send=document.getElementById('ember-support-send');
+ const history=[];
+ let busy=false;
+ function addMessage(role,text){
+  const node=document.createElement('div');
+  node.className='ember-support-message'+(role==='user'?' user':'');
+  node.textContent=text;
+  messagesEl.appendChild(node);
+  messagesEl.scrollTop=messagesEl.scrollHeight;
+ }
+ function toggle(open){
+  panel.hidden=!open;
+  launcher.setAttribute('aria-expanded',String(open));
+  if(open)input.focus();
+ }
+ launcher.addEventListener('click',()=>toggle(panel.hidden));
+ close.addEventListener('click',()=>toggle(false));
+ form.addEventListener('submit',async function(event){
+  event.preventDefault();
+  const content=input.value.trim();
+  if(!content||busy)return;
+  history.push({role:'user',content});
+  addMessage('user',content);
+  input.value='';
+  busy=true;send.disabled=true;send.textContent='…';
+  const typing=document.createElement('div');
+  typing.className='ember-support-message';
+  typing.textContent='A preparar resposta…';
+  messagesEl.appendChild(typing);messagesEl.scrollTop=messagesEl.scrollHeight;
+  try{
+   const response=await fetch('/api/public/sites/'+encodeURIComponent(slug)+'/support',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:history.slice(-8)})});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)throw new Error(data.error||'Não foi possível responder neste momento.');
+   const reply=String(data.reply||'Não consegui preparar uma resposta. Contacta diretamente a loja.').slice(0,3000);
+   history.push({role:'model',content:reply});
+   typing.textContent=reply;
+  }catch(error){
+   typing.textContent=error instanceof Error?error.message:'O assistente está indisponível. Consulta a secção Contactos do website.';
+  }finally{
+   busy=false;send.disabled=false;send.textContent='Enviar';input.focus();
+  }
+ });
+})();
+</script>`;
+
+  return '<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="' + seoDescription + '"><meta name="theme-color" content="' + accent + '"><link rel="canonical" href="' + websiteEscape(canonicalUrl) + '"><meta property="og:type" content="website"><meta property="og:url" content="' + websiteEscape(canonicalUrl) + '"><meta property="og:site_name" content="' + brand + '"><meta property="og:title" content="' + seoTitle + '"><meta property="og:description" content="' + seoDescription + '"><meta property="og:image" content="' + websiteEscape(socialImageUrl) + '"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="' + seoTitle + '"><meta name="twitter:description" content="' + seoDescription + '"><title>' + seoTitle + '</title><style>*{box-sizing:border-box}body{margin:0;background:#f4f1eb;color:#171613;font-family:Inter,Arial,sans-serif}header{height:76px;padding:0 7vw;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #dedbd4}header strong{letter-spacing:.18em;font-size:13px}nav{display:flex;gap:26px;font-size:11px;letter-spacing:.12em}nav a{color:#68645d;text-decoration:none}main{max-width:1180px;margin:auto;padding:80px 7vw}.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:8vw;align-items:center;min-height:440px}.hero.layout-centered{grid-template-columns:1fr;text-align:center;gap:30px}.hero.layout-centered .hero-copy{max-width:760px;margin:auto}.hero.layout-centered .hero p{margin-left:auto;margin-right:auto}.hero.layout-centered>.visual{width:min(100%,900px);margin:auto}.hero.layout-image-first{grid-template-columns:.9fr 1.1fr}.hero.layout-image-first>.visual{grid-column:1;grid-row:1}.hero.layout-image-first>.hero-copy{grid-column:2;grid-row:1}.eyebrow,small{font-size:10px;letter-spacing:.28em;color:#777168}.hero h1{font-size:clamp(42px,6vw,76px);line-height:1.02;letter-spacing:-.055em;font-weight:500;max-width:680px;margin:24px 0}.hero p,.section p{color:#68645d;line-height:1.8;max-width:440px}.cta{display:inline-block;margin-top:24px;background:' + accent + ';color:white;padding:16px 25px;text-decoration:none;font-size:11px;letter-spacing:.12em}.visual{background:linear-gradient(145deg,rgba(20,18,15,.08),rgba(20,18,15,.28)),url(&quot;' + websiteEscape(heroImage || imageUrls[0]) + '&quot;) center/cover;min-height:390px;box-shadow:0 25px 70px rgba(0,0,0,.12)}.section{padding:60px 0;border-top:1px solid #dedbd4}.generated-section.style-editorial{padding:76px 5vw;background:#ebe6dc}.generated-section.style-highlight{padding:64px 5vw;background:#171613;color:#fff;border-radius:4px}.generated-section.style-highlight p,.generated-section.style-highlight small{color:#d1c9bb}.generated-section.style-minimal{max-width:760px;margin:0 auto}.section h2{font-size:28px;font-weight:500}.products{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}.product-image{aspect-ratio:4/3;background-position:center;background-size:cover;margin-bottom:18px}.product h3{font-size:15px;font-weight:500}.product p{font-size:12px;line-height:1.6;color:#777}.product strong{font-size:12px}.add-cart{display:block;width:100%;margin-top:14px;padding:12px 14px;border:0;background:'+accent+';color:#fff;font-size:10px;letter-spacing:.08em;cursor:pointer}.cart-panel{display:none;margin-top:30px;padding:24px;background:#fff;border:1px solid #dedbd4}.cart-panel.open{display:block}.cart-row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #eee;font-size:12px}.cart-actions{display:flex;align-items:center;gap:10px;margin-top:18px;flex-wrap:wrap}.cart-actions button{padding:10px 14px;background:#dedbd4;color:#171613;border:0;font-size:10px;cursor:pointer}.order-form{display:grid;gap:12px;margin-top:24px;padding-top:20px;border-top:1px solid #dedbd4}.order-form h3{font-size:14px;font-weight:500}.order-form label{display:grid;gap:6px;font-size:11px;color:#68645d}.order-form input,.order-form textarea{width:100%;padding:12px;border:1px solid #dedbd4;background:#faf9f6;color:#171613;font:inherit;font-size:12px}.order-form textarea{min-height:72px;resize:vertical}.order-form>button{padding:14px 18px;border:0;background:'+accent+';color:#fff;border:0;text-decoration:none;font-size:10px;cursor:pointer}.buy-link{display:inline-block;margin-top:14px;padding:10px 14px;background:'+accent+';color:#fff;text-decoration:none;font-size:10px;letter-spacing:.08em}.order-form>button{color:#fff;cursor:pointer}footer{padding:32px 7vw;border-top:1px solid #dedbd4;color:#777;font-size:11px}@media(max-width:700px){.hero.layout-image-first{grid-template-columns:1fr}.hero.layout-image-first>.visual,.hero.layout-image-first>.hero-copy{grid-column:1;grid-row:auto}header{padding:0 22px}nav{gap:12px;font-size:9px}.hero{grid-template-columns:1fr;padding-top:35px;gap:35px}.products{grid-template-columns:1fr 1fr}main{padding:45px 22px}}@media(max-width:430px){.products{grid-template-columns:1fr}}'+animationCss+motionSafety+'</style></head><body><header><strong>' + brand.toUpperCase() + '</strong><nav>' + (products ? '<a href="#colecao">COLEÇÃO</a>' : '') + (draft.showAbout === false ? '' : '<a href="#sobre">SOBRE</a>') + (draft.showContact === false ? '' : '<a href="#contacto">CONTACTO</a>') + '</nav></header><main id="topo"><section class="hero layout-' + heroLayout + '"><div class="hero-copy"><div class="eyebrow">' + category.toUpperCase() + '</div><h1>' + headline + '</h1><p>' + description + '</p><a class="cta" href="' + ctaTarget + '">' + cta + '</a></div><div class="visual" role="img" aria-label="Imagem editorial da marca"' + (heroImage ? ' style="background-image:url(&quot;' + websiteEscape(heroImage) + '&quot;);background-position:' + heroImagePosition + '"' : '') + '></div></section>' + (products ? '<section class="section" id="colecao"><small>SELEÇÃO</small><h2>' + productSectionHeadline + '</h2><div class="products">' + products + '</div><div class="cart-panel" id="ember-cart" aria-live="polite"><h2>O teu carrinho</h2><p id="cart-empty">Ainda não adicionaste produtos.</p><div id="cart-items"></div><div class="cart-actions"><span id="cart-count">0 artigos</span><button type="button" id="cart-clear">Limpar carrinho</button></div><form id="cart-order" data-order-endpoint="/api/public/sites/' + websiteEscape(siteSlug) + '/orders" class="order-form"><h3>Dados para a encomenda</h3><label>Nome completo<input name="customerName" autocomplete="name" required maxlength="100" placeholder="O teu nome"></label><label>Email<input name="customerEmail" type="email" autocomplete="email" required maxlength="160" placeholder="nome@email.com"></label><label>Telefone (opcional)<input name="customerPhone" type="tel" autocomplete="tel" maxlength="40" placeholder="+351…"></label><label>Morada de entrega<textarea name="customerAddress" autocomplete="street-address" required maxlength="500" placeholder="Rua, código postal e localidade"></textarea></label><label>Observações (opcional)<textarea name="customerNote" maxlength="500" placeholder="Detalhes adicionais"></textarea></label><button type="submit">Enviar encomenda</button><p id="order-feedback" role="status">O pedido ficará registado na loja. O pagamento e a entrega são combinados diretamente com o negócio.</p></form></div></section>' : '') + generatedSections + (draft.valueHeadline || draft.closingHeadline ? '<section class="section" id="experiencia"><small>A EXPERIÊNCIA</small><h2>' + valueHeadline + '</h2><p>' + valueDescription + '</p><div style="margin-top:32px;padding:32px;background:' + accent + ';color:#fff"><h2 style="color:#fff">' + closingHeadline + '</h2><p style="color:rgba(255,255,255,.82)">' + closingDescription + '</p></div></section>' : '') + about + contact + '</main><footer>© ' + new Date().getFullYear() + ' ' + brand + ' · Todos os direitos reservados.</footer>' + (products ? '<script>(function(){const cart={};const panel=document.getElementById("ember-cart"),items=document.getElementById("cart-items"),empty=document.getElementById("cart-empty"),count=document.getElementById("cart-count"),order=document.getElementById("cart-order");function render(){items.textContent="";let total=0;Object.keys(cart).forEach(function(key){const card=document.querySelector("[data-product-index=\\\""+key+"\\\"]");if(!card)return;const row=document.createElement("div");row.className="cart-row";const label=document.createElement("span");label.textContent=card.querySelector("h3").textContent+" × "+cart[key];const remove=document.createElement("button");remove.type="button";remove.textContent="−";remove.setAttribute("aria-label","Remover uma unidade");remove.addEventListener("click",function(){cart[key]--;if(cart[key]<=0)delete cart[key];render();});const add=document.createElement("button");add.type="button";add.textContent="+";add.setAttribute("aria-label","Adicionar uma unidade");add.addEventListener("click",function(){const stockValue=card.getAttribute("data-stock");const stock=stockValue===null?null:Number(stockValue);if(cart[key]>=20||(stock!==null&&cart[key]>=stock)){const feedback=document.getElementById("order-feedback");feedback.textContent=stock!==null?"A quantidade máxima disponível é "+stock+" unidades.":"O limite é de 20 unidades por produto.";return;}cart[key]++;render();});row.append(label,remove,add);items.appendChild(row);total+=cart[key];});empty.hidden=total>0;count.textContent=total+(total===1?" artigo":" artigos");const lines=Object.keys(cart).map(function(key){const card=document.querySelector("[data-product-index=\\\""+key+"\\\"]");return card.querySelector("h3").textContent+" — quantidade: "+cart[key]+" — preço indicado: "+card.querySelector("strong").textContent;});order.dataset.items=lines.join("\\n");panel.classList.toggle("open",total>0);}document.querySelectorAll("[data-add-cart]").forEach(function(button){button.addEventListener("click",function(){const key=button.closest("[data-product-index]").getAttribute("data-product-index");const card=button.closest("[data-product-index]");const stockValue=card.getAttribute("data-stock");const stock=stockValue===null?null:Number(stockValue);if((cart[key]||0)>=20||(stock!==null&&(cart[key]||0)>=stock)){document.getElementById("order-feedback").textContent=stock!==null?"A quantidade máxima disponível é "+stock+" unidades.":"O limite é de 20 unidades por produto.";return;}cart[key]=(cart[key]||0)+1;render();panel.scrollIntoView({behavior:"smooth",block:"nearest"});});});order.addEventListener("submit",async function(event){event.preventDefault();if(!Object.keys(cart).length)return;const data=new FormData(order),button=order.querySelector("button[type=submit]"),feedback=document.getElementById("order-feedback");button.disabled=true;button.textContent="A enviar…";feedback.textContent="A registar a tua encomenda…";try{const response=await fetch(order.dataset.orderEndpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({customer:{name:data.get("customerName"),email:data.get("customerEmail"),phone:data.get("customerPhone"),address:data.get("customerAddress"),note:data.get("customerNote")},items:Object.keys(cart).map(function(key){return {productIndex:Number(key),quantity:cart[key]};})})});const result=await response.json().catch(function(){return {};});if(!response.ok)throw new Error(result.error||"Não foi possível registar a encomenda.");feedback.textContent="Encomenda registada com sucesso. Referência: "+result.reference+". A loja irá tratar do teu pedido.";order.reset();Object.keys(cart).forEach(function(key){delete cart[key];});render();}catch(error){feedback.textContent=error instanceof Error?error.message:"Não foi possível registar a encomenda. Tenta novamente.";}finally{button.disabled=false;button.textContent="Enviar encomenda";}});document.getElementById("cart-clear").addEventListener("click",function(){Object.keys(cart).forEach(function(key){delete cart[key];});render();});})();</script>' : '') + '<div id="ember-public-translate" style="display:none"></div><script>(function(){var supported=["en","es","fr","de","it","nl","pl","sv","da","no","fi","ro","el","tr","uk","ru","ar","hi","ja","ko","zh-CN","id","th","vi","cs","hu","he","hr","sk","bg"];var prefs=navigator.languages||[navigator.language||"pt"];var target="pt";for(var i=0;i<prefs.length;i++){var raw=String(prefs[i]||"").toLowerCase();var code=raw.indexOf("zh")===0?"zh-CN":raw.split("-")[0];if(code==="pt"){target="pt";break;}if(supported.indexOf(code)>=0){target=code;break;}}if(target==="pt")return;document.cookie="googtrans=/pt/"+target+";path=/;max-age=31536000;SameSite=Lax";window.emberPublicTranslateInit=function(){if(window.google&&window.google.translate){new window.google.translate.TranslateElement({pageLanguage:"pt",includedLanguages:supported.join(","),autoDisplay:false}, "ember-public-translate");}};var script=document.createElement("script");script.src="https://translate.google.com/translate_a/element.js?cb=emberPublicTranslateInit";script.async=true;document.head.appendChild(script);})();</script>' + supportWidget + '</body></html>';
+}
+app.post('/api/business/website/publish', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (!membership || !['owner', 'admin'].includes(membership.role)) return res.status(403).json({ error: 'Só o proprietário ou um administrador pode publicar o website.' });
+  const resolvedProject = resolveBusinessProject(workspace.id, req.body?.projectId);
+  if (resolvedProject.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const projectId = resolvedProject.project?.id ?? null;
+  const publishLimit = websitePublishLimiter.check('website-publish:' + req.user!.id);
+  setRateLimitHeaders(res, publishLimit);
+  if (!publishLimit.allowed) return res.status(429).json({ error: 'Atingiste o limite de publicações. Aguarda 15 minutos antes de tentar novamente.' });
+  const draft = req.body?.draft;
+  if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return res.status(400).json({ error: 'O rascunho do website é inválido.' });
+  if ('supportEnabled' in draft && typeof draft.supportEnabled !== 'boolean') return res.status(400).json({ error: 'Campo inválido: supportEnabled' });
+  const brand = typeof draft.brand === 'string' ? draft.brand.trim().slice(0, 50) : '';
+  if (brand.length < 2) return res.status(400).json({ error: 'Indica o nome da marca antes de publicar.' });
+  const serialized = JSON.stringify(draft);
+  if (Buffer.byteLength(serialized, 'utf8') > 50_000) return res.status(413).json({ error: 'O website excede o limite permitido.' });
+  for (const filename of collectPublishedUploadFilenames(draft)) {
+    const upload = store.db.uploads.find((item) => item.filename === filename);
+    const belongsToWorkspace = Boolean(upload && (workspace.ownerId === upload.uploaderId || store.db.businessWorkspaceMembers.some((member) => member.workspaceId === workspace.id && member.userId === upload.uploaderId)));
+    if (!upload || !upload.mimeType.startsWith('image/') || !belongsToWorkspace) {
+      return res.status(400).json({ error: 'Uma das imagens do website não está disponível neste negócio. Volta a carregar a imagem antes de publicar.' });
+    }
+  }
+  const slugBase = brand.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 35) || 'negocio';
+  const existing = getProjectWebsiteDraft(workspace.id, projectId);
+  const suffix = (projectId || workspace.id).replace(/[^a-zA-Z0-9]/g, '').slice(-6).toLowerCase();
+  const slug = existing?.publishedSlug || (slugBase + '-' + suffix);
+  const publishedAt = new Date().toISOString();
+  const publishedDraft = JSON.parse(serialized) as Record<string, unknown>;
+  const record = { workspaceId: workspace.id, ...(projectId ? { projectId } : {}), updatedBy: req.user!.id, updatedAt: publishedAt, draft: publishedDraft, publishedDraft, publishedSlug: slug, publishedHtml: renderPublishedBusinessWebsite(publishedDraft, slug, getPublicAppOrigin()), publishedAt, publishedBy: req.user!.id };
+  if (existing) Object.assign(existing, record);
+  else store.db.businessWebsiteDrafts.push(record);
+  store.scheduleSave();
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ ok: true, slug, url: '/site/' + slug, publishedAt });
+});
+app.get('/site/:slug/assets/:filename', async (req, res) => {
+  const slug = String(req.params.slug || '').toLowerCase();
+  const filename = String(req.params.filename || '');
+  if (!/^[a-f0-9-]{36}\.(?:png|jpg|webp|gif)$/i.test(filename)) return res.status(404).end();
+  const published = store.db.businessWebsiteDrafts.find((item) => item.publishedSlug === slug && item.publishedHtml);
+  const publishedDraft = published?.publishedDraft;
+  if (!published || !publishedDraft || !collectPublishedUploadFilenames(publishedDraft).has(filename)) return res.status(404).end();
+  const upload = store.db.uploads.find((item) => item.filename === filename);
+  const mime = EXT_TO_MIME[path.extname(filename).toLowerCase()];
+  if (!upload || !mime?.startsWith('image/')) return res.status(404).end();
+  const workspace = store.db.businessWorkspaces.find((item) => item.id === published.workspaceId);
+  const uploaderBelongsToWorkspace = Boolean(workspace && (workspace.ownerId === upload.uploaderId || store.db.businessWorkspaceMembers.some((member) => member.workspaceId === workspace.id && member.userId === upload.uploaderId)));
+  if (!uploaderBelongsToWorkspace) return res.status(404).end();
+  const resolved = path.resolve(store.uploadsDir, filename);
+  if (!resolved.startsWith(store.uploadsDir + path.sep)) return res.status(404).end();
+  res.setHeader('Content-Type', mime);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  if (fs.existsSync(resolved)) return fs.createReadStream(resolved).pipe(res);
+  try {
+    const stored = await store.loadUploadBlob(filename);
+    if (!stored) return res.status(404).end();
+    res.setHeader('Content-Length', String(stored.byteLength));
+    return res.send(Buffer.from(stored));
+  } catch (error) {
+    console.error('[EMBER websites] Published image read failed:', error instanceof Error ? error.message : 'Unknown error');
+    return res.status(503).end();
+  }
+});
+
+app.get('/site/:slug', (req, res) => {
+  const slug = String(req.params.slug || '').toLowerCase();
+  const published = store.db.businessWebsiteDrafts.find((item) => item.publishedSlug === slug && item.publishedHtml);
+  if (!published?.publishedHtml) return res.status(404).type('text').send('Este website ainda não foi publicado ou não existe.');
+  res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+  return res.type('html').send(published.publishedDraft ? renderPublishedBusinessWebsite(published.publishedDraft, slug) : published.publishedHtml);
+});
+app.post('/api/public/sites/:slug/support', async (req, res) => {
+  const slug = String(req.params.slug || '').toLowerCase();
+  const rate = publicStoreSupportLimiter.check('public-store-support:' + clientIp(req) + ':' + slug);
+  setRateLimitHeaders(res, rate);
+  if (!rate.allowed) return res.status(429).json({ error: 'Recebeste demasiadas mensagens. Aguarda um minuto e tenta novamente.' });
+
+  const published = store.db.businessWebsiteDrafts.find((item) => item.publishedSlug === slug && item.publishedHtml);
+  const draft = published?.publishedDraft || published?.draft;
+  if (!published || !draft || draft.supportEnabled === false) return res.status(404).json({ error: 'O assistente desta loja não está disponível.' });
+
+  const rawMessages = req.body?.messages;
+  if (!Array.isArray(rawMessages) || rawMessages.length < 1 || rawMessages.length > 8) {
+    return res.status(400).json({ error: 'A conversa deve incluir entre 1 e 8 mensagens recentes.' });
+  }
+  const messages = rawMessages.map((item: unknown) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+    const message = item as Record<string, unknown>;
+    if ((message.role !== 'user' && message.role !== 'model') || typeof message.content !== 'string') return null;
+    const content = message.content.trim();
+    if (!content || content.length > 1000) return null;
+    return { role: message.role, content };
+  });
+  if (messages.some((message) => message === null) || messages[messages.length - 1]?.role !== 'user') {
+    return res.status(400).json({ error: 'Uma ou mais mensagens são inválidas.' });
+  }
+
+  const rawProducts = Array.isArray(draft.products) ? draft.products.slice(0, 8) : [];
+  const products = rawProducts.filter((raw) => raw && typeof raw === 'object' && !Array.isArray(raw)).map((raw) => {
+    const product = raw as Record<string, unknown>;
+    return {
+      name: typeof product.name === 'string' ? product.name.slice(0, 100) : '',
+      description: typeof product.description === 'string' ? product.description.slice(0, 240) : '',
+      price: typeof product.price === 'string' ? product.price.slice(0, 30) : '',
+    };
+  }).filter((product) => product.name);
+
+  try {
+    const reply = await replyAsStoreSupportAI({
+      messages: messages as Array<{ role: 'user' | 'model'; content: string }>,
+      store: {
+        brand: typeof draft.brand === 'string' ? draft.brand.slice(0, 50) : 'A loja',
+        category: typeof draft.category === 'string' ? draft.category.slice(0, 70) : '',
+        headline: typeof draft.headline === 'string' ? draft.headline.slice(0, 100) : '',
+        description: typeof draft.description === 'string' ? draft.description.slice(0, 350) : '',
+        offer: typeof draft.offer === 'string' ? draft.offer.slice(0, 180) : '',
+        contactEmail: typeof draft.email === 'string' ? draft.email.slice(0, 120) : '',
+        products,
+      },
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ reply, provider: 'gemini' });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : '';
+    const errorRecord = error && typeof error === 'object' ? error as { status?: unknown; code?: unknown; message?: unknown; name?: unknown } : {};
+    const safeMessage = String(errorRecord.message ?? code ?? 'Unknown Gemini error')
+      .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_API_KEY]')
+      .slice(0, 300);
+    const providerStatus = Number(errorRecord.status ?? errorRecord.code ?? 0)
+      || Number(safeMessage.match(/(?:\"code\"|status)[\\\"':= ]+(429|500|502|503|504)/i)?.[1] ?? 0);
+    console.error('[EMBER store support] Gemini request failed', {
+      name: String(errorRecord.name ?? 'Error').slice(0, 80),
+      status: providerStatus,
+      message: safeMessage,
+    });
+    if (code === 'AI_NOT_CONFIGURED') return res.status(503).json({ error: 'O assistente automático está temporariamente indisponível. Consulta os contactos da loja.' });
+    if (code === 'AI_INVALID_RESPONSE') return res.status(502).json({ error: 'Não foi possível preparar uma resposta segura. Tenta novamente ou contacta a loja.' });
+    return res.status(503).json({ error: 'O assistente está temporariamente indisponível. Consulta os contactos da loja.' });
+  }
+});
+
+app.post('/api/public/sites/:slug/orders', (req, res) => {
+  const rate = publicOrderLimiter.check('public-order:' + clientIp(req));
+  setRateLimitHeaders(res, rate);
+  if (!rate.allowed) return res.status(429).json({ error: 'Demasiados pedidos. Tenta novamente mais tarde.' });
+  const slug = String(req.params.slug || '').toLowerCase();
+  const published = store.db.businessWebsiteDrafts.find((item) => item.publishedSlug === slug && item.publishedHtml);
+  if (!published) return res.status(404).json({ error: 'A loja não está disponível.' });
+  const customerRaw = req.body?.customer;
+  const customer = {
+    name: typeof customerRaw?.name === 'string' ? customerRaw.name.trim().slice(0, 100) : '',
+    email: typeof customerRaw?.email === 'string' ? customerRaw.email.trim().toLowerCase().slice(0, 160) : '',
+    phone: typeof customerRaw?.phone === 'string' ? customerRaw.phone.trim().slice(0, 40) : '',
+    address: typeof customerRaw?.address === 'string' ? customerRaw.address.trim().slice(0, 500) : '',
+    note: typeof customerRaw?.note === 'string' ? customerRaw.note.trim().slice(0, 500) : '',
+  };
+  if (customer.name.length < 2 || !validateEmail(customer.email) || customer.address.length < 5) return res.status(400).json({ error: 'Confirma o nome, email e morada de entrega.' });
+  // Orders must always use the exact catalogue snapshot the customer saw, never an unpublished editor draft.
+  const publishedDraft = published.publishedDraft && typeof published.publishedDraft === 'object'
+    ? published.publishedDraft
+    : published.draft;
+  const rawProducts = Array.isArray(publishedDraft.products)
+    ? publishedDraft.products.filter((raw) => raw && typeof raw === 'object' && String((raw as Record<string, unknown>).name || '').trim()).slice(0, 8) as Array<Record<string, unknown>>
+    : [];
+  const rawItems = req.body?.items;
+  if (!Array.isArray(rawItems) || rawItems.length < 1 || rawItems.length > 8) return res.status(400).json({ error: 'O carrinho está vazio ou é inválido.' });
+  const items: Array<{ productName: string; quantity: number; priceLabel: string }> = [];
+  const requested = new Map<number, number>();
+  for (const raw of rawItems) {
+    const productIndex = Number(raw?.productIndex);
+    const quantity = Number(raw?.quantity);
+    if (!Number.isInteger(productIndex) || productIndex < 0 || productIndex >= rawProducts.length || !Number.isInteger(quantity) || quantity < 1 || quantity > 20 || requested.has(productIndex)) return res.status(400).json({ error: 'Um dos artigos do carrinho é inválido.' });
+    requested.set(productIndex, quantity);
+    const product = rawProducts[productIndex];
+    const stock = product.stock;
+    if (stock !== undefined && (!Number.isInteger(stock) || Number(stock) < 0 || Number(stock) > 1000000)) {
+      return res.status(409).json({ error: 'O stock deste produto precisa de ser atualizado pela loja antes de aceitar encomendas.' });
+    }
+    if (typeof stock === 'number' && quantity > stock) {
+      return res.status(409).json({ error: 'Stock insuficiente para ' + String(product.name).slice(0, 100) + '. Disponível: ' + stock + '.' });
+    }
+    items.push({ productName: String(product.name).trim().slice(0, 100), quantity, priceLabel: String(product.price || '').trim().slice(0, 40) });
+  }
+  const updatedProducts = rawProducts.map((product, index) => {
+    const quantity = requested.get(index) || 0;
+    return quantity && typeof product.stock === 'number'
+      ? { ...product, stock: product.stock - quantity }
+      : product;
+  });
+  const nextPublishedDraft = { ...publishedDraft, products: updatedProducts };
+  published.publishedDraft = nextPublishedDraft;
+  published.publishedHtml = renderPublishedBusinessWebsite(nextPublishedDraft, slug);
+  // Keep the editor's stock values in sync when the corresponding product still exists in the working draft.
+  if (Array.isArray(published.draft.products)) {
+    const stockByName = new Map(updatedProducts.map((product) => [String(product.name || ''), product.stock]));
+    published.draft = {
+      ...published.draft,
+      products: published.draft.products.map((raw) => {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+        const product = raw as Record<string, unknown>;
+        const name = String(product.name || '');
+        return stockByName.has(name) && typeof stockByName.get(name) === 'number'
+          ? { ...product, stock: stockByName.get(name) }
+          : product;
+      }),
+    };
+  }
+  const now = new Date().toISOString();
+  const order = { id: createId('ord'), workspaceId: published.workspaceId, siteSlug: slug, customer, items, status: 'pending' as const, createdAt: now, updatedAt: now };
+  store.db.businessOrders.push(order);
+  store.scheduleSave();
+  return res.status(201).json({ ok: true, orderId: order.id, reference: order.id.slice(-8).toUpperCase() });
+});
+
+app.get('/api/business/orders', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace } = getBusinessWorkspaceForUser(req.user!);
+  const orders = store.db.businessOrders.filter((order) => order.workspaceId === workspace.id).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ orders });
+});
+
+app.patch('/api/business/orders/:orderId/status', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (!membership || !['owner', 'admin'].includes(membership.role)) return res.status(403).json({ error: 'Só o proprietário ou um administrador pode atualizar encomendas.' });
+  const order = store.db.businessOrders.find((item) => item.id === req.params.orderId && item.workspaceId === workspace.id);
+  if (!order) return res.status(404).json({ error: 'Encomenda não encontrada.' });
+  const allowed = ['pending', 'confirmed', 'processing', 'shipped', 'completed', 'cancelled'];
+  if (!allowed.includes(String(req.body?.status))) return res.status(400).json({ error: 'Estado de encomenda inválido.' });
+  order.status = req.body.status;
+  order.updatedAt = new Date().toISOString();
+  store.scheduleSave();
+  return res.json({ order: { id: order.id, status: order.status, updatedAt: order.updatedAt } });
+});
+
+
+app.get('/robots.txt', (_req, res) => {
+  const origin = getPublicAppOrigin();
+  res.type('text/plain').setHeader('Cache-Control', 'public, max-age=3600');
+  return res.send(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /uploads/\nSitemap: ${origin}/sitemap.xml\n`);
+});
+
+app.get('/sitemap.xml', (_req, res) => {
+  const origin = getPublicAppOrigin();
+  const urls = store.db.businessWebsiteDrafts
+    .filter((item) => item.publishedSlug && item.publishedHtml)
+    .map((item) => origin + '/site/' + encodeURIComponent(item.publishedSlug!));
+  const entries = [origin + '/', ...urls].map((url) => '<url><loc>' + url.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</loc></url>').join('');
+  res.type('application/xml').setHeader('Cache-Control', 'public, max-age=300');
+  return res.send('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + entries + '</urlset>');
+});
+
+// ========================
+// EMBER BUSINESS WEBSITE DRAFTS
+// ========================
+app.get('/api/business/website/draft', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace } = getBusinessWorkspaceForUser(req.user!);
+  const resolvedProject = resolveBusinessProject(workspace.id, req.query.projectId);
+  if (resolvedProject.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const saved = getProjectWebsiteDraft(workspace.id, resolvedProject.project?.id ?? null);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    projectId: resolvedProject.project?.id ?? null,
+    draft: saved?.draft ?? null,
+    updatedAt: saved?.updatedAt ?? null,
+    publishedUrl: saved?.publishedSlug ? '/site/' + saved.publishedSlug : null,
+    publishedAt: saved?.publishedAt ?? null,
+    needsRepublish: Boolean(saved?.publishedHtml && saved.updatedAt && saved.publishedAt && saved.updatedAt > saved.publishedAt),
+  });
+});
+
+app.put('/api/business/website/draft', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace } = getBusinessWorkspaceForUser(req.user!);
+  const resolvedProject = resolveBusinessProject(workspace.id, req.body?.projectId);
+  if (resolvedProject.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const projectId = resolvedProject.project?.id ?? null;
+  const draft = req.body?.draft;
+  if (!draft || typeof draft !== 'object' || Array.isArray(draft)) {
+    return res.status(400).json({ error: 'O rascunho do website é inválido.' });
+  }
+  const textLimits: Record<string, number> = { brand: 50, category: 70, audience: 160, offer: 180, headline: 100, description: 350, cta: 35, email: 100, accent: 16, heroImageUrl: 500, seoTitle: 60, seoDescription: 160 };
+  for (const [field, maxLength] of Object.entries(textLimits)) {
+    if (field in draft && (typeof draft[field] !== 'string' || (draft[field] as string).length > maxLength)) return res.status(400).json({ error: 'Campo inválido: ' + field });
+  }
+  for (const field of ['showAbout', 'showContact', 'supportEnabled']) {
+    if (field in draft && typeof draft[field] !== 'boolean') return res.status(400).json({ error: 'Campo inválido: ' + field });
+  }
+  if ('products' in draft) {
+    const products = draft.products;
+    const invalid = !Array.isArray(products) || products.length > 8 || products.some((product: unknown) => {
+      if (!product || typeof product !== 'object' || Array.isArray(product)) return true;
+      const item = product as Record<string, unknown>;
+      return typeof item.name !== 'string' || item.name.length > 100 || typeof item.description !== 'string' || item.description.length > 240 || typeof item.price !== 'string' || item.price.length > 30 || (item.stock !== undefined && (!Number.isInteger(item.stock) || Number(item.stock) < 0 || Number(item.stock) > 1000000)) || (item.imageUrl !== undefined && (typeof item.imageUrl !== 'string' || item.imageUrl.length > 500)) || (item.productUrl !== undefined && (typeof item.productUrl !== 'string' || item.productUrl.length > 500));
+    });
+    if (invalid) return res.status(400).json({ error: 'A lista de produtos do rascunho é inválida.' });
+  }
+  let serialized: string;
+  try {
+    serialized = JSON.stringify(draft);
+  } catch {
+    return res.status(400).json({ error: 'O rascunho do website não pode ser guardado.' });
+  }
+  if (Buffer.byteLength(serialized, 'utf8') > 64 * 1024) {
+    return res.status(413).json({ error: 'O rascunho excede o limite de 64 KB.' });
+  }
+  const updatedAt = new Date().toISOString();
+  const existing = getProjectWebsiteDraft(workspace.id, projectId);
+  if (existing) {
+    existing.draft = JSON.parse(serialized) as Record<string, unknown>;
+    if (projectId) existing.projectId = projectId;
+    existing.updatedBy = req.user!.id;
+    existing.updatedAt = updatedAt;
+  } else {
+    store.db.businessWebsiteDrafts.push({
+      workspaceId: workspace.id,
+      ...(projectId ? { projectId } : {}),
+      updatedBy: req.user!.id,
+      updatedAt,
+      draft: JSON.parse(serialized) as Record<string, unknown>,
+    });
+  }
+  store.scheduleSave();
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ ok: true, updatedAt });
+});
+
+app.patch('/api/business/website/products/:productIndex/stock', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (!membership || !['owner', 'admin'].includes(membership.role)) {
+    return res.status(403).json({ error: 'Só o proprietário ou um administrador pode atualizar o stock.' });
+  }
+  const resolved = resolveBusinessProject(workspace.id, req.body?.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const record = getProjectWebsiteDraft(workspace.id, resolved.project?.id ?? null);
+  if (!record) return res.status(404).json({ error: 'Ainda não existe um catálogo guardado neste projeto.' });
+  const productIndex = Number(req.params.productIndex);
+  const stockValue = req.body?.stock;
+  if (!Number.isInteger(productIndex) || productIndex < 0 || productIndex > 7) {
+    return res.status(400).json({ error: 'Índice de produto inválido.' });
+  }
+  if (stockValue !== null && (typeof stockValue !== 'number' || !Number.isInteger(stockValue) || stockValue < 0 || stockValue > 1000000)) {
+    return res.status(400).json({ error: 'O stock tem de ser um número inteiro entre 0 e 1 000 000, ou vazio para desativar o controlo.' });
+  }
+  const previousDraft = record.draft;
+  const draftProducts = Array.isArray(previousDraft.products) ? previousDraft.products : [];
+  if (productIndex >= draftProducts.length) return res.status(404).json({ error: 'Produto não encontrado.' });
+  const rawProduct = draftProducts[productIndex];
+  if (!rawProduct || typeof rawProduct !== 'object' || Array.isArray(rawProduct)) return res.status(400).json({ error: 'O produto guardado é inválido.' });
+  const product = { ...(rawProduct as Record<string, unknown>) };
+  const productName = String(product.name || '').trim();
+  if (!productName) return res.status(400).json({ error: 'O produto não tem um nome válido.' });
+  if (stockValue === null) delete product.stock;
+  else product.stock = stockValue;
+  const updatedAt = new Date().toISOString();
+  record.draft = {
+    ...previousDraft,
+    products: draftProducts.map((item, index) => index === productIndex ? product : item),
+  };
+  record.updatedBy = req.user!.id;
+  record.updatedAt = updatedAt;
+
+  let publishedStockUpdated = false;
+  if (record.publishedSlug && record.publishedHtml) {
+    const currentPublishedDraft = record.publishedDraft && typeof record.publishedDraft === 'object'
+      ? record.publishedDraft
+      : previousDraft;
+    const publishedProducts = Array.isArray(currentPublishedDraft.products) ? currentPublishedDraft.products : [];
+    const publishedIndex = publishedProducts[productIndex] && typeof publishedProducts[productIndex] === 'object'
+      && String((publishedProducts[productIndex] as Record<string, unknown>).name || '').trim() === productName
+      ? productIndex
+      : publishedProducts.findIndex((item) => item && typeof item === 'object' && !Array.isArray(item)
+        && String((item as Record<string, unknown>).name || '').trim() === productName);
+    if (publishedIndex >= 0) {
+      const publishedProduct = { ...(publishedProducts[publishedIndex] as Record<string, unknown>) };
+      if (stockValue === null) delete publishedProduct.stock;
+      else publishedProduct.stock = stockValue;
+      const nextPublishedDraft = {
+        ...currentPublishedDraft,
+        products: publishedProducts.map((item, index) => index === publishedIndex ? publishedProduct : item),
+      };
+      record.publishedDraft = nextPublishedDraft;
+      record.publishedHtml = renderPublishedBusinessWebsite(nextPublishedDraft, record.publishedSlug);
+      record.publishedAt = updatedAt;
+      publishedStockUpdated = true;
+    }
+  }
+  store.scheduleSave();
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ product: { name: productName, stock: stockValue }, updatedAt, publishedStockUpdated });
+});
+
+// ========================
+// EMBER BUSINESS AUTOMATIONS
+// ========================
+app.get('/api/business/automations', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace } = getBusinessWorkspaceForUser(req.user!);
+  const resolved = resolveBusinessProject(workspace.id, req.query.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  let automation = getProjectAutomation(workspace.id, resolved.project?.id ?? null);
+  if (!automation) {
+    automation = { workspaceId: workspace.id, ...(resolved.project ? { projectId: resolved.project.id } : {}), weeklySummaryEnabled: false, updatedAt: new Date().toISOString(), lastRun: null };
+  }
+  res.json({ automation });
+});
+
+app.patch('/api/business/actions/:actionId/decision', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace } = getBusinessWorkspaceForUser(req.user!);
+  const resolved = resolveBusinessProject(workspace.id, req.body?.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const actionId = String(req.params.actionId || '').trim();
+  const status = req.body?.status;
+  if (!/^[a-z0-9-]{1,80}$/i.test(actionId)) return res.status(400).json({ error: 'Identificador de ação inválido.' });
+  if (status !== 'approved' && status !== 'dismissed') return res.status(400).json({ error: 'Decisão inválida.' });
+  const dataset = getProjectSales(workspace.id, resolved.project?.id ?? null);
+  const currencies = [...new Set((dataset?.rows || []).map((row) => String(row.currency || 'EUR').toUpperCase()))];
+  const validActionIds = currencies.length > 1 ? ['separate-currencies'] : generateWeeklyActions(dataset?.rows || []).map((action) => action.id);
+  if (!validActionIds.includes(actionId)) return res.status(404).json({ error: 'Esta recomendação já não está disponível. Atualiza a análise do negócio.' });
+  let automation = getProjectAutomation(workspace.id, resolved.project?.id ?? null);
+  if (!automation) {
+    automation = { workspaceId: workspace.id, ...(resolved.project ? { projectId: resolved.project.id } : {}), weeklySummaryEnabled: false, updatedAt: new Date().toISOString(), lastRun: null, actionDecisions: {} };
+    store.db.businessAutomations.push(automation);
+  }
+  const decision = { status, decidedBy: req.user!.id, decidedAt: new Date().toISOString() };
+  automation.actionDecisions = { ...(automation.actionDecisions || {}), [actionId]: decision };
+  automation.updatedAt = decision.decidedAt;
+  store.scheduleSave();
+  return res.json({ decision });
+});
+
+app.patch('/api/business/automations', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  const resolved = resolveBusinessProject(workspace.id, req.body?.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  if (membership.role !== 'owner' && membership.role !== 'admin') {
+    res.status(403).json({ error: 'You do not have permission to change workspace automations.' });
+    return;
+  }
+  if (typeof req.body?.weeklySummaryEnabled !== 'boolean') {
+    res.status(400).json({ error: 'weeklySummaryEnabled must be a boolean.' });
+    return;
+  }
+  let automation = getProjectAutomation(workspace.id, resolved.project?.id ?? null);
+  if (!automation) {
+    automation = { workspaceId: workspace.id, ...(resolved.project ? { projectId: resolved.project.id } : {}), weeklySummaryEnabled: false, updatedAt: new Date().toISOString(), lastRun: null };
+    store.db.businessAutomations.push(automation);
+  }
+  automation.weeklySummaryEnabled = req.body.weeklySummaryEnabled;
+  automation.updatedAt = new Date().toISOString();
+  store.scheduleSave();
+  res.json({ automation });
+});
+
+app.post('/api/business/automations/run', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  const resolved = resolveBusinessProject(workspace.id, req.body?.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  if (membership.role !== 'owner' && membership.role !== 'admin') {
+    res.status(403).json({ error: 'You do not have permission to run workspace automations.' });
+    return;
+  }
+  const automation = getProjectAutomation(workspace.id, resolved.project?.id ?? null);
+  if (!automation?.weeklySummaryEnabled) {
+    res.status(409).json({ error: 'Enable the weekly business summary before running it.' });
+    return;
+  }
+  const now = new Date();
+  const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const start = new Date(end);
+  start.setUTCDate(start.getUTCDate() - 6);
+  const periodStart = start.toISOString().slice(0, 10);
+  const periodEnd = end.toISOString().slice(0, 10);
+  const dataset = getProjectSales(workspace.id, resolved.project?.id ?? null);
+  const rows = (dataset?.rows || []).filter((row) => { const day = row.date.slice(0, 10); return day >= periodStart && day <= periodEnd; });
+  const orderIds = new Set(rows.map((row) => row.orderId));
+  const currencies = [...new Set(rows.map((row) => String(row.currency || 'EUR').toUpperCase()))];
+  const hasMixedCurrencies = currencies.length > 1;
+  const revenue = hasMixedCurrencies ? 0 : rows.reduce((sum, row) => sum + row.total, 0);
+  const byProduct = new Map<string, number>();
+  if (!hasMixedCurrencies) {
+    for (const row of rows) {
+      const name = row.product?.trim() || 'Sem produto identificado';
+      byProduct.set(name, (byProduct.get(name) || 0) + row.total);
+    }
+  }
+  const top = [...byProduct.entries()].sort((a, b) => b[1] - a[1])[0];
+  const currency = hasMixedCurrencies ? 'MIXED' : currencies[0] || dataset?.rows[0]?.currency || 'EUR';
+  const ranAt = new Date().toISOString();
+  const report = {
+    ranAt, periodStart, periodEnd, currency, revenue, orders: orderIds.size,
+    averageOrderValue: orderIds.size && !hasMixedCurrencies ? revenue / orderIds.size : 0,
+    topProduct: top?.[0] || null, topProductRevenue: top?.[1] || 0,
+    actions: hasMixedCurrencies ? [{
+      id: 'separate-currencies',
+      title: 'Separa as vendas por moeda',
+      evidence: 'O período contém vendas em várias moedas.',
+      recommendation: 'Separa os dados por moeda e volta a executar o resumo para obter métricas financeiras fiáveis.',
+      confidence: 'high' as const,
+    }] : generateWeeklyActions(rows).map((action) => ({
+      id: action.id, title: action.title, evidence: action.evidence,
+      recommendation: action.recommendation, confidence: action.confidence,
+    })),
+  };
+  if (!automation) {
+    res.status(409).json({ error: 'Automation settings not found.' });
+    return;
+  }
+  automation.lastRun = report;
+  automation.updatedAt = ranAt;
+  store.scheduleSave();
+  res.json({ report, source: dataset ? 'workspace-sales' : 'no-sales-data' });
+});
+
 app.get('/api/bootstrap', requireAuth, (req: AuthedRequest, res) => {
   res.json(store.getBootstrapPayload(req.user!));
 });
@@ -968,7 +3346,7 @@ app.post('/api/parties/:partyId/leave', requireAuth, (req: AuthedRequest, res) =
 // ========================
 // FILE & VOICE UPLOADS
 // ========================
-app.post('/api/upload', requireAuth, uploadWriteIpLimit, uploadWriteUserLimit, (req: AuthedRequest, res) => {
+app.post('/api/upload', requireAuth, uploadWriteIpLimit, uploadWriteUserLimit, async (req: AuthedRequest, res) => {
   const nameRaw = typeof req.body?.name === 'string' ? req.body.name : 'file';
   const rawMime = typeof req.body?.mimeType === 'string' ? req.body.mimeType.toLowerCase().split(';')[0].trim() : '';
   const dataBase64 = typeof req.body?.dataBase64 === 'string' ? req.body.dataBase64 : '';
@@ -980,13 +3358,12 @@ app.post('/api/upload', requireAuth, uploadWriteIpLimit, uploadWriteUserLimit, (
     return;
   }
   const stripped = dataBase64.includes(',') ? dataBase64.slice(dataBase64.indexOf(',') + 1) : dataBase64;
-  let buffer: Buffer;
-  try {
-    buffer = Buffer.from(stripped, 'base64');
-  } catch {
+  const validBase64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+  if (!stripped || stripped.length % 4 !== 0 || !validBase64.test(stripped)) {
     res.status(400).json({ error: 'Invalid file encoding.' });
     return;
   }
+  const buffer = Buffer.from(stripped, 'base64');
   if (buffer.length === 0 || buffer.length > MAX_UPLOAD_BYTES) {
     res.status(400).json({ error: 'File must be between 1 byte and 10 MB.' });
     return;
@@ -1008,6 +3385,15 @@ app.post('/api/upload', requireAuth, uploadWriteIpLimit, uploadWriteUserLimit, (
     size: buffer.length,
     createdAt: new Date().toISOString(),
   });
+  try {
+    await store.persistUploadBlob(filename, buffer);
+  } catch (error) {
+    store.forgetUpload(filename);
+    fs.rmSync(resolved, { force: true });
+    console.error('[EMBER uploads] PostgreSQL blob persistence failed:', error instanceof Error ? error.message : 'Unknown error');
+    res.status(503).json({ error: 'File storage is temporarily unavailable. Please retry.' });
+    return;
+  }
 
   const attachment: MessageAttachment = {
     id: createId('att'),
@@ -1022,14 +3408,20 @@ app.post('/api/upload', requireAuth, uploadWriteIpLimit, uploadWriteUserLimit, (
   res.status(201).json({ attachment });
 });
 
-app.get('/api/uploads/:filename', requireAuth, uploadReadLimit, (req: AuthedRequest, res) => {
+app.get('/api/uploads/:filename', requireAuth, uploadReadLimit, async (req: AuthedRequest, res) => {
   const filename = String(req.params.filename || '');
   if (!/^[a-f0-9-]{36}\.[a-z0-9]+$/i.test(filename)) {
     res.status(400).json({ error: 'Invalid filename.' });
     return;
   }
   const resolved = path.resolve(store.uploadsDir, filename);
-  if (!resolved.startsWith(store.uploadsDir + path.sep) || !fs.existsSync(resolved)) {
+  if (!resolved.startsWith(store.uploadsDir + path.sep)) {
+    res.status(400).json({ error: 'Invalid filename.' });
+    return;
+  }
+  const existsLocally = fs.existsSync(resolved);
+  const hasMetadata = store.db.uploads.some((upload) => upload.filename === filename);
+  if (!existsLocally && !hasMetadata) {
     res.status(404).json({ error: 'File not found.' });
     return;
   }
@@ -1046,7 +3438,22 @@ app.get('/api/uploads/:filename', requireAuth, uploadReadLimit, (req: AuthedRequ
   if (!mime.startsWith('image/') && !mime.startsWith('audio/')) {
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
   }
-  fs.createReadStream(resolved).pipe(res);
+  if (fs.existsSync(resolved)) {
+    fs.createReadStream(resolved).pipe(res);
+    return;
+  }
+  try {
+    const stored = await store.loadUploadBlob(filename);
+    if (!stored) {
+      res.status(404).json({ error: 'File not found.' });
+      return;
+    }
+    res.setHeader('Content-Length', String(stored.byteLength));
+    res.send(Buffer.from(stored));
+  } catch (error) {
+    console.error('[EMBER uploads] PostgreSQL blob read failed:', error instanceof Error ? error.message : 'Unknown error');
+    res.status(503).json({ error: 'File storage is temporarily unavailable.' });
+  }
 });
 
 // ========================
@@ -2534,6 +4941,22 @@ app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'API route not found.' });
 });
 
+// Keep unexpected server errors out of client responses and avoid exposing stack traces,
+// filesystem paths, database details, or provider responses.
+app.use((error: unknown, req: Request, res: Response, next: NextFunction) => {
+  if (res.headersSent) {
+    next(error);
+    return;
+  }
+  const message = error instanceof Error ? error.message : 'Unknown error';
+  console.error('[EMBER HTTP] Unhandled request error', {
+    method: req.method,
+    path: req.path,
+    message: message.slice(0, 300),
+  });
+  res.status(500).json({ error: 'Internal server error. Please try again later.' });
+});
+
 // ========================
 // HTTP + WEBSOCKET + WEBRTC SIGNALING
 // ========================
@@ -2870,6 +5293,8 @@ wss.on('connection', (ws, req) => {
 
     closePromise = (async () => {
       clearInterval(heartbeatTimer);
+      clearInterval(automationSchedulerTimer);
+      clearInterval(integrationAutoSyncTimer);
       for (const timer of revokeTimers) clearTimeout(timer);
       revokeTimers.clear();
       limiters.disposeAll();
@@ -2945,6 +5370,12 @@ wss.on('connection', (ws, req) => {
       } else {
         store.cancelScheduledSave();
       }
+      try {
+        await store.waitForExternalPersistence();
+      } catch (error) {
+        lastFlushOk = false;
+        console.error('[EMBER server] PostgreSQL flush failed during shutdown:', error instanceof Error ? error.message : 'Unknown error');
+      }
     })();
 
     return closePromise;
@@ -2962,11 +5393,64 @@ wss.on('connection', (ws, req) => {
 }
 
 async function start(): Promise<void> {
-  const { app, httpServer, store, close, wasLastFlushOk } = createEmberServer();
+  const databaseUrl = process.env.DATABASE_URL?.trim();
+  let pool: Pool | null = null;
+  let store: EmberStore;
+  if (databaseUrl) {
+    pool = new Pool({ connectionString: databaseUrl, max: 10, connectionTimeoutMillis: 5_000, idleTimeoutMillis: 30_000 });
+    await pool.query('SELECT 1');
+    const dataDir = path.resolve(process.env.EMBER_DATA_DIR || path.resolve(process.cwd(), 'data'));
+    const snapshotFile = path.resolve(dataDir, 'ember-store.json');
+    const revision = await restoreSnapshot(pool as unknown as Queryable, snapshotFile);
+    const syncSnapshot = createSnapshotSync(pool as unknown as Queryable, snapshotFile, revision);
+    store = new EmberStore(undefined, {
+      onFlush: syncSnapshot,
+      saveUploadBlob: (filename, content) => saveUpload(pool as unknown as Queryable, filename, content),
+      loadUploadBlob: (filename) => loadUpload(pool as unknown as Queryable, filename),
+    });
+    const initialFlush = store.flushSync();
+    if (!initialFlush.ok) throw initialFlush.error ?? new Error('Could not initialize the local persistence snapshot.');
+    await store.waitForExternalPersistence();
+    console.log('[EMBER persistence] PostgreSQL connected; snapshot revision', revision);
+  } else {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('DATABASE_URL is required in production. Refusing to start with ephemeral JSON-only persistence.');
+    }
+    console.warn('[EMBER persistence] DATABASE_URL is not set; using local JSON storage for development.');
+    store = new EmberStore();
+  }
+  const { app, httpServer, store: activeStore, close, wasLastFlushOk } = createEmberServer({ store });
+  store = activeStore;
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
+    app.use(express.static(distDir, {
+      index: false,
+      etag: true,
+      lastModified: true,
+      setHeaders(res, filePath) {
+        const fileName = path.basename(filePath);
+        // The HTML shell and service worker must be revalidated after every deploy.
+        if (fileName === 'index.html' || fileName === 'sw.js' || fileName.startsWith('workbox-')) {
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+          res.setHeader('Pragma', 'no-cache');
+          res.setHeader('Expires', '0');
+          return;
+        }
+
+        // Vite's fingerprinted bundles are immutable and safe to cache for a year.
+        if (/[.-][a-f0-9]{8,}\\.(?:js|css|woff2?|png|svg|webp)$/i.test(fileName)) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          return;
+        }
+
+        // Other public assets can be cached briefly without risking stale app HTML.
+        res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
+      },
+    }));
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   } else {
@@ -3026,20 +5510,28 @@ async function start(): Promise<void> {
     forcedExit.unref?.();
 
     close({ flush: true })
-      .then(() => {
+      .then(async () => {
         clearTimeout(forcedExit);
         let exitCode = wasLastFlushOk() ? 0 : 1;
         if (store.hasPendingChanges()) {
           const finalFlush = store.flushSync();
           if (!finalFlush.ok) exitCode = 1;
         }
+        try {
+          await store.waitForExternalPersistence();
+        } catch {
+          exitCode = 1;
+        }
+        if (pool) await pool.end();
         console.log(`[EMBER server] Graceful shutdown complete (exit ${exitCode}).`);
         process.exit(exitCode);
       })
-      .catch((err) => {
+      .catch(async (err) => {
         clearTimeout(forcedExit);
         console.error('[EMBER server] Error during graceful shutdown:', err instanceof Error ? err.message : 'Unknown error');
         if (store.hasPendingChanges()) store.flushSync();
+        await store.waitForExternalPersistence().catch(() => undefined);
+        if (pool) await pool.end().catch(() => undefined);
         process.exit(1);
       });
   };

@@ -8,7 +8,7 @@ interface EmberLogoProps {
 }
 
 /**
- * Original EMBER geometric mark: precision-cut crimson facets evoking a forged ember.
+ * Original EMBER geometric mark: minimal monochrome geometric mark.
  */
 export const EmberLogo: React.FC<EmberLogoProps> = ({
   size = 28,
@@ -27,10 +27,10 @@ export const EmberLogo: React.FC<EmberLogoProps> = ({
         aria-hidden="true"
         className="shrink-0"
       >
-        <path d="M18 2.5L30.5 16L18 33.5L5.5 16L18 2.5Z" fill="#9E161E" />
-        <path d="M18 2.5L30.5 16L18 22V2.5Z" fill="#C9222B" />
-        <path d="M18 10L24 17L18 26.5L12 17L18 10Z" fill="#0B090A" fillOpacity="0.95" />
-        <path d="M18 14.2L20.8 17.8L18 22.8L15.2 17.8L18 14.2Z" fill="#E53942" />
+        <path d="M18 2.5L30.5 16L18 33.5L5.5 16L18 2.5Z" fill="#D9DFDA" />
+        <path d="M18 2.5L30.5 16L18 22V2.5Z" fill="#F4F6F4" />
+        <path d="M18 10L24 17L18 26.5L12 17L18 10Z" fill="#090D0A" fillOpacity="0.95" />
+        <path d="M18 14.2L20.8 17.8L18 22.8L15.2 17.8L18 14.2Z" fill="#6B9B79" />
       </svg>
       {showWordmark && (
         <span

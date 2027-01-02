@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestEmberServer, type TestEmberContext } from '../helpers/testServer.ts';
 
 async function uploadTextFile(ctx: TestEmberContext, token: string, name = 'secret.txt', body = 'top secret') {
@@ -419,4 +419,66 @@ describe('Phase 1 Security Hardening Regression Tests', () => {
       .send({ content: 'blocked' })
       .expect(429);
   });
+
+  it('rejects malformed session cookies and cross-scheme cookie requests without throwing', async () => {
+    const account = await ctx.registerUser({ username: 'cookie_hardening' });
+
+    await request(ctx.app)
+      .get('/api/auth/me')
+      .set('Cookie', 'ember_session=%E0%A4%A')
+      .expect(401);
+
+    await request(ctx.app)
+      .get('/api/auth/me')
+      .set('Authorization', 'Bearer not-a-session-token')
+      .expect(401);
+
+    await request(ctx.app)
+      .post('/api/servers')
+      .set('Cookie', `ember_session=${encodeURIComponent(account.token)}`)
+      .set('Origin', 'https://127.0.0.1')
+      .send({ name: 'Cross Scheme', description: '', template: 'blank' })
+      .expect(403);
+  });
+
+  it('returns a generic server error without exposing internal exception details', async () => {
+    vi.spyOn(ctx.store, 'getUserByEmail').mockImplementationOnce(() => {
+      throw new Error('private database path /srv/ember/data/secret.json');
+    });
+    const response = await request(ctx.app)
+      .post('/api/auth/login')
+      .send({ email: 'error@ember.test', password: 'StrongPass123!' })
+      .expect(500);
+    expect(response.body.error).toBe('Internal server error. Please try again later.');
+    expect(JSON.stringify(response.body)).not.toContain('/srv/ember');
+    expect(response.headers['content-type']).toContain('application/json');
+  });
+
+  it('rejects malformed base64 uploads instead of silently accepting truncated bytes', async () => {
+    const account = await ctx.registerUser({ username: 'bad_base64' });
+    await request(ctx.app)
+      .post('/api/upload')
+      .set('Authorization', `Bearer ${account.token}`)
+      .send({ name: 'bad.txt', mimeType: 'text/plain', dataBase64: 'aGVsbG8!!' })
+      .expect(400);
+  });
+
+  it('applies baseline browser security headers to API and health responses', async () => {
+    const health = await request(ctx.app).get('/healthz').expect(200);
+    expect(health.headers['x-powered-by']).toBeUndefined();
+    expect(health.headers['content-security-policy']).toContain("object-src 'none'");
+    expect(health.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(health.headers['x-content-type-options']).toBe('nosniff');
+    expect(health.headers['x-frame-options']).toBe('DENY');
+    expect(health.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+    expect(health.headers['permissions-policy']).toContain('microphone=(self)');
+    expect(health.headers['cross-origin-opener-policy']).toBe('same-origin');
+    expect(health.headers['cache-control']).toBe('no-store');
+
+    const api = await request(ctx.app).get('/api/bootstrap').expect(401);
+    expect(api.headers['x-content-type-options']).toBe('nosniff');
+    expect(api.headers['x-frame-options']).toBe('DENY');
+  });
+
+
 });

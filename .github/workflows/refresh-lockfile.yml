@@ -1,0 +1,42 @@
+name: Refresh Bun lockfile
+
+on:
+  push:
+    branches:
+      - business-pivot
+    paths:
+      - package.json
+
+permissions:
+  contents: write
+
+jobs:
+  lockfile-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: business-pivot
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Resolve dependencies and update lockfile
+        run: bun install --lockfile-only
+      - name: Install from the generated lockfile
+        run: bun install --frozen-lockfile
+      - name: Type-check and lint
+        run: bun run lint
+      - name: Run tests
+        run: bun run test
+      - name: Build production assets
+        run: bun run build
+      - name: Commit generated lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bun.lock
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: update Bun lockfile for PostgreSQL"
+            git push origin HEAD:business-pivot
+          fi

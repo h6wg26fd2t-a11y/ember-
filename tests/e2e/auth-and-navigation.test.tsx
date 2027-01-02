@@ -276,85 +276,89 @@ describe('AuthView user flows', () => {
   });
 });
 
-describe('EMBER App shell & navigation E2E', () => {
+describe('EMBER Business authentication', () => {
   beforeEach(() => {
+    localStorage.clear();
     setMemoryToken(null);
-    vi.stubGlobal('WebSocket', MockWebSocket);
   });
 
-  it('boots to auth when unauthenticated, then navigates servers, friends, hub, sidebars, and dock controls', async () => {
+  it('registers, verifies the session, and opens the business workspace', async () => {
     const user = userEvent.setup();
-    const bootstrap = makeBootstrap();
-
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-      if (url.startsWith('/api/auth/me')) {
-        return new Response(JSON.stringify({ user: bootstrap.user }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
+      if (url === '/api/auth/register') {
+        const payload = JSON.parse(String(init?.body || '{}'));
+        expect(payload).toMatchObject({
+          email: 'owner@north.test',
+          username: 'northstudio',
+          displayName: 'North Studio',
+          password: 'StrongPass123!',
+        });
+        return new Response(JSON.stringify({ token: 'register-token', user: makeAuthUser() }), {
+          status: 201, headers: { 'Content-Type': 'application/json' },
         });
       }
-      if (url.startsWith('/api/bootstrap')) {
-        return new Response(JSON.stringify(bootstrap), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
+      if (url.endsWith('/api/business/onboarding')) {
+        return new Response(JSON.stringify({ completed: true, completedAt: new Date().toISOString(), projects: [], goals: [] }), {
+          status: 200, headers: { 'Content-Type': 'application/json' },
         });
       }
-      if (url.startsWith('/api/messages/')) {
-        return new Response(JSON.stringify({ messages: [] }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
+      if (url === '/api/auth/me') {
+        return new Response(JSON.stringify({ user: makeAuthUser() }), {
+          status: 200, headers: { 'Content-Type': 'application/json' },
         });
       }
-      if (url.startsWith('/api/discover')) {
-        return new Response(JSON.stringify({ servers: [bootstrap.servers[0]], parties: [] }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-      if (url.startsWith('/api/read/')) {
-        return new Response(JSON.stringify({ scopeId: 'ch_gen', readAt: new Date().toISOString() }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-      return new Response(JSON.stringify({ ok: true }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     });
 
     render(<App />);
+    await user.click(screen.getAllByRole('button', { name: 'Criar conta' })[0]);
+    await user.type(screen.getByPlaceholderText('ex.: northstudio'), 'northstudio');
+    await user.type(screen.getByPlaceholderText('O teu nome'), 'North Studio');
+    await user.type(screen.getByPlaceholderText('nome@empresa.pt'), 'owner@north.test');
+    await user.type(screen.getByPlaceholderText('Mínimo 8 caracteres'), 'StrongPass123!');
+    await user.click(screen.getAllByRole('button', { name: 'Criar conta' }).at(-1)!);
 
-    // Authenticated shell renders with server rail, channels sidebar, and bottom-left dock
-    expect(await screen.findByLabelText('Servers')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'User settings' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Intelligence' })).toBeInTheDocument();
+    expect(localStorage.getItem('ember-token')).toBe('register-token');
+    expect(fetchMock).toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Intelligence' }));
+    expect(screen.getByRole('heading', { name: 'Intelligence' })).toBeInTheDocument();
+  });
 
-    // Navigate into server and verify channel list
-    await user.click(screen.getByTitle('Obsidian Squad'));
-    expect((await screen.findAllByText('general')).length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Lobby Voice').length).toBeGreaterThan(0);
+  it('logs in, restores an existing session, and logs out cleanly', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('ember-language', 'pt');
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url === '/api/auth/login') {
+        return new Response(JSON.stringify({ token: 'login-token', user: makeAuthUser() }), {
+          status: 200, headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url === '/api/business/onboarding') {
+        return new Response(JSON.stringify({ completed: true, completedAt: new Date().toISOString(), projects: [], goals: [] }), {
+          status: 200, headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url === '/api/auth/me') {
+        return new Response(JSON.stringify({ user: makeAuthUser() }), {
+          status: 200, headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    });
 
-    // Collapse & expand channels sidebar
-    await user.click(screen.getByRole('button', { name: 'Collapse channels sidebar' }));
-    expect(screen.getByRole('button', { name: 'Expand channels sidebar' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Expand channels sidebar' }));
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Entrar' }));
+    await user.type(await screen.findByPlaceholderText('nome@empresa.pt'), 'kai@ember.test');
+    await user.type(screen.getByPlaceholderText('Mínimo 8 caracteres'), 'CorrectPass123!');
+    await user.click(screen.getByRole('button', { name: 'Entrar na EMBER' }));
+    expect(await screen.findByRole('button', { name: 'Inteligência' })).toBeInTheDocument();
+    expect(localStorage.getItem('ember-token')).toBe('login-token');
 
-    // Toggle microphone mute and headphone deafen in user dock
-    await user.click(screen.getByRole('button', { name: 'Mute microphone' }));
-    expect(screen.getByRole('button', { name: 'Unmute microphone' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Deafen audio' }));
-    expect(screen.getByRole('button', { name: 'Undeafen audio' })).toBeInTheDocument();
-
-    // Navigate to Friends & Direct Messages and Discover Hub
-    await user.click(screen.getByTitle('Direct messages & Friends'));
-    expect((await screen.findAllByText(/Direct messages/i)).length).toBeGreaterThan(0);
-
-    await user.click(screen.getByTitle('Discover servers & parties'));
-    expect((await screen.findAllByText(/Community Hub/i)).length).toBeGreaterThan(0);
-
-    // Open User Settings modal
-    await user.click(screen.getByRole('button', { name: 'User settings' }));
-    expect((await screen.findAllByText(/Account/i)).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: 'Terminar sessão' }));
+    expect(await screen.findByRole('heading', { name: 'Percebe as tuas vendas. Decide o próximo passo.' })).toBeInTheDocument();
+    expect(localStorage.getItem('ember-token')).toBeNull();
   });
 });

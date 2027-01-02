@@ -102,6 +102,37 @@ describe('EmberStore persistence, sessions, and permissions', () => {
     expect(store.resolveSession(t2)).toBeNull();
   });
 
+  it('persists and restores upload blobs through configured external storage callbacks', async () => {
+    const blobs = new Map<string, Uint8Array>();
+    store = new EmberStore(tmpDir, {
+      saveUploadBlob: async (filename, content) => { blobs.set(filename, new Uint8Array(content)); },
+      loadUploadBlob: async (filename) => blobs.get(filename) ?? null,
+    });
+    const content = new Uint8Array([7, 8, 9]);
+    await store.persistUploadBlob('upload.png', content);
+    expect(Array.from((await store.loadUploadBlob('upload.png')) ?? [])).toEqual([7, 8, 9]);
+    expect(await store.loadUploadBlob('missing.png')).toBeNull();
+  });
+
+  it('waits for the external PostgreSQL snapshot after a successful local flush', async () => {
+    let calls = 0;
+    store = new EmberStore(tmpDir, { onFlush: async () => { calls += 1; } });
+    makeUser(store, 'postgres_snapshot', 'postgres_snapshot@example.com');
+    expect(store.flushSync().ok).toBe(true);
+    await store.waitForExternalPersistence();
+    expect(calls).toBe(1);
+    expect(store.getHealthStatus().ready).toBe(true);
+  });
+
+  it('marks persistence health degraded when the PostgreSQL snapshot fails', async () => {
+    store = new EmberStore(tmpDir, { onFlush: async () => { throw new Error('database unavailable'); } });
+    makeUser(store, 'postgres_failure', 'postgres_failure@example.com');
+    expect(store.flushSync().ok).toBe(true);
+    await expect(store.waitForExternalPersistence()).rejects.toThrow('database unavailable');
+    expect(store.getHealthStatus().ready).toBe(false);
+    expect(store.getHealthStatus().lastError).toContain('database unavailable');
+  });
+
   it('persists state atomically to isolated dataDir and reloads it', () => {
     const user = makeUser(store, 'persisted', 'persisted@example.com');
     store.createServerWithDefaults(user.id, {
@@ -257,7 +288,9 @@ describe('EmberStore data safety, backup, and recovery', () => {
   it('starts cleanly with an empty DB when the database file does not exist', () => {
     const store = new EmberStore(tmpDir);
     expect(store.db.users).toEqual([]);
-    expect(store.db.version).toBe(2);
+    expect(store.db.version).toBe(8);
+    expect(store.db.businessAiConversations).toEqual([]);
+    expect(store.db.businessMarketingDrafts).toEqual([]);
     expect(store.getHealthStatus().ready).toBe(true);
     expect(store.getHealthStatus().backupAvailable).toBe(false);
     store.cancelScheduledSave();

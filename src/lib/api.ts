@@ -93,6 +93,145 @@ export const api = {
 
   bootstrap: () => request<BootstrapPayload>('/api/bootstrap'),
 
+  getPayPalConfig: () => request<{ enabled: boolean; clientId: string | null; workspaceId: string; userId: string; canManageBilling: boolean; environment: 'sandbox' | 'live'; proPlanId: string | null; businessPlanId: string | null; currentPlan: 'free' | 'pro' | 'business'; subscriptionStatus: string | null; founderAccess?: boolean }>('/api/billing/paypal/config'),
+  createPayPalSubscription: (plan: 'pro' | 'business') => request<{ subscriptionId: string; approvalUrl: string }>('/api/billing/paypal/create', { method: 'POST', body: JSON.stringify({ plan }) }),
+  activatePayPalSubscription: (payload: { subscriptionId: string; plan: 'pro' | 'business' }) => request<{ ok: boolean; plan: 'pro' | 'business'; status: string }>('/api/billing/paypal/activate', { method: 'POST', body: JSON.stringify(payload) }),
+  cancelPayPalSubscription: () => request<{ ok: boolean; status: string }>('/api/billing/paypal/cancel', { method: 'POST' }),
+
+  getBusinessWorkspace: () => request<{ workspace: { id: string; name: string; ownerId: string; createdAt: string; updatedAt: string }; membership: { workspaceId: string; userId: string; role: 'owner' | 'admin' | 'member'; joinedAt: string } }>('/api/business/workspace'),
+
+  getBusinessOnboarding: () => request<{ completed: boolean; completedAt: string | null; projects: Array<{ id: string; workspaceId: string; name: string; description: string; type: string; status: 'active' | 'paused' | 'completed'; createdAt: string; updatedAt: string }>; goals: Array<{ id: string; workspaceId: string; projectId: string; title: string; target: number; currency: string; dueDate: string | null; createdAt: string; updatedAt: string }> }>('/api/business/onboarding'),
+
+  completeBusinessOnboarding: (payload: { projectName: string; description: string; projectType: string; goalTitle: string; goalTarget: number; dueDate: string }) =>
+    request<{ completed: boolean; completedAt: string | null; projects: Array<{ id: string; workspaceId: string; name: string; description: string; type: string; status: 'active' | 'paused' | 'completed'; createdAt: string; updatedAt: string }>; goals: Array<{ id: string; workspaceId: string; projectId: string; title: string; target: number; currency: string; dueDate: string | null; createdAt: string; updatedAt: string }> }>('/api/business/onboarding', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateBusinessProjectStatus: (projectId: string, status: 'active' | 'paused' | 'completed') =>
+    request<{ project: { id: string; workspaceId: string; name: string; description: string; type: string; status: 'active' | 'paused' | 'completed'; createdAt: string; updatedAt: string } }>(`/api/business/projects/${encodeURIComponent(projectId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    }),
+
+  updateBusinessWorkspace: (name: string) => request<{ workspace: { id: string; name: string; ownerId: string; createdAt: string; updatedAt: string }; membership: { workspaceId: string; userId: string; role: 'owner' | 'admin' | 'member'; joinedAt: string } }>('/api/business/workspace', {
+    method: 'PATCH',
+    body: JSON.stringify({ name }),
+  }),
+
+  listBusinessWorkspaces: () => request<{ workspaces: Array<{ workspace: { id: string; name: string; ownerId: string }; membership: { role: 'owner'|'admin'|'member'; userId: string; workspaceId: string }; active: boolean }> }>('/api/business/workspaces'),
+  selectBusinessWorkspace: (workspaceId: string) => request<{ workspace: { id: string; name: string }; membership: { role: 'owner'|'admin'|'member'; userId: string; workspaceId: string } }>('/api/business/workspaces/active', { method: 'POST', body: JSON.stringify({ workspaceId }) }),
+  getBusinessWorkspaceMembers: () => request<{ members: Array<{ userId: string; username: string; displayName: string; email: string; role: 'owner' | 'admin' | 'member'; joinedAt: string }>; invites: Array<{ id: string; workspaceId: string; email: string; role: 'admin' | 'member'; invitedBy: string; createdAt: string; expiresAt: string; acceptedAt: string | null }> }>('/api/business/workspace/members'),
+  inviteBusinessMember: (email: string, role: 'admin' | 'member') => request<{ invite: { id: string; email: string; role: 'admin' | 'member'; expiresAt: string }; token: string }>('/api/business/workspace/invites', { method: 'POST', body: JSON.stringify({ email, role }) }),
+  acceptBusinessInvite: (token: string) => request<{ workspace: { id: string; name: string }; membership: { workspaceId: string; userId: string; role: 'admin'|'member'; joinedAt: string } }>('/api/business/workspace/invites/accept', { method: 'POST', body: JSON.stringify({ token }) }),
+  updateBusinessMemberRole: (userId: string, role: 'admin' | 'member') => request<{ member: unknown }>(`/api/business/workspace/members/${encodeURIComponent(userId)}`, { method: 'PATCH', body: JSON.stringify({ role }) }),
+  removeBusinessMember: (userId: string) => request<{ ok: boolean }>(`/api/business/workspace/members/${encodeURIComponent(userId)}`, { method: 'DELETE' }),
+
+  getBusinessOrders: () => request<{ orders: Array<{ id: string; siteSlug: string; customer: { name: string; email: string; phone: string; address: string; note: string }; items: Array<{ productName: string; quantity: number; priceLabel: string }>; status: 'pending'|'confirmed'|'processing'|'shipped'|'completed'|'cancelled'; createdAt: string; updatedAt: string }> }>('/api/business/orders'),
+  updateBusinessOrderStatus: (orderId: string, status: 'pending'|'confirmed'|'processing'|'shipped'|'completed'|'cancelled') => request<{ order: { id: string; status: string; updatedAt: string } }>(`/api/business/orders/${encodeURIComponent(orderId)}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  submitPublicBusinessOrder: (slug: string, payload: { customer: { name: string; email: string; phone?: string; address: string; note?: string }; items: Array<{ productIndex: number; quantity: number }> }) => request<{ ok: boolean; orderId: string; reference: string }>(`/api/public/sites/${encodeURIComponent(slug)}/orders`, { method: 'POST', body: JSON.stringify(payload) }),
+
+  getBusinessWebsiteDraft: (projectId?: string) => request<{ draft: Record<string, unknown> | null; updatedAt: string | null; publishedUrl: string | null; publishedAt: string | null; needsRepublish: boolean }>('/api/business/website/draft' + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : '')),
+  updateBusinessProductStock: (productIndex: number, stock: number | null, projectId?: string) => request<{ product: { name: string; stock: number | null }; updatedAt: string; publishedStockUpdated: boolean }>(`/api/business/website/products/${productIndex}/stock`, { method: 'PATCH', body: JSON.stringify({ stock, projectId }) }),
+  publishBusinessWebsite: (draft: Record<string, unknown>, projectId?: string) => request<{ ok: boolean; slug: string; url: string; publishedAt: string }>('/api/business/website/publish', { method: 'POST', body: JSON.stringify({ draft, projectId }) }),
+  saveBusinessWebsiteDraft: (draft: Record<string, unknown>, projectId?: string) => request<{ ok: boolean; updatedAt: string }>('/api/business/website/draft', {
+    method: 'PUT',
+    body: JSON.stringify({ draft, projectId }),
+  }),
+
+  generateBusinessWebsiteCopy: (brief: { brand: string; category: string; audience: string; offer: string; currentHeadline?: string; currentDescription?: string; editInstruction?: string; userPrompt?: string; currentDraft?: Record<string, unknown>; conversationHistory?: Array<{ role: 'user' | 'assistant'; content: string }> }) =>
+    request<{ copy: { brand: string; category: string; audience: string; offer: string; message: string; heroLayout: 'split' | 'centered' | 'image-first'; heroImagePosition?: 'center' | 'top' | 'bottom'; showAbout?: boolean; showContact?: boolean; seoTitle?: string; seoDescription?: string; changedFields: string[]; headline: string; description: string; cta: string; aboutHeadline: string; aboutDescription: string; productSectionHeadline: string; accent: string; animation: 'fade' | 'float' | 'stagger'; valueHeadline: string; valueDescription: string; closingHeadline: string; closingDescription: string; sections: Array<{ eyebrow: string; title: string; body: string; style?: 'editorial' | 'highlight' | 'minimal' }> }; provider: 'gemini' }>('/api/business/website/generate', {
+      method: 'POST',
+      body: JSON.stringify({ brief }),
+    }),
+
+  generateBusinessAdCopy: (brief: { businessName: string; product: string; audience: string; offer: string; goal: 'sales' | 'traffic' | 'awareness'; platform: string; tone: string }) =>
+    request<{ copy: { headline: string; body: string; cta: string; hashtags: string[]; creativeDirection: string }; provider: 'gemini' }>('/api/business/ads/copy/generate', {
+      method: 'POST',
+      body: JSON.stringify({ brief }),
+      signal: AbortSignal.timeout(90_000),
+    }),
+
+  getBusinessMarketingDraft: (projectId?: string) =>
+    request<{ draft: Record<string, unknown> | null; updatedAt: string | null }>('/api/business/marketing/draft' + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : '')),
+
+  saveBusinessMarketingDraft: (draft: Record<string, unknown>, projectId?: string) =>
+    request<{ ok: boolean; updatedAt: string }>('/api/business/marketing/draft', {
+      method: 'PUT',
+      body: JSON.stringify({ draft, projectId }),
+    }),
+
+  generateBusinessAdImage: (payload: { prompt: string; aspectRatio: '1:1' | '4:5' | '9:16' | '16:9'; confirmCost: true; imageDataUrl?: string; inspirationUrl?: string }) =>
+    request<{ imageDataUrl: string; mimeType: string; model: string }>('/api/business/ads/image/generate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(100_000),
+    }),
+
+  generateBusinessAdVideo: (payload: { prompt: string; duration: number; aspectRatio: '9:16' | '16:9'; confirmCost: true; imageDataUrl?: string; inspirationUrl?: string }) =>
+    request<{ videoData: string; mimeType: 'video/mp4'; model: string }>('/api/business/ads/video/generate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(180_000),
+    }),
+
+  getBusinessAIHistory: (projectId?: string) =>
+    request<{ messages: Array<{ role: 'user' | 'model'; content: string }> }>('/api/business/ai/history' + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : '')),
+
+  clearBusinessAIHistory: (projectId?: string) =>
+    request<{ ok: boolean }>('/api/business/ai/history' + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''), { method: 'DELETE' }),
+
+  getBusinessAINextStep: (projectId?: string) =>
+    request<{ recommendation: string; provider: 'gemini'; generatedAt: string }>('/api/business/ai/next-step', {
+      method: 'POST',
+      body: JSON.stringify({ projectId }),
+      signal: AbortSignal.timeout(90_000),
+    }),
+
+  chatWithBusinessAI: (messages: Array<{ role: 'user' | 'model'; content: string }>, projectId?: string) =>
+    request<{ reply: string; provider: 'gemini' }>('/api/business/ai/chat', {
+      method: 'POST',
+      body: JSON.stringify({ messages, projectId }),
+      // Prevent a stalled upstream AI request from leaving the chat waiting forever.
+      signal: AbortSignal.timeout(90_000),
+    }),
+
+  diagnoseBusinessAI: () =>
+    request<{ ok: boolean; configured?: boolean; provider?: string; model?: string; code?: string; providerStatus?: number | null; error?: string; detail?: string; message?: string }>('/api/business/ai/diagnostics', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }),
+
+  getBusinessIntegrations: (projectId?: string) => request<{ integrations: Array<{ provider: 'shopify' | 'woocommerce'; projectId: string | null; storeUrl: string; connectedAt: string; lastTestedAt: string | null; lastSyncedAt: string | null; lastSyncCount: number }>; encryptionConfigured: boolean }>('/api/business/integrations' + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : '')),
+  connectBusinessStore: (provider: 'shopify' | 'woocommerce', payload: { storeUrl: string; projectId?: string; accessToken?: string; consumerKey?: string; consumerSecret?: string }) =>
+    request<{ integration: { provider: 'shopify' | 'woocommerce'; projectId: string | null; storeUrl: string; connectedAt: string; lastTestedAt: string | null; lastSyncedAt: string | null; lastSyncCount: number } }>(`/api/business/integrations/${provider}/connect`, { method: 'POST', body: JSON.stringify(payload) }),
+  syncBusinessStore: (provider: 'shopify' | 'woocommerce', projectId?: string) =>
+    request<{ imported: number; importedAt: string; source: string }>(`/api/business/integrations/${provider}/sync`, { method: 'POST', body: JSON.stringify({ projectId }) }),
+  disconnectBusinessStore: (provider: 'shopify' | 'woocommerce', projectId?: string) =>
+    request<{ ok: boolean }>(`/api/business/integrations/${provider}` + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''), { method: 'DELETE' }),
+
+  exportBusinessWorkspaceBackup: () => request<Record<string, unknown>>('/api/business/backup'),
+
+  getBusinessSales: (projectId?: string) => request<{ dataset: { workspaceId: string; importedBy: string; filename: string; importedAt: string; rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string; cost?: number; expenses?: number }> } | null }>('/api/business/sales' + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : '')),
+
+  getBusinessAutomation: (projectId?: string) => request<{ automation: { workspaceId: string; weeklySummaryEnabled: boolean; updatedAt: string; actionDecisions?: Record<string, { status: 'approved' | 'dismissed'; decidedBy: string; decidedAt: string }>; lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number; actions?: Array<{ id: string; title: string; evidence: string; recommendation: string; confidence: 'low' | 'medium' | 'high' }> } } }>( '/api/business/automations' + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : '') ),
+
+  setBusinessActionDecision: (actionId: string, status: 'approved' | 'dismissed', projectId?: string) => request<{ decision: { status: 'approved' | 'dismissed'; decidedBy: string; decidedAt: string } }>(`/api/business/actions/${encodeURIComponent(actionId)}/decision`, { method: 'PATCH', body: JSON.stringify({ status, projectId }) }),
+
+  updateBusinessAutomation: (weeklySummaryEnabled: boolean, projectId?: string) => request<{ automation: { workspaceId: string; weeklySummaryEnabled: boolean; updatedAt: string; lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number; actions?: Array<{ id: string; title: string; evidence: string; recommendation: string; confidence: 'low' | 'medium' | 'high' }> } } }>('/api/business/automations', {
+    method: 'PATCH',
+    body: JSON.stringify({ weeklySummaryEnabled, projectId }),
+  }),
+
+  runBusinessAutomation: (projectId?: string) => request<{ report: { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number }; source: 'workspace-sales' | 'no-sales-data' }>('/api/business/automations/run', { method: 'POST', body: JSON.stringify({ projectId }) }),
+
+  importBusinessSales: (csv: string, filename: string, projectId?: string) => request<{ dataset: { workspaceId: string; importedBy: string; filename: string; importedAt: string; rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string; cost?: number; expenses?: number }> }; metrics: { currency: string; revenue: number; orders: number; averageOrderValue: number } }>('/api/business/sales/import', {
+    method: 'POST',
+    body: JSON.stringify({ csv, filename, projectId }),
+  }),
+
+
+
   // Discovery & Pulse
   discover: (q?: string, category?: string) => {
     const params = new URLSearchParams();

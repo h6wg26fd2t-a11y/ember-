@@ -316,4 +316,138 @@ describe('Authentication & Session API', () => {
       .send({ email: 'profile@ember.test', password: 'NewPassword999!' })
       .expect(200);
   });
+  it('creates an isolated business workspace for each account and permits owner updates', async () => {
+    const first = await ctx.registerUser({ email: 'owner@business.test', username: 'ownerbiz' });
+    const firstWorkspace = await request(ctx.app).get('/api/business/workspace')
+      .set('Authorization', `Bearer ${first.token}`).expect(200);
+    expect(firstWorkspace.body.workspace.id).toMatch(/^bws_/);
+    expect(firstWorkspace.body.workspace.ownerId).toBe(first.user.id);
+    expect(firstWorkspace.body.membership).toMatchObject({ userId: first.user.id, role: 'owner' });
+    const renamed = await request(ctx.app).patch('/api/business/workspace')
+      .set('Authorization', `Bearer ${first.token}`).send({ name: 'Northstar Commerce' }).expect(200);
+    expect(renamed.body.workspace.name).toBe('Northstar Commerce');
+    const second = await ctx.registerUser({ email: 'other@business.test', username: 'otherbiz' });
+    const secondWorkspace = await request(ctx.app).get('/api/business/workspace')
+      .set('Authorization', `Bearer ${second.token}`).expect(200);
+    expect(secondWorkspace.body.workspace.id).not.toBe(firstWorkspace.body.workspace.id);
+    expect(secondWorkspace.body.workspace.ownerId).toBe(second.user.id);
+    expect(secondWorkspace.body.workspace.name).not.toBe('Northstar Commerce');
+  });
+
+  it('requires authentication and validates workspace names without accepting client ownership', async () => {
+    await request(ctx.app).get('/api/business/workspace').expect(401);
+    const account = await ctx.registerUser({ email: 'secure@business.test', username: 'securebiz' });
+    await request(ctx.app).patch('/api/business/workspace').set('Authorization', `Bearer ${account.token}`)
+      .send({ name: 'x', ownerId: 'attacker' }).expect(400);
+    const current = await request(ctx.app).get('/api/business/workspace')
+      .set('Authorization', `Bearer ${account.token}`).expect(200);
+    expect(current.body.workspace.ownerId).toBe(account.user.id);
+  });
+
+  it('creates secure team invitations, enforces email matching, and accepts each invitation once', async () => {
+    const owner = await ctx.registerUser({ email: 'team-owner@business.test', username: 'teamowner' });
+    const ownerWorkspace = await request(ctx.app).get('/api/business/workspace').set('Authorization', `Bearer ${owner.token}`).expect(200);
+    const invite = await request(ctx.app).post('/api/business/workspace/invites').set('Authorization', `Bearer ${owner.token}`).send({ email: 'new-member@business.test', role: 'member' }).expect(201);
+    const outsider = await ctx.registerUser({ email: 'outsider@business.test', username: 'outsider' });
+    await request(ctx.app).post('/api/business/workspace/invites/accept').set('Authorization', `Bearer ${outsider.token}`).send({ token: invite.body.token }).expect(403);
+    const member = await ctx.registerUser({ email: 'new-member@business.test', username: 'newmember' });
+    const personalWorkspace = await request(ctx.app).get('/api/business/workspace').set('Authorization', `Bearer ${member.token}`).expect(200);
+    expect(personalWorkspace.body.workspace.id).not.toBe(ownerWorkspace.body.workspace.id);
+    const accepted = await request(ctx.app).post('/api/business/workspace/invites/accept').set('Authorization', `Bearer ${member.token}`).send({ token: invite.body.token }).expect(201);
+    expect(accepted.body.membership.role).toBe('member');
+    const active = await request(ctx.app).get('/api/business/workspace').set('Authorization', `Bearer ${member.token}`).expect(200);
+    expect(active.body.workspace.id).toBe(ownerWorkspace.body.workspace.id);
+    await request(ctx.app).post('/api/business/workspace/invites/accept').set('Authorization', `Bearer ${member.token}`).send({ token: invite.body.token }).expect(404);
+    const members = await request(ctx.app).get('/api/business/workspace/members').set('Authorization', `Bearer ${owner.token}`).expect(200);
+    expect(members.body.members.map((item: any) => item.email)).toContain('new-member@business.test');
+    expect(JSON.stringify(members.body)).not.toContain(invite.body.token);
+  });
+
+  it('enforces owner/admin permissions for invitations, role changes and member removal', async () => {
+    const owner = await ctx.registerUser({ email: 'roles-owner@business.test', username: 'rolesowner' });
+    const adminInvite = await request(ctx.app).post('/api/business/workspace/invites').set('Authorization', `Bearer ${owner.token}`).send({ email: 'roles-admin@business.test', role: 'admin' }).expect(201);
+    const admin = await ctx.registerUser({ email: 'roles-admin@business.test', username: 'rolesadmin' });
+    await request(ctx.app).post('/api/business/workspace/invites/accept').set('Authorization', `Bearer ${admin.token}`).send({ token: adminInvite.body.token }).expect(201);
+    const memberInvite = await request(ctx.app).post('/api/business/workspace/invites').set('Authorization', `Bearer ${admin.token}`).send({ email: 'roles-member@business.test', role: 'member' }).expect(201);
+    await request(ctx.app).post('/api/business/workspace/invites').set('Authorization', `Bearer ${admin.token}`).send({ email: 'roles-admin2@business.test', role: 'admin' }).expect(403);
+    const member = await ctx.registerUser({ email: 'roles-member@business.test', username: 'rolesmember' });
+    await request(ctx.app).post('/api/business/workspace/invites/accept').set('Authorization', `Bearer ${member.token}`).send({ token: memberInvite.body.token }).expect(201);
+    await request(ctx.app).patch(`/api/business/workspace/members/${member.user.id}`).set('Authorization', `Bearer ${admin.token}`).send({ role: 'admin' }).expect(403);
+    await request(ctx.app).patch(`/api/business/workspace/members/${member.user.id}`).set('Authorization', `Bearer ${owner.token}`).send({ role: 'admin' }).expect(200);
+    await request(ctx.app).delete(`/api/business/workspace/members/${member.user.id}`).set('Authorization', `Bearer ${admin.token}`).expect(403);
+    await request(ctx.app).delete(`/api/business/workspace/members/${member.user.id}`).set('Authorization', `Bearer ${owner.token}`).expect(200);
+  });
+
+  it('imports valid sales into the authenticated workspace and keeps datasets isolated', async () => {
+    const first = await ctx.registerUser({ email: 'sales-owner@business.test', username: 'salesowner' });
+    const csv = 'order_id,date,total,currency,product\nA-1,2026-12-01,29.90,EUR,Shirt\nA-2,2026-12-02,40,EUR,Shoes';
+    await request(ctx.app).post('/api/business/sales/import').send({ csv, filename: 'orders.csv' }).expect(401);
+    const imported = await request(ctx.app).post('/api/business/sales/import')
+      .set('Authorization', `Bearer ${first.token}`).send({ csv, filename: 'orders.csv' }).expect(201);
+    expect(imported.body.metrics).toMatchObject({ currency: 'EUR', revenue: 69.9, orders: 2, averageOrderValue: 34.95 });
+    expect(imported.body.dataset.workspaceId).toBeTruthy();
+    expect(imported.body.dataset.rows).toHaveLength(2);
+    const fetched = await request(ctx.app).get('/api/business/sales')
+      .set('Authorization', `Bearer ${first.token}`).expect(200);
+    expect(fetched.body.dataset.filename).toBe('orders.csv');
+    expect(fetched.body.dataset.rows[0].product).toBe('Shirt');
+
+    const second = await ctx.registerUser({ email: 'sales-other@business.test', username: 'salesother' });
+    const other = await request(ctx.app).get('/api/business/sales')
+      .set('Authorization', `Bearer ${second.token}`).expect(200);
+    expect(other.body.dataset).toBeNull();
+  });
+
+  it('rejects invalid, duplicate, mixed-currency, and oversized sales imports without replacing saved data', async () => {
+    const account = await ctx.registerUser({ email: 'sales-validation@business.test', username: 'salesvalid' });
+    const auth = { Authorization: `Bearer ${account.token}` };
+    const valid = 'order_id,date,total,currency\nA-1,2026-12-01,10,EUR';
+    await request(ctx.app).post('/api/business/sales/import').set(auth).send({ csv: valid, filename: 'orders.csv' }).expect(201);
+    await request(ctx.app).post('/api/business/sales/import').set(auth)
+      .send({ csv: 'order_id,date,total\nA-1,not-a-date,-4', filename: 'bad.csv' }).expect(400);
+    await request(ctx.app).post('/api/business/sales/import').set(auth)
+      .send({ csv: 'order_id,date,total\nA-1,2026-12-01,10\nA-1,2026-12-02,12', filename: 'dupes.csv' }).expect(400);
+    await request(ctx.app).post('/api/business/sales/import').set(auth)
+      .send({ csv: 'order_id,date,total,currency\nA-1,2026-12-01,10,EUR\nA-2,2026-12-02,10,USD', filename: 'mixed.csv' }).expect(400);
+    await request(ctx.app).post('/api/business/sales/import').set(auth)
+      .send({ csv: 'x'.repeat(5 * 1024 * 1024 + 1), filename: 'large.csv' }).expect(400);
+    const fetched = await request(ctx.app).get('/api/business/sales').set(auth).expect(200);
+    expect(fetched.body.dataset.filename).toBe('orders.csv');
+    expect(fetched.body.dataset.rows).toHaveLength(1);
+    await request(ctx.app).post('/api/business/sales/import').set(auth)
+      .send({ csv: valid, filename: '../orders.txt' }).expect(400);
+  });
+
+
+  it('persists weekly business automation settings and runs an isolated seven-day sales summary', async () => {
+    const first = await ctx.registerUser({ email: 'automation-owner@business.test', username: 'automationowner' });
+    const auth = { Authorization: `Bearer ${first.token}` };
+    await request(ctx.app).get('/api/business/automations').expect(401);
+    const initial = await request(ctx.app).get('/api/business/automations').set(auth).expect(200);
+    expect(initial.body.automation.weeklySummaryEnabled).toBe(false);
+    await request(ctx.app).post('/api/business/automations/run').set(auth).expect(409);
+    const today = new Date();
+    const day = (offset: number) => { const d = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + offset)); return d.toISOString().slice(0, 10); };
+    const csv = `order_id,date,total,currency,product\nA-1,${day(-1)},29.90,EUR,Shirt\nA-2,${day(-2)},40,EUR,Shoes\nA-3,${day(-12)},100,EUR,Old item`;
+    await request(ctx.app).post('/api/business/sales/import').set(auth).send({ csv, filename: 'weekly.csv' }).expect(201);
+    await request(ctx.app).patch('/api/business/automations').set(auth).send({ weeklySummaryEnabled: true }).expect(200);
+    const run = await request(ctx.app).post('/api/business/automations/run').set(auth).expect(200);
+    expect(run.body.report).toMatchObject({ revenue: 69.9, orders: 2, averageOrderValue: 34.95, topProduct: 'Shoes', topProductRevenue: 40 });
+    const persisted = await request(ctx.app).get('/api/business/automations').set(auth).expect(200);
+    expect(persisted.body.automation.weeklySummaryEnabled).toBe(true);
+    expect(persisted.body.automation.lastRun.orders).toBe(2);
+    const other = await ctx.registerUser({ email: 'automation-other@business.test', username: 'automationother' });
+    const isolated = await request(ctx.app).get('/api/business/automations').set({ Authorization: `Bearer ${other.token}` }).expect(200);
+    expect(isolated.body.automation.weeklySummaryEnabled).toBe(false);
+    expect(isolated.body.automation.lastRun).toBeNull();
+  });
+
+  it('validates automation settings and requires owner or admin to update them', async () => {
+    const account = await ctx.registerUser({ email: 'automation-validation@business.test', username: 'automationvalid' });
+    const auth = { Authorization: `Bearer ${account.token}` };
+    await request(ctx.app).patch('/api/business/automations').set(auth).send({ weeklySummaryEnabled: 'yes' }).expect(400);
+    const result = await request(ctx.app).patch('/api/business/automations').set(auth).send({ weeklySummaryEnabled: true }).expect(200);
+    expect(result.body.automation.weeklySummaryEnabled).toBe(true);
+  });
+
 });
