@@ -2079,6 +2079,54 @@ app.post('/api/business/website/generate', requireAuth, (req: AuthedRequest, res
     currentDescription: typeof brief.currentDescription === 'string' ? brief.currentDescription.trim().slice(0, 350) : '',
     editInstruction: typeof brief.editInstruction === 'string' ? brief.editInstruction.trim().slice(0, 1200) : '',
     userPrompt: typeof brief.userPrompt === 'string' ? brief.userPrompt.trim().slice(0, 1500) : '',
+    conversationHistory: Array.isArray(brief.conversationHistory) ? brief.conversationHistory.slice(-12).flatMap((item: unknown) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+      const message = item as Record<string, unknown>;
+      if ((message.role !== 'user' && message.role !== 'assistant') || typeof message.content !== 'string') return [];
+      const content = message.content.trim().slice(0, 900);
+      return content ? [{ role: message.role, content }] : [];
+    }) : [],
+    currentDraft: (() => {
+      const raw = brief.currentDraft && typeof brief.currentDraft === 'object' && !Array.isArray(brief.currentDraft)
+        ? brief.currentDraft as Record<string, unknown>
+        : {};
+      const result: Record<string, unknown> = {};
+      const limits: Record<string, number> = {
+        brand: 50, category: 70, audience: 160, offer: 180, headline: 100, description: 350,
+        cta: 35, aboutHeadline: 70, aboutDescription: 240, productSectionHeadline: 60,
+        valueHeadline: 65, valueDescription: 220, closingHeadline: 70, closingDescription: 180,
+        heroLayout: 20, heroImagePosition: 20, accent: 7, animation: 20, seoTitle: 60, seoDescription: 160,
+      };
+      for (const [field, max] of Object.entries(limits)) {
+        if (typeof raw[field] === 'string') result[field] = (raw[field] as string).trim().slice(0, max);
+      }
+      for (const field of ['showAbout', 'showContact']) {
+        if (typeof raw[field] === 'boolean') result[field] = raw[field];
+      }
+      if (Array.isArray(raw.products)) {
+        result.products = raw.products.slice(0, 8).flatMap((item: unknown) => {
+          if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+          const product = item as Record<string, unknown>;
+          return [{
+            name: typeof product.name === 'string' ? product.name.trim().slice(0, 100) : '',
+            description: typeof product.description === 'string' ? product.description.trim().slice(0, 160) : '',
+          }];
+        });
+      }
+      if (Array.isArray(raw.generatedSections)) {
+        result.generatedSections = raw.generatedSections.slice(0, 2).flatMap((item: unknown) => {
+          if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+          const section = item as Record<string, unknown>;
+          return [{
+            eyebrow: typeof section.eyebrow === 'string' ? section.eyebrow.trim().slice(0, 24) : '',
+            title: typeof section.title === 'string' ? section.title.trim().slice(0, 70) : '',
+            body: typeof section.body === 'string' ? section.body.trim().slice(0, 260) : '',
+            style: typeof section.style === 'string' ? section.style.slice(0, 20) : '',
+          }];
+        });
+      }
+      return result;
+    })(),
   };
   if (!bounded.brand || !bounded.category || !bounded.offer) {
     return res.status(400).json({ error: 'Preenche a marca, o tipo de negócio e a oferta antes de gerar.' });
