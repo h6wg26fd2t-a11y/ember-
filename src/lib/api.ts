@@ -229,6 +229,8 @@ export const api = {
 
   decideBusinessAIRecommendation: (recommendationId: string, status: 'approved' | 'dismissed', projectId?: string) => request<{ recommendation: BusinessAIRecommendation; executed: false }>(`/api/business/ai/recommendation/${encodeURIComponent(recommendationId)}/decision`, { method: 'PATCH', body: JSON.stringify({ status, projectId }) }),
 
+  markBusinessAIRecommendationPrepared: (recommendationId: string, projectId?: string) => request<{ recommendation: BusinessAIRecommendation }>(`/api/business/ai/recommendation/${encodeURIComponent(recommendationId)}/prepared`, { method: 'PATCH', body: JSON.stringify({ projectId }) }),
+
   setBusinessActionDecision: (actionId: string, status: 'approved' | 'dismissed', projectId?: string) => request<{ decision: { status: 'approved' | 'dismissed'; decidedBy: string; decidedAt: string } }>(`/api/business/actions/${encodeURIComponent(actionId)}/decision`, { method: 'PATCH', body: JSON.stringify({ status, projectId }) }),
 
   updateBusinessAutomation: (weeklySummaryEnabled: boolean, projectId?: string) => request<{ automation: { workspaceId: string; weeklySummaryEnabled: boolean; updatedAt: string; lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number; actions?: Array<{ id: string; title: string; evidence: string; recommendation: string; confidence: 'low' | 'medium' | 'high' }> } } }>('/api/business/automations', {
