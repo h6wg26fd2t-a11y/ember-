@@ -3029,7 +3029,7 @@ app.patch('/api/business/website/products/:productIndex/stock', requireAuth, (re
   if (!Number.isInteger(productIndex) || productIndex < 0 || productIndex > 7) {
     return res.status(400).json({ error: 'Índice de produto inválido.' });
   }
-  if (stockValue !== null && (!Number.isInteger(stockValue) || stockValue < 0 || stockValue > 1000000)) {
+  if (stockValue !== null && (typeof stockValue !== 'number' || !Number.isInteger(stockValue) || stockValue < 0 || stockValue > 1000000)) {
     return res.status(400).json({ error: 'O stock tem de ser um número inteiro entre 0 e 1 000 000, ou vazio para desativar o controlo.' });
   }
   const previousDraft = record.draft;
