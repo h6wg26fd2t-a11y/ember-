@@ -3015,6 +3015,71 @@ app.put('/api/business/website/draft', requireAuth, (req: AuthedRequest, res) =>
   return res.json({ ok: true, updatedAt });
 });
 
+app.patch('/api/business/website/products/:productIndex/stock', requireAuth, (req: AuthedRequest, res) => {
+  const { workspace, membership } = getBusinessWorkspaceForUser(req.user!);
+  if (!membership || !['owner', 'admin'].includes(membership.role)) {
+    return res.status(403).json({ error: 'Só o proprietário ou um administrador pode atualizar o stock.' });
+  }
+  const resolved = resolveBusinessProject(workspace.id, req.body?.projectId);
+  if (resolved.invalid) return res.status(404).json({ error: 'Projeto não encontrado.' });
+  const record = getProjectWebsiteDraft(workspace.id, resolved.project?.id ?? null);
+  if (!record) return res.status(404).json({ error: 'Ainda não existe um catálogo guardado neste projeto.' });
+  const productIndex = Number(req.params.productIndex);
+  const stockValue = req.body?.stock;
+  if (!Number.isInteger(productIndex) || productIndex < 0 || productIndex > 7) {
+    return res.status(400).json({ error: 'Índice de produto inválido.' });
+  }
+  if (stockValue !== null && (!Number.isInteger(stockValue) || stockValue < 0 || stockValue > 1000000)) {
+    return res.status(400).json({ error: 'O stock tem de ser um número inteiro entre 0 e 1 000 000, ou vazio para desativar o controlo.' });
+  }
+  const previousDraft = record.draft;
+  const draftProducts = Array.isArray(previousDraft.products) ? previousDraft.products : [];
+  if (productIndex >= draftProducts.length) return res.status(404).json({ error: 'Produto não encontrado.' });
+  const rawProduct = draftProducts[productIndex];
+  if (!rawProduct || typeof rawProduct !== 'object' || Array.isArray(rawProduct)) return res.status(400).json({ error: 'O produto guardado é inválido.' });
+  const product = { ...(rawProduct as Record<string, unknown>) };
+  const productName = String(product.name || '').trim();
+  if (!productName) return res.status(400).json({ error: 'O produto não tem um nome válido.' });
+  if (stockValue === null) delete product.stock;
+  else product.stock = stockValue;
+  const updatedAt = new Date().toISOString();
+  record.draft = {
+    ...previousDraft,
+    products: draftProducts.map((item, index) => index === productIndex ? product : item),
+  };
+  record.updatedBy = req.user!.id;
+  record.updatedAt = updatedAt;
+
+  let publishedStockUpdated = false;
+  if (record.publishedSlug && record.publishedHtml) {
+    const currentPublishedDraft = record.publishedDraft && typeof record.publishedDraft === 'object'
+      ? record.publishedDraft
+      : previousDraft;
+    const publishedProducts = Array.isArray(currentPublishedDraft.products) ? currentPublishedDraft.products : [];
+    const publishedIndex = publishedProducts[productIndex] && typeof publishedProducts[productIndex] === 'object'
+      && String((publishedProducts[productIndex] as Record<string, unknown>).name || '').trim() === productName
+      ? productIndex
+      : publishedProducts.findIndex((item) => item && typeof item === 'object' && !Array.isArray(item)
+        && String((item as Record<string, unknown>).name || '').trim() === productName);
+    if (publishedIndex >= 0) {
+      const publishedProduct = { ...(publishedProducts[publishedIndex] as Record<string, unknown>) };
+      if (stockValue === null) delete publishedProduct.stock;
+      else publishedProduct.stock = stockValue;
+      const nextPublishedDraft = {
+        ...currentPublishedDraft,
+        products: publishedProducts.map((item, index) => index === publishedIndex ? publishedProduct : item),
+      };
+      record.publishedDraft = nextPublishedDraft;
+      record.publishedHtml = renderPublishedBusinessWebsite(nextPublishedDraft, record.publishedSlug);
+      record.publishedAt = updatedAt;
+      publishedStockUpdated = true;
+    }
+  }
+  store.scheduleSave();
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ product: { name: productName, stock: stockValue }, updatedAt, publishedStockUpdated });
+});
+
 // ========================
 // EMBER BUSINESS AUTOMATIONS
 // ========================
