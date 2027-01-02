@@ -1890,6 +1890,113 @@ app.delete('/api/business/ai/history', requireAuth, (req: AuthedRequest, res) =>
   return res.json({ ok: true });
 });
 
+const businessNextStepLimiter = limiters.create({ max: 6, windowMs: 10 * 60_000 });
+app.post('/api/business/ai/next-step', requireAuth, async (req: AuthedRequest, res) => {
+  const access = getBusinessWorkspaceForUser(req.user!);
+  if (!access?.workspace) return res.status(404).json({ error: 'Business workspace not found.' });
+  const limit = businessNextStepLimiter.check('business-next-step:' + req.user!.id);
+  setRateLimitHeaders(res, limit);
+  if (!limit.allowed) return res.status(429).json({ error: 'A EMBER já atualizou a prioridade recentemente. Aguarda alguns minutos.' });
+
+  const workspace = access.workspace;
+  const projects = store.db.businessProjects.filter((item) => item.workspaceId === workspace.id);
+  const requestedProjectId = typeof req.body?.projectId === 'string' ? req.body.projectId.trim() : '';
+  if (requestedProjectId && !projects.some((item) => item.id === requestedProjectId)) {
+    return res.status(404).json({ error: 'Business project not found.' });
+  }
+  const project = requestedProjectId
+    ? projects.find((item) => item.id === requestedProjectId)
+    : projects[projects.length - 1];
+  const projectId = project?.id ?? null;
+  const goal = project
+    ? store.db.businessGoals.find((item) => item.workspaceId === workspace.id && item.projectId === project.id)
+    : undefined;
+  const dataset = getProjectSales(workspace.id, projectId);
+  const rows = dataset?.rows ?? [];
+  const websiteRecord = getProjectWebsiteDraft(workspace.id, projectId);
+  const websiteDraft = websiteRecord?.draft ?? {};
+  const websiteOrders = store.db.businessOrders.filter((order) =>
+    order.workspaceId === workspace.id && (!websiteRecord?.publishedSlug || order.siteSlug === websiteRecord.publishedSlug)
+  );
+  const salesContext = buildBusinessAICommerceContext(
+    rows.map((row) => ({
+      orderId: row.orderId,
+      date: row.date,
+      total: Number(row.total || 0),
+      currency: row.currency || 'EUR',
+      product: row.product,
+      cost: row.cost,
+      expenses: row.expenses,
+    })),
+    websiteOrders.map((order) => order.status)
+  );
+  const readText = (value: unknown, max = 180): string =>
+    typeof value === 'string' || typeof value === 'number' ? String(value).trim().slice(0, max) : '';
+  const websiteProducts = Array.isArray(websiteDraft.products)
+    ? websiteDraft.products.slice(0, 30).map((raw) => {
+        const item = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+        return {
+          name: readText(item.name ?? item.title, 100),
+          description: readText(item.description, 240),
+          price: readText(item.price ?? item.priceLabel, 40),
+          category: readText(item.category, 80),
+        };
+      }).filter((item) => item.name)
+    : [];
+
+  try {
+    const recommendation = await replyAsBusinessAI({
+      messages: [{
+        role: 'user',
+        content: [
+          'Analisa o estado atual deste projeto e escolhe o próximo passo mais importante que devo executar agora.',
+          'Responde em português europeu e de forma curta, específica e útil.',
+          'Usa exatamente esta estrutura: “PRIORIDADE AGORA”, “PORQUÊ”, “FAZ AGORA” (até 3 passos numerados) e “COMO MEDIR”.',
+          'Se o website ainda não estiver pronto ou publicado, dá prioridade ao que falta para o tornar credível e pronto a receber clientes.',
+          'Se o website estiver publicado mas não houver vendas reais, escolhe um teste pequeno para conseguir as primeiras visitas ou vendas.',
+          'Se houver vendas, usa os dados para escolher uma oportunidade concreta de conversão, retenção ou rentabilidade.',
+          'Se faltarem dados, diz claramente o que falta e escolhe uma ação que possa ser feita sem inventar resultados.',
+          'Não afirmes que executaste qualquer ação. Não recomendes anúncios pagos sem orçamento confirmado.',
+        ].join('\n'),
+      }],
+      business: {
+        name: workspace.name,
+        projectName: project?.name || '',
+        projectType: project?.type || '',
+        description: project?.description || '',
+        goal: goal ? goal.title + ' — ' + goal.target + ' ' + goal.currency : '',
+      },
+      website: {
+        draftExists: Boolean(websiteRecord?.draft),
+        published: Boolean(websiteRecord?.publishedHtml),
+        headline: readText(websiteDraft.headline, 100),
+        productCount: websiteProducts.length,
+        products: websiteProducts,
+        customerSupportEnabled: websiteDraft.supportEnabled !== false,
+      },
+      sales: salesContext,
+      recommendations: generateWeeklyActions(rows),
+      workspaceContext: {
+        project: { name: project?.name || '', type: project?.type || '', description: project?.description || '' },
+        websiteOrders: { total: websiteOrders.length, statuses: websiteOrders.reduce<Record<string, number>>((counts, order) => {
+          counts[order.status] = (counts[order.status] || 0) + 1;
+          return counts;
+        }, {}) },
+      },
+    });
+    return res.json({ recommendation, provider: 'gemini', generatedAt: new Date().toISOString() });
+  } catch (error: unknown) {
+    const code = error instanceof Error ? error.message : '';
+    const record = error && typeof error === 'object' ? error as { status?: unknown; code?: unknown } : {};
+    const status = Number(record.status ?? record.code ?? 0) || 0;
+    console.error('[EMBER AI] Next-step recommendation failed', { code: code.slice(0, 80), status });
+    if (code === 'AI_NOT_CONFIGURED') return res.status(503).json({ error: 'A EMBER AI ainda não está configurada neste servidor.' });
+    if (code === 'AI_INVALID_RESPONSE') return res.status(502).json({ error: 'A EMBER AI devolveu uma recomendação inválida. Tenta novamente.' });
+    if (status === 429) return res.status(503).json({ error: 'O Gemini atingiu o limite de utilização. Tenta novamente mais tarde.' });
+    return res.status(502).json({ error: 'Não foi possível gerar a recomendação da EMBER agora. Podes tentar novamente.' });
+  }
+});
+
 const businessChatLimiter = limiters.create({ max: 20, windowMs: 60_000 });
 app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
   const access = getBusinessWorkspaceForUser(req.user!);
