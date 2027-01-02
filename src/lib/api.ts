@@ -144,6 +144,22 @@ export const api = {
       body: JSON.stringify({ brief }),
     }),
 
+  generateBusinessAdCopy: (brief: { businessName: string; product: string; audience: string; offer: string; goal: 'sales' | 'traffic' | 'awareness'; platform: string; tone: string }) =>
+    request<{ copy: { headline: string; body: string; cta: string; hashtags: string[]; creativeDirection: string }; provider: 'gemini' }>('/api/business/ads/copy/generate', {
+      method: 'POST',
+      body: JSON.stringify({ brief }),
+      signal: AbortSignal.timeout(90_000),
+    }),
+
+  getBusinessMarketingDraft: (projectId?: string) =>
+    request<{ draft: Record<string, unknown> | null; updatedAt: string | null }>('/api/business/marketing/draft' + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : '')),
+
+  saveBusinessMarketingDraft: (draft: Record<string, unknown>, projectId?: string) =>
+    request<{ ok: boolean; updatedAt: string }>('/api/business/marketing/draft', {
+      method: 'PUT',
+      body: JSON.stringify({ draft, projectId }),
+    }),
+
   generateBusinessAdImage: (payload: { prompt: string; aspectRatio: '1:1' | '4:5' | '9:16' | '16:9'; confirmCost: true; imageDataUrl?: string; inspirationUrl?: string }) =>
     request<{ imageDataUrl: string; mimeType: string; model: string }>('/api/business/ads/image/generate', {
       method: 'POST',
