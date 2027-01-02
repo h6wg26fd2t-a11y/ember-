@@ -46,3 +46,21 @@
 
 /* The growth demo note used a hard-coded amber. */
 .ember-business-shell main .ember-growth-demo-note { color: #89ab91; }
+
+/* EMBER AI: answers read as open text instead of boxed cards. */
+.ember-ai-panel .justify-start > div:last-child {
+  max-width: 100%;
+  padding: 4px 0;
+  border-color: transparent;
+  background: transparent;
+  font-size: 15px;
+  line-height: 1.75;
+}
+
+/* Dashboard: aligned figures, flatter surfaces. */
+.ember-overview { font-variant-numeric: tabular-nums; }
+.ember-overview-metrics > div { letter-spacing: -.01em; }
+.ember-business-shell main .rounded-xl,
+.ember-business-shell main .rounded-2xl,
+.ember-business-shell main .rounded-xl:hover,
+.ember-business-shell main .rounded-2xl:hover { box-shadow: none; }
