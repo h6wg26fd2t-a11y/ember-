@@ -44,6 +44,7 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
  const [chatPrompt,setChatPrompt]=useState('');
  const [chatMessages,setChatMessages]=useState<Array<{role:'user'|'assistant';content:string}>>([]);
  const [chatHistoryLoadedFor,setChatHistoryLoadedFor]=useState('');
+ const chatScrollRef=useRef<HTMLDivElement>(null);
  const [chatGenerating,setChatGenerating]=useState(false);
  const [preview,setPreview]=useState<'desktop'|'mobile'>('desktop'),[notice,setNotice]=useState(''),[generating,setGenerating]=useState(false),[editingSection,setEditingSection]=useState(false),[editingHero,setEditingHero]=useState(false),[heroInstruction,setHeroInstruction]=useState(''),[selectedSection,setSelectedSection]=useState(0),[editInstruction,setEditInstruction]=useState(''),[publishing,setPublishing]=useState(false),[publishedUrl,setPublishedUrl]=useState(''),[publishedNeedsRepublish,setPublishedNeedsRepublish]=useState(false);
  useEffect(()=>{
@@ -76,6 +77,7 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
  },[key,draftScope,workspaceId,projectId]);
  useEffect(()=>{setChatHistoryLoadedFor('');let saved:Array<{role:'user'|'assistant';content:string}>=[];try{const raw=JSON.parse(localStorage.getItem(chatHistoryKey)||'[]');if(Array.isArray(raw))saved=raw.filter((item)=>item&&(item.role==='user'||item.role==='assistant')&&typeof item.content==='string').slice(-30);}catch{/* Ignore invalid conversation history. */}setChatMessages(saved);setChatHistoryLoadedFor(chatHistoryKey);},[chatHistoryKey]);
  useEffect(()=>{if(chatHistoryLoadedFor!==chatHistoryKey)return;try{localStorage.setItem(chatHistoryKey,JSON.stringify(chatMessages.slice(-30)));}catch{/* The website draft is stored separately. */}},[chatMessages,chatHistoryKey,chatHistoryLoadedFor]);
+ useEffect(()=>{const element=chatScrollRef.current;if(element)element.scrollTop=element.scrollHeight;},[chatMessages,chatGenerating]);
  useEffect(()=>{
   if(draftLoadedFor!==draftScope)return;
   const serialized=JSON.stringify(draft);
@@ -165,7 +167,7 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
    <div><div className="flex items-center gap-2 text-sm font-medium text-neutral-100"><Sparkles size={16} className="text-[#8bb69a]"/> Cria o teu website com IA</div><p className="mt-1 text-[11px] leading-5 text-neutral-500">Descreve o site que imaginas. A EMBER constrói-o e podes continuar a pedir alterações.</p></div>
    <button type="button" onClick={()=>{setManualMode(value=>!value);setMobileStudioView(manualMode?'preview':'edit');}} className="rounded-lg border border-white/10 px-3 py-2 text-[10px] font-medium text-neutral-300 hover:bg-white/[.04]">{manualMode?'Fechar editor manual':'Editar manualmente'}</button>
   </div>
-  {chatMessages.length>0&&<div className="mt-4 max-h-56 space-y-3 overflow-y-auto rounded-xl border border-white/[.06] bg-black/20 p-3">{chatMessages.map((message,index)=><div key={index} className={message.role==='user'?'ml-6 rounded-xl bg-[#1c2921] px-3 py-2.5 text-[11px] leading-5 text-[#e2eee5]':'mr-5 rounded-xl bg-white/[.045] px-3 py-2.5 text-[11px] leading-5 text-neutral-300'}><div className="mb-1 text-[9px] font-semibold uppercase tracking-[.12em] text-neutral-500">{message.role==='user'?'Tu':'EMBER AI'}</div>{message.content}</div>)}</div>}
+  {chatMessages.length>0&&<div ref={chatScrollRef} className="mt-4 max-h-[42dvh] space-y-3 overflow-y-auto overscroll-contain rounded-xl border border-white/[.06] bg-black/20 p-3">{chatMessages.map((message,index)=><div key={index} className={message.role==='user'?'ml-6 rounded-xl bg-[#1c2921] px-3 py-2.5 text-[11px] leading-5 text-[#e2eee5]':'mr-5 rounded-xl bg-white/[.045] px-3 py-2.5 text-[11px] leading-5 text-neutral-300'}><div className="mb-1 text-[9px] font-semibold uppercase tracking-[.12em] text-neutral-500">{message.role==='user'?'Tu':'EMBER AI'}</div>{message.content}</div>)}</div>}
   <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-end">
    <textarea value={chatPrompt} onChange={event=>setChatPrompt(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();void sendWebsitePrompt();}}} maxLength={1500} rows={3} placeholder="Ex.: Quero uma loja de roupa minimalista, com tons bege e preto, aspeto premium e uma página inicial moderna…" className="min-h-[82px] flex-1 resize-y rounded-xl border border-white/10 bg-black/25 p-3 text-xs leading-5 text-white outline-none placeholder:text-neutral-600 focus:border-[#789b80]/50"/>
    <button type="button" onClick={sendWebsitePrompt} disabled={chatGenerating||!chatPrompt.trim()} className="flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#dce8df] px-4 py-3 text-xs font-semibold text-[#172019] disabled:opacity-40"><Sparkles size={14}/>{chatGenerating?'A construir…':'Criar / alterar site'}</button>
