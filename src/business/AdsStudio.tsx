@@ -124,7 +124,7 @@ export default function AdsStudio({ businessName, websiteUrl, workspaceId, proje
       hashtags:[] as string[],
       creativeDirection:'Rascunho preparado pela EMBER AI. Revê o conteúdo, a imagem, o público e o orçamento antes de qualquer publicação.',
     };
-    setProduct(nextProduct);setAudience(nextAudience);setGoal('sales');setPlatform(nextPlatform);setCampaign(nextCampaign);setMode('image');setSaved(false);setCopyError('');
+    setProduct(nextProduct);setAudience(nextAudience);setGoal('sales');setPlatform(nextPlatform);setCampaign(nextCampaign);setMode('image');setImageDataUrl('');setVideoBrief(null);setSaved(false);setCopyError('');
     try{
       await api.saveBusinessMarketingDraft({product:nextProduct,audience:nextAudience,offer,goal:'sales',platform:nextPlatform,tone,campaign:nextCampaign,videoBrief},projectId);
       await api.markBusinessAIRecommendationPrepared(approvedRecommendation.id,projectId);
