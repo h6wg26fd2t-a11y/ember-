@@ -54,6 +54,10 @@ describe('EMBER AI business recommendations', () => {
       .set(auth).send({ projectId, status: 'approved' }).expect(200);
     expect(approved.body.recommendation.status).toBe('approved');
     expect(approved.body.executed).toBe(false);
+    const prepared = await request(ctx.app).patch('/api/business/ai/recommendation/' + generated.body.recommendation.id + '/prepared')
+      .set(auth).send({ projectId }).expect(200);
+    expect(prepared.body.recommendation.status).toBe('prepared');
+    expect(prepared.body.recommendation.preparedAt).toBeTruthy();
     expect(ctx.store.db.businessMarketingDrafts).toHaveLength(0);
     expect(ctx.store.db.businessWebsiteDrafts).toHaveLength(0);
 
