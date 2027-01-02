@@ -118,15 +118,6 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
     window.speechSynthesis.speak(utterance);
   }
 
-  function newConversation() {
-    if (sending) return;
-    setMessages([]);
-    setError('');
-    setInput('');
-    setDiagnostic('');
-    window.speechSynthesis?.cancel?.();
-  }
-
   return <section className={`ember-ai-panel relative flex w-full flex-col overflow-hidden ${compact ? "h-[min(540px,calc(100dvh-230px))] min-h-[390px]" : "h-[min(680px,calc(100dvh-180px))] min-h-[440px]"}`}>
     <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-7">
       {!messages.length ? <div className={"mx-auto flex "+(compact?"min-h-[230px]":"min-h-[300px]")+" max-w-2xl flex-col items-center justify-center py-4 text-center"}>
