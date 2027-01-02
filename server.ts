@@ -2592,18 +2592,55 @@ app.post('/api/public/sites/:slug/orders', (req, res) => {
     note: typeof customerRaw?.note === 'string' ? customerRaw.note.trim().slice(0, 500) : '',
   };
   if (customer.name.length < 2 || !validateEmail(customer.email) || customer.address.length < 5) return res.status(400).json({ error: 'Confirma o nome, email e morada de entrega.' });
-  const rawProducts = Array.isArray(published.draft.products) ? published.draft.products.filter((raw) => raw && typeof raw === 'object' && String((raw as Record<string, unknown>).name || '').trim()).slice(0, 8) as Array<Record<string, unknown>> : [];
+  // Orders must always use the exact catalogue snapshot the customer saw, never an unpublished editor draft.
+  const publishedDraft = published.publishedDraft && typeof published.publishedDraft === 'object'
+    ? published.publishedDraft
+    : published.draft;
+  const rawProducts = Array.isArray(publishedDraft.products)
+    ? publishedDraft.products.filter((raw) => raw && typeof raw === 'object' && String((raw as Record<string, unknown>).name || '').trim()).slice(0, 8) as Array<Record<string, unknown>>
+    : [];
   const rawItems = req.body?.items;
   if (!Array.isArray(rawItems) || rawItems.length < 1 || rawItems.length > 8) return res.status(400).json({ error: 'O carrinho está vazio ou é inválido.' });
   const items: Array<{ productName: string; quantity: number; priceLabel: string }> = [];
-  const seen = new Set<number>();
+  const requested = new Map<number, number>();
   for (const raw of rawItems) {
     const productIndex = Number(raw?.productIndex);
     const quantity = Number(raw?.quantity);
-    if (!Number.isInteger(productIndex) || productIndex < 0 || productIndex >= rawProducts.length || !Number.isInteger(quantity) || quantity < 1 || quantity > 20 || seen.has(productIndex)) return res.status(400).json({ error: 'Um dos artigos do carrinho é inválido.' });
-    seen.add(productIndex);
+    if (!Number.isInteger(productIndex) || productIndex < 0 || productIndex >= rawProducts.length || !Number.isInteger(quantity) || quantity < 1 || quantity > 20 || requested.has(productIndex)) return res.status(400).json({ error: 'Um dos artigos do carrinho é inválido.' });
+    requested.set(productIndex, quantity);
     const product = rawProducts[productIndex];
+    const stock = product.stock;
+    if (stock !== undefined && (!Number.isInteger(stock) || Number(stock) < 0 || Number(stock) > 1000000)) {
+      return res.status(409).json({ error: 'O stock deste produto precisa de ser atualizado pela loja antes de aceitar encomendas.' });
+    }
+    if (typeof stock === 'number' && quantity > stock) {
+      return res.status(409).json({ error: 'Stock insuficiente para ' + String(product.name).slice(0, 100) + '. Disponível: ' + stock + '.' });
+    }
     items.push({ productName: String(product.name).trim().slice(0, 100), quantity, priceLabel: String(product.price || '').trim().slice(0, 40) });
+  }
+  const updatedProducts = rawProducts.map((product, index) => {
+    const quantity = requested.get(index) || 0;
+    return quantity && typeof product.stock === 'number'
+      ? { ...product, stock: product.stock - quantity }
+      : product;
+  });
+  const nextPublishedDraft = { ...publishedDraft, products: updatedProducts };
+  published.publishedDraft = nextPublishedDraft;
+  published.publishedHtml = renderPublishedBusinessWebsite(nextPublishedDraft, slug);
+  // Keep the editor's stock values in sync when the corresponding product still exists in the working draft.
+  if (Array.isArray(published.draft.products)) {
+    const stockByName = new Map(updatedProducts.map((product) => [String(product.name || ''), product.stock]));
+    published.draft = {
+      ...published.draft,
+      products: published.draft.products.map((raw) => {
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+        const product = raw as Record<string, unknown>;
+        const name = String(product.name || '');
+        return stockByName.has(name) && typeof stockByName.get(name) === 'number'
+          ? { ...product, stock: stockByName.get(name) }
+          : product;
+      }),
+    };
   }
   const now = new Date().toISOString();
   const order = { id: createId('ord'), workspaceId: published.workspaceId, siteSlug: slug, customer, items, status: 'pending' as const, createdAt: now, updatedAt: now };
