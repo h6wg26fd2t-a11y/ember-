@@ -185,13 +185,7 @@ export default function BusinessApp(){
    <button onClick={()=>setSection('Analytics')} className="ember-overview-analytics inline-flex items-center gap-2 text-[10px] text-[#b4c8b7] transition hover:text-white">Análise completa <ArrowUpRight size={13}/></button>
   </div>
   
-  <div className="ember-overview-priority">
-   <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-    <div><h3 className="mt-2 text-[20px] font-medium tracking-[-.04em] text-[#edf2ed]">Um passo de cada vez.</h3></div>
-    <button onClick={()=>setSection('Intelligence')} className="inline-flex items-center gap-1.5 text-[10px] text-[#b3c8b7] transition hover:text-white">Falar com a EMBER <ArrowUpRight size={12}/></button>
-   </div>
-   {actions.length>0?<div className="ember-overview-action"><div className="mb-2 text-[9px] font-semibold uppercase tracking-[.17em] text-[#9ab59f]">Recomendação</div><h4 className="max-w-2xl text-[clamp(1.2rem,2.2vw,1.55rem)] font-medium leading-snug tracking-[-.04em] text-[#f0f4ef]">{actions[0].title}</h4><p className="mt-2 max-w-2xl text-xs leading-6 text-[#a0aca2]">{actions[0].reason}</p><p className="mt-2 max-w-2xl text-[11px] leading-5 text-[#c4d0c6]">{actions[0].impact}</p></div>:<div className="ember-overview-action"><p className="text-sm text-[#e1e9e2]">Começa por importar as tuas vendas.</p><p className="mt-2 max-w-md text-xs leading-5 text-[#929f94]">Com dados reais, a EMBER consegue identificar a prioridade certa para o teu negócio.</p><button onClick={()=>setSection('Commerce')} className="mt-3 text-[10px] font-semibold text-[#b7d0bc] transition hover:text-white">Importar vendas <ArrowUpRight className="ml-1 inline" size={12}/></button></div>}
-  </div>
+
  </section>}
 
 
