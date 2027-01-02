@@ -1182,13 +1182,13 @@
 .ember-business-shell main .ember-growth-next-step {
   margin-top: 13px;
   padding: 14px 15px;
-  border: 1px solid rgba(151,190,158,.34);
+  border: 1px solid rgba(255,255,255,.11);
   border-radius: 14px;
-  background: linear-gradient(135deg,rgba(91,133,99,.20),rgba(22,34,25,.72));
+  background: linear-gradient(135deg,rgba(255,255,255,.055),rgba(255,255,255,.018));
   box-shadow: 0 8px 26px rgba(0,0,0,.16), inset 0 1px rgba(255,255,255,.035);
 }
 .ember-business-shell main .ember-growth-next-label {
-  color: #b6d2bb;
+  color: #c4c8c5;
   font-size: 8px;
   font-weight: 800;
   letter-spacing: .18em;
@@ -1220,10 +1220,10 @@
   min-height: 39px;
   margin-top: 11px;
   padding: 0 15px;
-  border: 1px solid rgba(222,239,225,.35);
+  border: 1px solid rgba(255,255,255,.17);
   border-radius: 9px;
-  background: #dce9de;
-  color: #142018;
+  background: #e4e6e4;
+  color: #171918;
   font-size: 10px;
   font-weight: 750;
   transition: background .18s ease, transform .18s ease;
@@ -1463,4 +1463,39 @@
     padding:0 11px;
     font-size:10px;
   }
+}
+
+
+/* EMBER AI opens as a full workspace view, not a nested tab/card. */
+.ember-ai-page {
+  width: 100%;
+  max-width: none;
+  height: calc(100dvh - 64px);
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.ember-ai-page > .ember-ai-panel {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  min-height: 0;
+}
+.ember-ai-panel {
+  border: 0;
+  border-radius: 0;
+  background: #0d0d0e;
+  box-shadow: none;
+}
+.ember-ai-panel > div:first-child {
+  flex: 0 0 auto;
+}
+.ember-ai-panel > div:nth-child(2) {
+  min-height: 0;
+  flex: 1 1 auto;
+  overscroll-behavior: contain;
+}
+.ember-ai-panel > form {
+  flex: 0 0 auto;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
 }
