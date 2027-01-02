@@ -171,6 +171,7 @@ export async function generateWebsiteCopy(brief: WebsiteBrief): Promise<WebsiteC
   } catch {
     throw new Error('AI_INVALID_RESPONSE');
   }
+  if (!Array.isArray(parsed.changedFields)) throw new Error('AI_INVALID_RESPONSE');
   const result: WebsiteCopy = {
     brand: clean(parsed.brand, 50) || clean(brief.brand, 50),
     category: clean(parsed.category, 70) || clean(brief.category, 70),
