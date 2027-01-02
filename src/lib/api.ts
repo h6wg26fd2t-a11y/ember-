@@ -132,6 +132,7 @@ export const api = {
   submitPublicBusinessOrder: (slug: string, payload: { customer: { name: string; email: string; phone?: string; address: string; note?: string }; items: Array<{ productIndex: number; quantity: number }> }) => request<{ ok: boolean; orderId: string; reference: string }>(`/api/public/sites/${encodeURIComponent(slug)}/orders`, { method: 'POST', body: JSON.stringify(payload) }),
 
   getBusinessWebsiteDraft: (projectId?: string) => request<{ draft: Record<string, unknown> | null; updatedAt: string | null; publishedUrl: string | null; publishedAt: string | null; needsRepublish: boolean }>('/api/business/website/draft' + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : '')),
+  updateBusinessProductStock: (productIndex: number, stock: number | null, projectId?: string) => request<{ product: { name: string; stock: number | null }; updatedAt: string; publishedStockUpdated: boolean }>(`/api/business/website/products/${productIndex}/stock`, { method: 'PATCH', body: JSON.stringify({ stock, projectId }) }),
   publishBusinessWebsite: (draft: Record<string, unknown>, projectId?: string) => request<{ ok: boolean; slug: string; url: string; publishedAt: string }>('/api/business/website/publish', { method: 'POST', body: JSON.stringify({ draft, projectId }) }),
   saveBusinessWebsiteDraft: (draft: Record<string, unknown>, projectId?: string) => request<{ ok: boolean; updatedAt: string }>('/api/business/website/draft', {
     method: 'PUT',
