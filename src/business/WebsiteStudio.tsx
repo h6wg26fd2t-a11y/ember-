@@ -28,6 +28,7 @@ function buildHtml(d:Draft){
 }
 export default function WebsiteStudio({workspaceId='local',projectId,initialBrief=null,initialInstruction=''}:{workspaceId?:string;projectId?:string;initialBrief?:{projectName:string;description:string;projectType:string}|null;initialInstruction?:string}){
  const key='ember-website-draft-'+workspaceId+'-'+(projectId||'default');
+ const chatHistoryKey='ember-website-ai-chat-'+workspaceId+'-'+(projectId||'default');
  const [draft,setDraft]=useState<Draft>(()=>initialBrief?{...defaults,brand:initialBrief.projectName,category:initialBrief.projectType,offer:initialBrief.description||defaults.offer,audience:'Clientes que procuram '+initialBrief.projectType.toLowerCase()+'.'}:defaults);
  const draftRef=useRef(draft);
  const historyRef=useRef<Draft[]>([draft]);
@@ -41,7 +42,10 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
  const [manualMode,setManualMode]=useState(false);
  const [chatPrompt,setChatPrompt]=useState('');
  const [chatMessages,setChatMessages]=useState<Array<{role:'user'|'assistant';content:string}>>([]);
+ const [chatHistoryLoadedFor,setChatHistoryLoadedFor]=useState('');
  const [chatGenerating,setChatGenerating]=useState(false);
+ useEffect(()=>{setChatHistoryLoadedFor('');let saved:Array<{role:'user'|'assistant';content:string}>=[];try{const raw=JSON.parse(localStorage.getItem(chatHistoryKey)||'[]');if(Array.isArray(raw))saved=raw.filter((item)=>item&&(item.role==='user'||item.role==='assistant')&&typeof item.content==='string').slice(-30);}catch{/* Ignore invalid local chat history. */}setChatMessages(saved);setChatHistoryLoadedFor(chatHistoryKey);},[chatHistoryKey]);
+ useEffect(()=>{if(chatHistoryLoadedFor!==chatHistoryKey)return;try{localStorage.setItem(chatHistoryKey,JSON.stringify(chatMessages.slice(-30)));}catch{/* Website draft remains saved independently. */}},[chatMessages,chatHistoryKey,chatHistoryLoadedFor]);
  const [preview,setPreview]=useState<'desktop'|'mobile'>('desktop'),[notice,setNotice]=useState(''),[generating,setGenerating]=useState(false),[editingSection,setEditingSection]=useState(false),[editingHero,setEditingHero]=useState(false),[heroInstruction,setHeroInstruction]=useState(''),[selectedSection,setSelectedSection]=useState(0),[editInstruction,setEditInstruction]=useState(''),[publishing,setPublishing]=useState(false),[publishedUrl,setPublishedUrl]=useState(''),[publishedNeedsRepublish,setPublishedNeedsRepublish]=useState(false);
  useEffect(()=>{
   let cancelled=false;
@@ -113,7 +117,8 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
   setChatMessages(messages=>[...messages,{role:'user',content:prompt}]);
   setChatPrompt('');setChatGenerating(true);setNotice('');
   try{
-   const result=await api.generateBusinessWebsiteCopy({brand:draft.brand,category:draft.category,audience:draft.audience,offer:draft.offer,currentHeadline:draft.headline,currentDescription:draft.description,userPrompt:prompt});
+   const conversationHistory=[...chatMessages,{role:'user' as const,content:prompt}].slice(-12);
+   const result=await api.generateBusinessWebsiteCopy({brand:draft.brand,category:draft.category,audience:draft.audience,offer:draft.offer,currentHeadline:draft.headline,currentDescription:draft.description,userPrompt:prompt,conversationHistory});
    update({brand:result.copy.brand,category:result.copy.category,audience:result.copy.audience,offer:result.copy.offer,headline:result.copy.headline,description:result.copy.description,cta:result.copy.cta,aboutHeadline:result.copy.aboutHeadline,aboutDescription:result.copy.aboutDescription,productSectionHeadline:result.copy.productSectionHeadline,valueHeadline:result.copy.valueHeadline,valueDescription:result.copy.valueDescription,closingHeadline:result.copy.closingHeadline,closingDescription:result.copy.closingDescription,accent:result.copy.accent,animation:result.copy.animation,heroLayout:result.copy.heroLayout,generatedSections:result.copy.sections});
    setChatMessages(messages=>[...messages,{role:'assistant',content:result.copy.message}]);
    setMobileStudioView('preview');setNotice('Pré-visualização atualizada. As alterações ficam guardadas automaticamente.');
