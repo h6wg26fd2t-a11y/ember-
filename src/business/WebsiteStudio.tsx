@@ -116,7 +116,7 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
    const result=await api.generateBusinessWebsiteCopy({brand:draft.brand,category:draft.category,audience:draft.audience,offer:draft.offer,currentHeadline:draft.headline,currentDescription:draft.description,userPrompt:prompt});
    update({brand:result.copy.brand,category:result.copy.category,audience:result.copy.audience,offer:result.copy.offer,headline:result.copy.headline,description:result.copy.description,cta:result.copy.cta,aboutHeadline:result.copy.aboutHeadline,aboutDescription:result.copy.aboutDescription,productSectionHeadline:result.copy.productSectionHeadline,valueHeadline:result.copy.valueHeadline,valueDescription:result.copy.valueDescription,closingHeadline:result.copy.closingHeadline,closingDescription:result.copy.closingDescription,accent:result.copy.accent,animation:result.copy.animation,heroLayout:result.copy.heroLayout,generatedSections:result.copy.sections});
    setChatMessages(messages=>[...messages,{role:'assistant',content:result.copy.message}]);
-   setNotice('Pré-visualização atualizada. As alterações ficam guardadas automaticamente.');
+   setMobileStudioView('preview');setNotice('Pré-visualização atualizada. As alterações ficam guardadas automaticamente.');
   }catch(error){const message=error instanceof Error?error.message:'Não foi possível gerar o website agora.';setChatMessages(messages=>[...messages,{role:'assistant',content:message}]);}
   finally{setChatGenerating(false);}
  }
