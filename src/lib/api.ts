@@ -36,6 +36,22 @@ export class ApiError extends Error {
   }
 }
 
+export type BusinessAIRecommendation = {
+  id: string;
+  title: string;
+  evidence: string;
+  recommendation: string;
+  nextAction: string;
+  actionType: 'draft_campaign' | 'edit_website_copy' | 'review_orders' | 'review_stock' | 'prepare_checklist';
+  actionPayload: { task: string; draftTitle?: string; draftBody?: string; audience?: string; channel?: 'instagram' | 'facebook' | 'email' | 'other' };
+  metric: string;
+  confidence: 'low' | 'medium' | 'high';
+  status: 'pending' | 'approved' | 'dismissed';
+  generatedAt: string;
+  decidedAt?: string;
+  decidedBy?: string;
+};
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     'X-Requested-With': 'ember',
@@ -206,7 +222,11 @@ export const api = {
 
   getBusinessSales: (projectId?: string) => request<{ dataset: { workspaceId: string; importedBy: string; filename: string; importedAt: string; rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string; cost?: number; expenses?: number }> } | null }>('/api/business/sales' + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : '')),
 
-  getBusinessAutomation: (projectId?: string) => request<{ automation: { workspaceId: string; weeklySummaryEnabled: boolean; updatedAt: string; actionDecisions?: Record<string, { status: 'approved' | 'dismissed'; decidedBy: string; decidedAt: string }>; lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number; actions?: Array<{ id: string; title: string; evidence: string; recommendation: string; confidence: 'low' | 'medium' | 'high' }> } } }>( '/api/business/automations' + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : '') ),
+  getBusinessAutomation: (projectId?: string) => request<{ automation: { workspaceId: string; weeklySummaryEnabled: boolean; updatedAt: string; aiRecommendation?: BusinessAIRecommendation; actionDecisions?: Record<string, { status: 'approved' | 'dismissed'; decidedBy: string; decidedAt: string }>; lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number; actions?: Array<{ id: string; title: string; evidence: string; recommendation: string; confidence: 'low' | 'medium' | 'high' }> } } }>( '/api/business/automations' + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : '') ),
+
+  generateBusinessAIRecommendation: (projectId?: string) => request<{ recommendation: BusinessAIRecommendation }>('/api/business/ai/recommendation/generate', { method: 'POST', body: JSON.stringify({ projectId }) }),
+
+  decideBusinessAIRecommendation: (recommendationId: string, status: 'approved' | 'dismissed', projectId?: string) => request<{ recommendation: BusinessAIRecommendation; executed: false }>(`/api/business/ai/recommendation/${encodeURIComponent(recommendationId)}/decision`, { method: 'PATCH', body: JSON.stringify({ status, projectId }) }),
 
   setBusinessActionDecision: (actionId: string, status: 'approved' | 'dismissed', projectId?: string) => request<{ decision: { status: 'approved' | 'dismissed'; decidedBy: string; decidedAt: string } }>(`/api/business/actions/${encodeURIComponent(actionId)}/decision`, { method: 'PATCH', body: JSON.stringify({ status, projectId }) }),
 
