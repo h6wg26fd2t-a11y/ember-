@@ -102,7 +102,7 @@ export function buildWebsitePrompt(brief: WebsiteBrief): string {
     'Escreve em português europeu. Evita promessas não verificadas, superlativos vazios, factos inventados, preços, testemunhos ou garantias.',
     'Headline: máximo 90 caracteres; description: máximo 280; cta: máximo 28; aboutHeadline: máximo 70; aboutDescription: máximo 240; productSectionHeadline: máximo 60; valueHeadline: máximo 65; valueDescription: máximo 220; closingHeadline: máximo 70; closingDescription: máximo 180; seoTitle: máximo 60; seoDescription: máximo 160.',
     'Cria duas secções de valor coerentes, mas mantém as atuais quando o utilizador não pedir mudanças de estrutura ou conteúdo. Usa apenas informação do briefing, sem inventar características, resultados ou garantias.',
-    'Se o utilizador não indicar o nome da marca, sugere um nome provisório coerente e deixa claro na mensagem que pode ser alterado. Se a marca atual já estiver definida, não a mudes sem pedido.',
+    'Se o utilizador não indicar o nome da marca, sugere um nome provisório coerente e deixa claro na mensagem que pode ser alterado. A marca atual A tua marca (ou um campo vazio) é apenas um placeholder, não um nome real; podes sugerir uma identidade provisória. Se a marca atual já estiver definida pelo utilizador, não a mudes sem pedido.',
     'Escolhe uma cor accent hexadecimal adequada à identidade do negócio e com contraste suficiente para texto branco. Escolhe uma animação subtil entre fade, float ou stagger. Mantém o layout atual se o utilizador não pedir uma alteração visual.',
     'Pedido atual em linguagem natural: ' + clean(brief.userPrompt, 1500),
     'Instrução adicional: ' + clean(brief.editInstruction, 1200),
