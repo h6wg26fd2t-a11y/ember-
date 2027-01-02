@@ -204,7 +204,7 @@ export const api = {
 
   exportBusinessWorkspaceBackup: () => request<Record<string, unknown>>('/api/business/backup'),
 
-  getBusinessSales: (projectId?: string) => request<{ dataset: { workspaceId: string; importedBy: string; filename: string; importedAt: string; rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string }> } | null }>('/api/business/sales' + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : '')),
+  getBusinessSales: (projectId?: string) => request<{ dataset: { workspaceId: string; importedBy: string; filename: string; importedAt: string; rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string; cost?: number; expenses?: number }> } | null }>('/api/business/sales' + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : '')),
 
   getBusinessAutomation: (projectId?: string) => request<{ automation: { workspaceId: string; weeklySummaryEnabled: boolean; updatedAt: string; actionDecisions?: Record<string, { status: 'approved' | 'dismissed'; decidedBy: string; decidedAt: string }>; lastRun: null | { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number; actions?: Array<{ id: string; title: string; evidence: string; recommendation: string; confidence: 'low' | 'medium' | 'high' }> } } }>( '/api/business/automations' + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : '') ),
 
@@ -217,7 +217,7 @@ export const api = {
 
   runBusinessAutomation: (projectId?: string) => request<{ report: { ranAt: string; periodStart: string; periodEnd: string; currency: string; revenue: number; orders: number; averageOrderValue: number; topProduct: string | null; topProductRevenue: number }; source: 'workspace-sales' | 'no-sales-data' }>('/api/business/automations/run', { method: 'POST', body: JSON.stringify({ projectId }) }),
 
-  importBusinessSales: (csv: string, filename: string, projectId?: string) => request<{ dataset: { workspaceId: string; importedBy: string; filename: string; importedAt: string; rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string }> }; metrics: { currency: string; revenue: number; orders: number; averageOrderValue: number } }>('/api/business/sales/import', {
+  importBusinessSales: (csv: string, filename: string, projectId?: string) => request<{ dataset: { workspaceId: string; importedBy: string; filename: string; importedAt: string; rows: Array<{ orderId: string; date: string; total: number; currency: string; product?: string; cost?: number; expenses?: number }> }; metrics: { currency: string; revenue: number; orders: number; averageOrderValue: number } }>('/api/business/sales/import', {
     method: 'POST',
     body: JSON.stringify({ csv, filename, projectId }),
   }),
