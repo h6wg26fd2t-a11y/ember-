@@ -2079,6 +2079,13 @@ app.post('/api/business/website/generate', requireAuth, (req: AuthedRequest, res
     currentDescription: typeof brief.currentDescription === 'string' ? brief.currentDescription.trim().slice(0, 350) : '',
     editInstruction: typeof brief.editInstruction === 'string' ? brief.editInstruction.trim().slice(0, 1200) : '',
     userPrompt: typeof brief.userPrompt === 'string' ? brief.userPrompt.trim().slice(0, 1500) : '',
+    conversationHistory: Array.isArray(brief.conversationHistory) ? brief.conversationHistory.slice(-12).flatMap((item: unknown) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+      const message = item as Record<string, unknown>;
+      if ((message.role !== 'user' && message.role !== 'assistant') || typeof message.content !== 'string') return [];
+      const content = message.content.trim().slice(0, 900);
+      return content ? [{ role: message.role, content }] : [];
+    }) : [],
   };
   if (!bounded.brand || !bounded.category || !bounded.offer) {
     return res.status(400).json({ error: 'Preenche a marca, o tipo de negócio e a oferta antes de gerar.' });
