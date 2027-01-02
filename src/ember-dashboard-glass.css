@@ -209,3 +209,157 @@
 @media (prefers-reduced-motion:reduce) {
   .ember-business-shell * { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+
+/* Layout correction: keep the desktop workspace clear of the fixed sidebar
+   and make the dashboard genuinely usable on narrow screens. */
+@media (min-width: 768px) {
+  .ember-business-shell > aside {
+    width: 232px !important;
+    left: 12px !important;
+    right: auto !important;
+  }
+  .ember-business-shell > main {
+    width: auto !important;
+    min-width: 0 !important;
+    margin-left: 0 !important;
+    padding-left: 256px !important;
+  }
+  .ember-business-shell > main > div.mx-auto {
+    width: 100% !important;
+    max-width: 1500px !important;
+    padding-left: 28px !important;
+    padding-right: 28px !important;
+  }
+  .ember-business-shell main .ember-overview {
+    grid-template-columns: minmax(0,1fr) !important;
+    align-items: start;
+  }
+  .ember-business-shell main .ember-overview > .ember-overview-hero,
+  .ember-business-shell main .ember-overview > .ember-overview-metrics,
+  .ember-business-shell main .ember-overview > .ember-overview-chart-grid,
+  .ember-business-shell main .ember-overview > .ember-overview-activity-grid {
+    grid-column: 1 / -1 !important;
+    width: 100%;
+    min-width: 0;
+  }
+}
+@media (max-width: 767px) {
+  .ember-business-shell {
+    width: 100% !important;
+    max-width: 100vw !important;
+    overflow-x: clip !important;
+  }
+  .ember-business-shell > aside {
+    width: min(292px, 86vw) !important;
+    max-width: 86vw !important;
+    left: 0 !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    z-index: 40 !important;
+  }
+  .ember-business-shell > main {
+    width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .ember-business-shell > main > header {
+    position: sticky !important;
+    top: 0 !important;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    min-height: 60px !important;
+    height: auto !important;
+    padding: 8px 12px !important;
+    gap: 8px !important;
+  }
+  .ember-business-shell > main > header > div:first-child {
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+    overflow: hidden;
+  }
+  .ember-business-shell > main > header > div:first-child > span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 10px !important;
+  }
+  .ember-business-shell > main > header > div:last-child {
+    width: auto !important;
+    min-width: 0 !important;
+    flex: 0 0 auto !important;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    gap: 6px !important;
+  }
+  .ember-business-shell > main > header > div:last-child > button {
+    min-height: 38px !important;
+    padding: 7px 9px !important;
+    white-space: nowrap;
+    font-size: 9px !important;
+  }
+  .ember-business-shell > main > header select {
+    width: 104px !important;
+    max-width: 104px !important;
+    min-width: 0 !important;
+    padding: 7px 5px !important;
+    font-size: 9px !important;
+  }
+  .ember-business-shell > main > header > div:last-child > span,
+  .ember-business-shell > main > header > div:last-child > div {
+    display: none !important;
+  }
+  .ember-business-shell > main > div.mx-auto {
+    width: 100% !important;
+    max-width: none !important;
+    padding: 18px 13px 72px !important;
+  }
+  .ember-business-shell main .ember-overview {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    gap: 12px !important;
+  }
+  .ember-business-shell main .ember-overview > *,
+  .ember-business-shell main .ember-overview-hero,
+  .ember-business-shell main .ember-overview-metrics,
+  .ember-business-shell main .ember-overview-chart-grid,
+  .ember-business-shell main .ember-overview-activity-grid {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+  .ember-business-shell main .ember-overview-metrics {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0,1fr)) !important;
+    gap: 9px !important;
+  }
+  .ember-business-shell main .ember-overview-metrics > * {
+    min-width: 0 !important;
+    overflow-wrap: anywhere;
+  }
+  .ember-business-shell main .ember-overview-chart-grid,
+  .ember-business-shell main .ember-overview-activity-grid {
+    display: grid !important;
+    grid-template-columns: minmax(0,1fr) !important;
+    gap: 10px !important;
+  }
+  .ember-business-shell main .ember-overview-chart-grid > *,
+  .ember-business-shell main .ember-overview-activity-grid > * {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  .ember-business-shell main .ember-overview-hero > div.relative {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 18px !important;
+    padding: 18px 16px !important;
+  }
+  .ember-business-shell main .ember-overview-hero .ember-overview-revenue {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+}
