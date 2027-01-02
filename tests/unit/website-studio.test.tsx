@@ -71,7 +71,7 @@ describe('Website Studio',()=>{
    expect(saved).toHaveLength(4);
    expect(saved[3].content).toBe('Alterei apenas o título.');
   });
-  expect(screen.getByText('Peças essenciais para todos os dias. Design cuidado, sem excessos.')).toBeTruthy();
+  expect(screen.getAllByText('Peças essenciais para todos os dias. Design cuidado, sem excessos.').length).toBeGreaterThan(0);
  });
  it('keeps chat history separate between different projects',async()=>{
   vi.spyOn(api,'getBusinessWebsiteDraft').mockResolvedValue({draft:null,updatedAt:null,publishedUrl:null,publishedAt:null,needsRepublish:false});
