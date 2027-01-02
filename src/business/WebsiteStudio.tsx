@@ -56,7 +56,7 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
   saveAttemptRef.current+=1;
   draftRef.current=cached;historyRef.current=[cached];historyIndexRef.current=0;setDraft(cached);
   setPublishedUrl('');setPublishedNeedsRepublish(false);
-  if(workspaceId==='local'){savedDraftRef.current=JSON.stringify(cached);setSaveStatus('local');setDraftLoadedFor(workspaceId);return()=>{cancelled=true;};}
+  if(workspaceId==='local'){savedDraftRef.current=JSON.stringify(cached);setSaveStatus('local');setDraftLoadedFor(draftScope);return()=>{cancelled=true;};}
   api.getBusinessWebsiteDraft(projectId).then(({draft:saved,publishedUrl:siteUrl,needsRepublish})=>{
    if(cancelled)return;
    const loadedDraft=saved?{...defaults,...saved}:cached;
@@ -77,7 +77,7 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
  useEffect(()=>{setChatHistoryLoadedFor('');let saved:Array<{role:'user'|'assistant';content:string}>=[];try{const raw=JSON.parse(localStorage.getItem(chatHistoryKey)||'[]');if(Array.isArray(raw))saved=raw.filter((item)=>item&&(item.role==='user'||item.role==='assistant')&&typeof item.content==='string').slice(-30);}catch{/* Ignore invalid conversation history. */}setChatMessages(saved);setChatHistoryLoadedFor(chatHistoryKey);},[chatHistoryKey]);
  useEffect(()=>{if(chatHistoryLoadedFor!==chatHistoryKey)return;try{localStorage.setItem(chatHistoryKey,JSON.stringify(chatMessages.slice(-30)));}catch{/* The website draft is stored separately. */}},[chatMessages,chatHistoryKey,chatHistoryLoadedFor]);
  useEffect(()=>{
-  if(draftLoadedFor!==workspaceId)return;
+  if(draftLoadedFor!==draftScope)return;
   const serialized=JSON.stringify(draft);
   try{localStorage.setItem(key,serialized);}catch{/* The server remains the source of truth for signed-in workspaces. */}
   if(workspaceId==='local'){setSaveStatus('local');return;}
@@ -92,7 +92,7 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
    });
   },500);
   return()=>clearTimeout(timer);
- },[key,draft,draftLoadedFor,workspaceId,projectId]);
+ },[key,draft,draftLoadedFor,draftScope,workspaceId,projectId]);
  const html=useMemo(()=>buildHtml(draft),[draft]);
  const update=(patch:Partial<Draft>)=>{const next={...draftRef.current,...patch};if(JSON.stringify(next)===JSON.stringify(draftRef.current))return;const keys=Object.keys(patch).sort().join('|');const now=Date.now();const history=historyRef.current.slice(0,historyIndexRef.current+1);const group=historyGroupRef.current;const canGroup=group.keys===keys&&now-group.at<=700&&historyIndexRef.current===historyRef.current.length-1&&history.length>1;if(canGroup)history[history.length-1]=next;else{history.push(next);if(history.length>50)history.shift();}historyRef.current=history;historyIndexRef.current=history.length-1;historyGroupRef.current={at:now,keys};draftRef.current=next;if(publishedUrl)setPublishedNeedsRepublish(true);setDraft(next);};
  const canUndo=historyIndexRef.current>0;
