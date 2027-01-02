@@ -6,7 +6,7 @@ export default function GrowthTree({ salesCount, projectCount, goalCount }: Prop
   const stage = salesCount >= 100 ? 5 : salesCount >= 50 ? 4 : salesCount >= 20 ? 3 : salesCount >= 5 ? 2 : salesCount >= 1 ? 1 : projectCount > 0 || goalCount > 0 ? 1 : 0;
   const nextAt = [1, 5, 20, 50, 100, null][stage];
   const progress = nextAt ? Math.min(100, Math.round((salesCount / nextAt) * 100)) : 100;
-  const stageLabel = ['A semente', 'Primeiras raízes', 'Primeiros ramos', 'A ganhar forma', 'Mais folhas', 'Árvore estabelecida'][stage];
+  const stageLabel = ['A começar', 'Primeiras raízes', 'Primeiros ramos', 'A crescer', 'A florescer', 'Árvore estabelecida'][stage];
   const leaves = Math.max(2, Math.min(18, Math.round((stage / 5) * 16) + 2));
   const leafPositions = [
     [72,35],[96,25],[120,35],[52,57],[82,61],[111,58],[139,54],[66,83],[96,82],
@@ -29,13 +29,11 @@ export default function GrowthTree({ salesCount, projectCount, goalCount }: Prop
     </div>
     <div className="ember-growth-copy">
       <div className="ember-growth-eyebrow">A TUA ÁRVORE</div>
-      <div className="ember-growth-kicker">O TEU PERCURSO</div>
       <div className="ember-growth-stage">{stageLabel}</div>
-      <div className="ember-growth-counts">{salesCount} vendas <span>·</span> {projectCount} projetos <span>·</span> {goalCount} metas</div>
+      <div className="ember-growth-counts">{salesCount} vendas <span>·</span> {projectCount} projetos <span>·</span> {goalCount} objetivos</div>
       <div className="ember-growth-progress">
-        <div className="ember-growth-progress-label"><span>{nextAt ? 'Próximo marco: '+nextAt+' vendas' : 'Percurso concluído'}</span><strong>{nextAt ? salesCount+' / '+nextAt : '100%'}</strong></div>
+        <div className="ember-growth-progress-label"><span>{nextAt ? 'Próximo marco' : 'Todos os marcos atingidos'}</span><strong>{nextAt ? salesCount+' / '+nextAt+' vendas' : '100%'}</strong></div>
         <div className="ember-growth-track"><div style={{width:progress+'%'}}/></div>
-        <p>Cada venda, projeto e objetivo faz a tua árvore crescer.</p>
       </div>
     </div>
   </div>;
