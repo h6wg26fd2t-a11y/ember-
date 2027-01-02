@@ -1951,7 +1951,8 @@ app.post('/api/business/website/generate', requireAuth, (req: AuthedRequest, res
     offer: typeof brief.offer === 'string' ? brief.offer.trim().slice(0, 180) : '',
     currentHeadline: typeof brief.currentHeadline === 'string' ? brief.currentHeadline.trim().slice(0, 100) : '',
     currentDescription: typeof brief.currentDescription === 'string' ? brief.currentDescription.trim().slice(0, 350) : '',
-    editInstruction: typeof brief.editInstruction === 'string' ? brief.editInstruction.trim().slice(0, 240) : '',
+    editInstruction: typeof brief.editInstruction === 'string' ? brief.editInstruction.trim().slice(0, 1200) : '',
+    userPrompt: typeof brief.userPrompt === 'string' ? brief.userPrompt.trim().slice(0, 1500) : '',
   };
   if (!bounded.brand || !bounded.category || !bounded.offer) {
     return res.status(400).json({ error: 'Preenche a marca, o tipo de negócio e a oferta antes de gerar.' });
