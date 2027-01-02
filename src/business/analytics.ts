@@ -1,4 +1,4 @@
-export type AnalyticsSale = { date: string; orderId: string; amount: number; product?: string };
+export type AnalyticsSale = { date: string; orderId: string; amount: number; product?: string; cost?: number; expenses?: number };
 export type SalesAnalytics = {
   weeks: Array<{ label: string; revenue: number }>;
   dailyRevenue: Array<{ label: string; revenue: number; date: string }>;
@@ -15,6 +15,13 @@ export type SalesAnalytics = {
   forecast30Days: number;
   forecastConfidence: 'low' | 'medium' | 'high';
   daysWithSales: number;
+  grossProfit: number | null;
+  grossMargin: number | null;
+  operatingExpenses: number | null;
+  netProfit: number | null;
+  netMargin: number | null;
+  costCoverage: number;
+  expenseCoverage: number;
 };
 
 const DAY_MS = 86_400_000;
@@ -23,6 +30,8 @@ const emptyAnalytics = (): SalesAnalytics => ({
   currentOrders: 0, previousOrders: 0, currentAverageOrderValue: 0, change: null,
   orderChange: null, latest: null, dailyAverageRevenue: 0, forecast30Days: 0,
   forecastConfidence: 'low', daysWithSales: 0,
+  grossProfit: null, grossMargin: null, operatingExpenses: null, netProfit: null, netMargin: null,
+  costCoverage: 0, expenseCoverage: 0,
 });
 
 /** Calculates fixed calendar-day windows ending today, not on the last imported sale. */
@@ -100,6 +109,16 @@ export function calculateSalesAnalytics(
     .sort((a, b) => b.revenue - a.revenue)
     .slice(0, 8);
   const daysWithSales = dailyRevenue.filter((day) => day.revenue > 0).length;
+  const rowsWithCost = currentRows.filter((sale) => Number.isFinite(sale.cost));
+  const rowsWithExpenses = currentRows.filter((sale) => Number.isFinite(sale.expenses));
+  const costCoverage = currentRows.length ? rowsWithCost.length / currentRows.length : 0;
+  const expenseCoverage = currentRows.length ? rowsWithExpenses.length / currentRows.length : 0;
+  const totalCost = currentRows.length && rowsWithCost.length === currentRows.length ? rowsWithCost.reduce((sum, sale) => sum + (sale.cost || 0), 0) : null;
+  const operatingExpenses = currentRows.length && rowsWithExpenses.length === currentRows.length ? Math.round(rowsWithExpenses.reduce((sum, sale) => sum + (sale.expenses || 0), 0) * 100) / 100 : null;
+  const grossProfit = totalCost === null ? null : Math.round((currentRevenue - totalCost) * 100) / 100;
+  const netProfit = grossProfit !== null && operatingExpenses !== null ? Math.round((grossProfit - operatingExpenses) * 100) / 100 : null;
+  const grossMargin = grossProfit !== null && currentRevenue > 0 ? Math.round((grossProfit / currentRevenue) * 10000) / 100 : null;
+  const netMargin = netProfit !== null && currentRevenue > 0 ? Math.round((netProfit / currentRevenue) * 10000) / 100 : null;
   const dailyAverageRevenue = currentRevenue / range;
   const forecastConfidence = currentOrders >= 30 && daysWithSales >= Math.min(14, Math.ceil(range / 2))
     ? 'high'
@@ -115,5 +134,6 @@ export function calculateSalesAnalytics(
     forecast30Days: Math.round(dailyAverageRevenue * 30 * 100) / 100,
     forecastConfidence,
     daysWithSales,
+    grossProfit, grossMargin, operatingExpenses, netProfit, netMargin, costCoverage, expenseCoverage,
   };
 }
