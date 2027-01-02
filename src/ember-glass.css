@@ -15,7 +15,6 @@
 .ember-business-shell main .ember-overview-hero > div.relative { display: block; }
 .ember-business-shell main .ember-overview-revenue { padding: 18px !important; }
 .ember-business-shell main .ember-overview-revenue > div:nth-child(2) { padding: 10px 0 !important; }
-.ember-business-shell main .ember-overview-revenue > div:nth-child(2) > div { font-size: 30px !important; }
 .ember-business-shell main .ember-overview-revenue p { font-size: 13px !important; line-height: 1.5 !important; letter-spacing: 0 !important; color: #a9b3ae !important; }
 .ember-business-shell main .ember-overview-revenue > div:first-child > * { color: #fff !important; }
 .ember-business-shell main .ember-overview > .ember-overview-metrics { order: 3; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; border: 0 !important; padding: 0 !important; background: none !important; box-shadow: none !important; }
@@ -41,4 +40,25 @@
   .ember-business-shell main { padding-bottom: 80px !important; }
   div:has(> #ember-language-select) { width: 44px; height: 44px; justify-content: center; padding: 0 !important; border-radius: 50% !important; }
   #ember-language-select { position: absolute; inset: 0; width: 100%; max-width: none; opacity: 0; font-size: 16px; }
+}
+
+/* Detalhes copiados da maqueta: título, menu compacto e cartões. */
+.ember-business-shell header + div > div.mb-5 > div:first-child > div, .ember-business-shell header + div > div.mb-5 > div:first-child > p, .ember-business-shell header + div > div.mb-5 > div:last-child > button { display: none !important; }
+.ember-business-shell header + div > div.mb-5 h1 { font-size: 26px !important; font-weight: 600 !important; letter-spacing: 0 !important; }
+.ember-business-shell header + div > div.mb-5 { margin-bottom: 14px !important; }
+.ember-business-shell.ember-business-shell header { background: transparent !important; border-color: transparent !important; backdrop-filter: none !important; }
+.ember-business-shell header > div:first-child > span { display: none; }
+.ember-business-shell aside > div:first-child > div:first-child { display: none; }
+.ember-business-shell aside nav { margin-top: 14px !important; }
+.ember-business-shell aside nav button[class] { padding-top: 9px !important; padding-bottom: 9px !important; min-height: 40px !important; }
+.ember-business-shell main .ember-overview-metrics > div > div:first-child, .ember-business-shell main .ember-overview-revenue > div:first-child > div { font-size: 14px !important; font-weight: 600 !important; text-transform: none !important; letter-spacing: 0 !important; color: #fff !important; }
+.ember-business-shell main .ember-overview-metrics > div > div:nth-child(2), .ember-business-shell main .ember-overview-revenue > div:nth-child(2) > div { font-size: 26px !important; font-weight: 600 !important; letter-spacing: 0 !important; }
+.ember-business-shell main .ember-overview-metrics p { font-size: 13px !important; color: #a9b3ae !important; }
+@media (min-width: 768px) {
+  .ember-business-shell header button[aria-label="Abrir navegação"] { display: inline-flex !important; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 14px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.08); }
+  .ember-business-shell aside.ember-origin-menu-open { transform: translateX(-120%) !important; }
+  .ember-business-shell:has(aside.ember-origin-menu-open) main { padding-left: 0 !important; }
+  /* Com a barra escondida, o botão de fechar passa a ser o ☰ que a volta a mostrar. */
+  .ember-business-shell button[aria-label="Fechar menu de navegação"] { display: block !important; position: fixed !important; top: 10px !important; left: 40px !important; right: auto !important; bottom: auto !important; width: 44px; height: 44px; z-index: 50; border-radius: 14px; border: 1px solid rgba(255,255,255,.14); background: #10261c !important; backdrop-filter: none !important; color: #fff; }
+  .ember-business-shell button[aria-label="Fechar menu de navegação"]::after { content: "☰"; font-size: 18px; }
 }
