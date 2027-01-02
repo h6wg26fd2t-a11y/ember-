@@ -180,6 +180,13 @@ export const api = {
   clearBusinessAIHistory: (projectId?: string) =>
     request<{ ok: boolean }>('/api/business/ai/history' + (projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''), { method: 'DELETE' }),
 
+  getBusinessAINextStep: (projectId?: string) =>
+    request<{ recommendation: string; provider: 'gemini'; generatedAt: string }>('/api/business/ai/next-step', {
+      method: 'POST',
+      body: JSON.stringify({ projectId }),
+      signal: AbortSignal.timeout(90_000),
+    }),
+
   chatWithBusinessAI: (messages: Array<{ role: 'user' | 'model'; content: string }>, projectId?: string) =>
     request<{ reply: string; provider: 'gemini' }>('/api/business/ai/chat', {
       method: 'POST',
