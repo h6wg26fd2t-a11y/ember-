@@ -11,8 +11,8 @@ const starters = [
   'Revê a minha loja e diz-me como melhorar a conversão.',
 ];
 
-export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsite, onClose, compact = false }: { workspaceId: string; businessName: string; onOpenWebsite?: (instruction: string) => void; onClose?: () => void; compact?: boolean }) {
-  const storageKey = 'ember-ai-chat-' + workspaceId;
+export default function BusinessAIChat({ workspaceId, projectId, businessName, onOpenWebsite, onClose, compact = false }: { workspaceId: string; projectId?: string; businessName: string; onOpenWebsite?: (instruction: string) => void; onClose?: () => void; compact?: boolean }) {
+  const storageKey = 'ember-ai-chat-' + workspaceId + '-' + (projectId || 'default');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -24,13 +24,27 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
-      if (Array.isArray(saved)) setMessages(saved.filter((item) =>
+    let active = true;
+    const readLocalHistory = () => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
+        return Array.isArray(saved) ? saved.filter((item) =>
+          item && (item.role === 'user' || item.role === 'model') && typeof item.content === 'string'
+        ).slice(-40) : [];
+      } catch { return []; }
+    };
+    api.getBusinessAIHistory(projectId).then(({ messages: saved }) => {
+      if (!active) return;
+      const safe = Array.isArray(saved) ? saved.filter((item) =>
         item && (item.role === 'user' || item.role === 'model') && typeof item.content === 'string'
-      ).slice(-40));
-    } catch { setMessages([]); }
-  }, [storageKey]);
+      ).slice(-40) : [];
+      setMessages(safe);
+      try { localStorage.setItem(storageKey, JSON.stringify(safe)); } catch { /* Server history remains available. */ }
+    }).catch(() => {
+      if (active) setMessages(readLocalHistory());
+    });
+    return () => { active = false; };
+  }, [storageKey, projectId]);
 
   useEffect(() => {
     try { localStorage.setItem(storageKey, JSON.stringify(messages.slice(-40))); } catch { /* Local history is optional. */ }
@@ -65,7 +79,7 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
     setSending(true);
     setError('');
     try {
-      const result = await api.chatWithBusinessAI(next.slice(-16));
+      const result = await api.chatWithBusinessAI(next.slice(-40), projectId);
       setMessages((current) => [...current, { role: 'model' as const, content: result.reply }].slice(-40));
       if (onOpenWebsite && shouldOpenWebsiteStudio(content)) onOpenWebsite(content);
     } catch (err) {
@@ -80,7 +94,7 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
     setSending(true);
     setError('');
     try {
-      const result = await api.chatWithBusinessAI(history);
+      const result = await api.chatWithBusinessAI(history, projectId);
       setMessages((current) => [...current, { role: 'model' as const, content: result.reply }].slice(-40));
       const lastUserMessage = history[history.length - 1]?.content || '';
       if (onOpenWebsite && shouldOpenWebsiteStudio(lastUserMessage)) onOpenWebsite(lastUserMessage);
@@ -144,6 +158,7 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
   function newConversation() {
     if (sending) return;
     setMessages([]);
+    void api.clearBusinessAIHistory(projectId).catch(() => { /* Local new conversation still works if history storage is unavailable. */ });
     setError('');
     setInput('');
     setDiagnostic('');
