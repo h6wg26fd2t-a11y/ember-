@@ -97,6 +97,34 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
  },[key,draft,draftLoadedFor,draftScope,workspaceId,projectId]);
  const html=useMemo(()=>buildHtml(draft),[draft]);
  const update=(patch:Partial<Draft>)=>{const next={...draftRef.current,...patch};if(JSON.stringify(next)===JSON.stringify(draftRef.current))return;const keys=Object.keys(patch).sort().join('|');const now=Date.now();const history=historyRef.current.slice(0,historyIndexRef.current+1);const group=historyGroupRef.current;const canGroup=group.keys===keys&&now-group.at<=700&&historyIndexRef.current===historyRef.current.length-1&&history.length>1;if(canGroup)history[history.length-1]=next;else{history.push(next);if(history.length>50)history.shift();}historyRef.current=history;historyIndexRef.current=history.length-1;historyGroupRef.current={at:now,keys};draftRef.current=next;if(publishedUrl)setPublishedNeedsRepublish(true);setDraft(next);};
+ function applyAiCopy(copy:Awaited<ReturnType<typeof api.generateBusinessWebsiteCopy>>['copy']){
+  const changed=new Set(copy.changedFields||[]);
+  const patch:Partial<Draft>={};
+  if(changed.has('brand'))patch.brand=copy.brand;
+  if(changed.has('category'))patch.category=copy.category;
+  if(changed.has('audience'))patch.audience=copy.audience;
+  if(changed.has('offer'))patch.offer=copy.offer;
+  if(changed.has('headline'))patch.headline=copy.headline;
+  if(changed.has('description'))patch.description=copy.description;
+  if(changed.has('cta'))patch.cta=copy.cta;
+  if(changed.has('aboutHeadline'))patch.aboutHeadline=copy.aboutHeadline;
+  if(changed.has('aboutDescription'))patch.aboutDescription=copy.aboutDescription;
+  if(changed.has('productSectionHeadline'))patch.productSectionHeadline=copy.productSectionHeadline;
+  if(changed.has('valueHeadline'))patch.valueHeadline=copy.valueHeadline;
+  if(changed.has('valueDescription'))patch.valueDescription=copy.valueDescription;
+  if(changed.has('closingHeadline'))patch.closingHeadline=copy.closingHeadline;
+  if(changed.has('closingDescription'))patch.closingDescription=copy.closingDescription;
+  if(changed.has('accent'))patch.accent=copy.accent;
+  if(changed.has('animation'))patch.animation=copy.animation;
+  if(changed.has('heroLayout'))patch.heroLayout=copy.heroLayout;
+  if(changed.has('heroImagePosition')&&copy.heroImagePosition)patch.heroImagePosition=copy.heroImagePosition;
+  if(changed.has('showAbout')&&typeof copy.showAbout==='boolean')patch.showAbout=copy.showAbout;
+  if(changed.has('showContact')&&typeof copy.showContact==='boolean')patch.showContact=copy.showContact;
+  if(changed.has('seoTitle'))patch.seoTitle=copy.seoTitle||'';
+  if(changed.has('seoDescription'))patch.seoDescription=copy.seoDescription||'';
+  if(changed.has('sections'))patch.generatedSections=copy.sections;
+  update(patch);
+ }
  const canUndo=historyIndexRef.current>0;
  const canRedo=historyIndexRef.current<historyRef.current.length-1;
  const restoreHistory=(direction:-1|1)=>{historyGroupRef.current={at:0,keys:''};const nextIndex=historyIndexRef.current+direction;if(nextIndex<0||nextIndex>=historyRef.current.length)return;historyIndexRef.current=nextIndex;const next=historyRef.current[nextIndex];draftRef.current=next;if(publishedUrl)setPublishedNeedsRepublish(true);setDraft(next);setNotice(direction<0?'Alteração anterior restaurada.':'Alteração seguinte restaurada.');};
@@ -107,7 +135,7 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
   setGenerating(true);setNotice('');
   try{
    const result=await api.generateBusinessWebsiteCopy({brand:draft.brand,category:draft.category,audience:draft.audience,offer:draft.offer,currentHeadline:draft.headline,currentDescription:draft.description,currentDraft:draft as unknown as Record<string,unknown>,conversationHistory:chatMessages.slice(-12)});
-   update({brand:result.copy.brand,category:result.copy.category,audience:result.copy.audience,offer:result.copy.offer,headline:result.copy.headline,description:result.copy.description,cta:result.copy.cta,aboutHeadline:result.copy.aboutHeadline,aboutDescription:result.copy.aboutDescription,productSectionHeadline:result.copy.productSectionHeadline,valueHeadline:result.copy.valueHeadline,valueDescription:result.copy.valueDescription,closingHeadline:result.copy.closingHeadline,closingDescription:result.copy.closingDescription,accent:result.copy.accent,animation:result.copy.animation,heroLayout:result.copy.heroLayout,heroImagePosition:result.copy.heroImagePosition||draft.heroImagePosition,showAbout:typeof result.copy.showAbout==='boolean'?result.copy.showAbout:draft.showAbout,showContact:typeof result.copy.showContact==='boolean'?result.copy.showContact:draft.showContact,seoTitle:result.copy.seoTitle||draft.seoTitle,seoDescription:result.copy.seoDescription||draft.seoDescription,generatedSections:result.copy.sections});
+   applyAiCopy(result.copy);
    setNotice('Website criado com Gemini: textos, duas secções personalizadas, cor e animação. Revê os conteúdos antes de publicar.');
   }catch(error){
    setNotice(error instanceof Error?error.message:'Não foi possível gerar conteúdo com IA.');
@@ -122,7 +150,7 @@ export default function WebsiteStudio({workspaceId='local',projectId,initialBrie
   try{
    const conversationHistory=[...chatMessages,{role:'user' as const,content:prompt}].slice(-12);
    const result=await api.generateBusinessWebsiteCopy({brand:draft.brand,category:draft.category,audience:draft.audience,offer:draft.offer,currentHeadline:draft.headline,currentDescription:draft.description,userPrompt:prompt,currentDraft:draft as unknown as Record<string,unknown>,conversationHistory});
-   update({brand:result.copy.brand,category:result.copy.category,audience:result.copy.audience,offer:result.copy.offer,headline:result.copy.headline,description:result.copy.description,cta:result.copy.cta,aboutHeadline:result.copy.aboutHeadline,aboutDescription:result.copy.aboutDescription,productSectionHeadline:result.copy.productSectionHeadline,valueHeadline:result.copy.valueHeadline,valueDescription:result.copy.valueDescription,closingHeadline:result.copy.closingHeadline,closingDescription:result.copy.closingDescription,accent:result.copy.accent,animation:result.copy.animation,heroLayout:result.copy.heroLayout,heroImagePosition:result.copy.heroImagePosition||draft.heroImagePosition,showAbout:typeof result.copy.showAbout==='boolean'?result.copy.showAbout:draft.showAbout,showContact:typeof result.copy.showContact==='boolean'?result.copy.showContact:draft.showContact,seoTitle:result.copy.seoTitle||draft.seoTitle,seoDescription:result.copy.seoDescription||draft.seoDescription,generatedSections:result.copy.sections});
+   applyAiCopy(result.copy);
    setChatMessages([...conversationHistory,{role:'assistant',content:result.copy.message}].slice(-30));
    setMobileStudioView('preview');setNotice('Pré-visualização atualizada. As alterações ficam guardadas automaticamente.');
   }catch(error){const message=error instanceof Error?error.message:'Não foi possível gerar o website agora.';setChatMessages(messages=>[...messages,{role:'assistant',content:message}].slice(-30));}
