@@ -1935,7 +1935,7 @@ app.post('/api/business/ai/chat', requireAuth, (req: AuthedRequest, res) => {
     order.workspaceId === workspace.id && (!websiteRecord?.publishedSlug || order.siteSlug === websiteRecord.publishedSlug)
   );
   const commerceContext = buildBusinessAICommerceContext(
-    rows.map((row) => ({ orderId: row.orderId, date: row.date, total: Number(row.total || 0), currency: row.currency || 'EUR', product: row.product })),
+    rows.map((row) => ({ orderId: row.orderId, date: row.date, total: Number(row.total || 0), currency: row.currency || 'EUR', product: row.product, cost: row.cost, expenses: row.expenses })),
     websiteOrders.map((order) => order.status)
   );
   const readDraftText = (value: unknown, max = 180): string =>
