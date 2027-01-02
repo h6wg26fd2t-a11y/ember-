@@ -4,6 +4,7 @@ import App from './App.tsx';
 import ChatMenu from './business/ChatMenu.tsx';
 import './index.css';
 import './ember-theme.css';
+import './ember-glass.css';
 
 type BoundaryState = { failed: boolean };
 
