@@ -12,13 +12,12 @@ export function shouldOpenWebsiteStudio(message: string): boolean {
 
   const target = '(?:website|web\\s+site|site|p[aá]gina|loja\\s+online)';
   const action = '(?:cria(?:r)?|faz(?:er)?|constr(?:ói|uir)|gera(?:r)?|desenha(?:r)?|edita(?:r)?|abre(?:r)?|transforma(?:r)?)';
-  const explicitAction = new RegExp('\b' + action + '\b.{0,45}\b' + target + '\b');
-  const directNeed = new RegExp('\b(?:quero|preciso de|necessito de)\\s+(?:(?:um|uma|o|a)\\s+)?' + target + '\b');
-  const request = new RegExp('\b(?:podes|pode|consegues|consegue|ajuda-me a|ajuda a)\\s+' + action + '\b.{0,45}\b' + target + '\b');
+  const explicitAction = new RegExp('\\b' + action + '\\b.{0,45}\\b' + target + '\\b');
+  const directNeed = new RegExp('\\b(?:quero|preciso de|necessito de)\\s+(?:(?:um|uma|o|a)\\s+)?' + target + '\\b');
+  const request = new RegExp('\\b(?:podes|pode|consegues|consegue|ajuda-me a|ajuda a)\\s+' + action + '\\b.{0,45}\\b' + target + '\\b');
 
   return explicitAction.test(value) || directNeed.test(value) || request.test(value);
 }
-
 
 /** Route only explicit navigation commands; ordinary questions stay in the AI conversation. */
 export function getExplicitWorkspaceNavigation(message: string): string | null {
