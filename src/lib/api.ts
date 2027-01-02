@@ -43,7 +43,7 @@ export type BusinessAIRecommendation = {
   recommendation: string;
   nextAction: string;
   actionType: 'draft_campaign' | 'edit_website_copy' | 'review_orders' | 'review_stock' | 'prepare_checklist';
-  actionPayload: { task: string; product?: string; draftTitle?: string; draftBody?: string; cta?: string; audience?: string; channel?: 'instagram' | 'facebook' | 'email' | 'other' };
+  actionPayload: { task: string; product?: string; draftTitle?: string; draftBody?: string; cta?: string; audience?: string; channel?: 'instagram' | 'facebook' | 'google' | 'tiktok' };
   metric: string;
   confidence: 'low' | 'medium' | 'high';
   status: 'pending' | 'approved' | 'dismissed' | 'prepared';
