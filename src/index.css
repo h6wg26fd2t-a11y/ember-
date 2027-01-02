@@ -1543,3 +1543,91 @@
     padding: 0;
   }
 }
+
+
+/* Highlight the next step through typography and its action, never a card. */
+.ember-overview-next-action {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0 14px;
+  padding: 8px 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.ember-overview-next-action::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 52px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg,rgba(235,239,236,.72),rgba(235,239,236,0));
+}
+.ember-overview-next-action-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #c4cbc6;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.ember-overview-next-action-label::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 50%;
+  background: #d7ded9;
+  box-shadow: 0 0 9px rgba(215,222,217,.35);
+}
+.ember-overview-next-action-title {
+  color: #fff;
+  font-size: 14px;
+  font-weight: 750;
+  letter-spacing: -.015em;
+  line-height: 1.4;
+}
+.ember-overview-next-action button {
+  min-height: 36px;
+  padding: 0 13px;
+  border: 1px solid rgba(255,255,255,.28);
+  border-radius: 8px;
+  background: rgba(255,255,255,.11);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 750;
+  transition: background .18s ease,border-color .18s ease,transform .18s ease;
+}
+.ember-overview-next-action button:hover {
+  border-color: rgba(255,255,255,.48);
+  background: rgba(255,255,255,.17);
+  transform: translateY(-1px);
+}
+@media (max-width: 640px) {
+  .ember-overview-next-action {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) auto;
+    gap: 7px 10px;
+    margin: 9px 0 13px;
+    padding: 7px 0 12px;
+  }
+  .ember-overview-next-action-label {
+    grid-column: 1 / -1;
+  }
+  .ember-overview-next-action-title {
+    font-size: 13px;
+  }
+  .ember-overview-next-action button {
+    justify-self: end;
+    min-height: 36px;
+    padding: 0 11px;
+    font-size: 10px;
+  }
+}
