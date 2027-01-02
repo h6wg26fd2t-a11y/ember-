@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Mic, MicOff, Plus, Sparkles, User, Volume2 } from 'lucide-react';
+import { ArrowLeft, ArrowUp, Mic, MicOff, Plus, Sparkles, User, Volume2 } from 'lucide-react';
 import { api } from '../lib/api.ts';
 import { shouldOpenWebsiteStudio } from './businessAiIntent.ts';
 
@@ -11,7 +11,7 @@ const starters = [
   'Revê a minha loja e diz-me como melhorar a conversão.',
 ];
 
-export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsite, compact = false }: { workspaceId: string; businessName: string; onOpenWebsite?: (instruction: string) => void; compact?: boolean }) {
+export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsite, onClose, compact = false }: { workspaceId: string; businessName: string; onOpenWebsite?: (instruction: string) => void; onClose?: () => void; compact?: boolean }) {
   const storageKey = 'ember-ai-chat-' + workspaceId;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
@@ -153,6 +153,7 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
   return <section className="ember-ai-panel flex h-full min-h-0 w-full flex-col overflow-hidden">
     <div className="flex items-center justify-between border-b border-white/[.07] px-4 py-4 sm:px-6">
       <div className="flex items-center gap-3">
+        {onClose && <button type="button" onClick={onClose} aria-label="Voltar ao painel" title="Voltar ao painel" className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/10 text-neutral-300 transition hover:border-white/20 hover:bg-white/[.05] hover:text-white"><ArrowLeft size={16}/></button>}
         <div className="grid h-9 w-9 place-items-center rounded-xl border border-[#55b88a]/35 bg-[#55b88a]/[.07] text-[#a7ddc1]"><svg viewBox="0 0 32 32" className="h-5 w-5" aria-hidden="true"><path d="M24 5H9.5A3.5 3.5 0 0 0 6 8.5v15A3.5 3.5 0 0 0 9.5 27H24M7 16h13M7 9h17M7 23h17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
         <div><div className="text-sm font-medium tracking-wide">EMBER AI</div><div className="mt-1 text-[10px] text-neutral-500">Copiloto de crescimento · {businessName || 'o teu negócio'}</div></div>
       </div>
