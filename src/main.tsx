@@ -5,6 +5,7 @@ import ChatMenu from './business/ChatMenu.tsx';
 import './index.css';
 import './ember-theme.css';
 import './ember-glass.css';
+import './ember-dashboard-glass.css';
 
 type BoundaryState = { failed: boolean };
 
@@ -16,7 +17,6 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, BoundaryState>
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    // Keep diagnostics in the browser console without exposing internals to users.
     console.error('[EMBER] A aplicação encontrou um erro de interface.', error, info.componentStack);
   }
 
