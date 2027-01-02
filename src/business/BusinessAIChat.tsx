@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowUp, Mic, MicOff, Plus, Sparkles, User, Volume2 } from 'lucide-react';
 import { api } from '../lib/api.ts';
-import { shouldOpenWebsiteStudio } from './businessAiIntent.ts';
+import { getExplicitWorkspaceNavigation, shouldOpenWebsiteStudio } from './businessAiIntent.ts';
 
 type ChatMessage = { role: 'user' | 'model'; content: string };
 const starters = [
@@ -11,7 +11,7 @@ const starters = [
   'Revê a minha loja e diz-me como melhorar a conversão.',
 ];
 
-export default function BusinessAIChat({ workspaceId, projectId, businessName, onOpenWebsite, onClose, compact = false }: { workspaceId: string; projectId?: string; businessName: string; onOpenWebsite?: (instruction: string) => void; onClose?: () => void; compact?: boolean }) {
+export default function BusinessAIChat({ workspaceId, projectId, businessName, onOpenWebsite, onNavigate, onClose, compact = false }: { workspaceId: string; projectId?: string; businessName: string; onOpenWebsite?: (instruction: string) => void; onNavigate?: (section: string) => void; onClose?: () => void; compact?: boolean }) {
   const storageKey = 'ember-ai-chat-' + workspaceId + '-' + (projectId || 'default');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
@@ -82,6 +82,7 @@ export default function BusinessAIChat({ workspaceId, projectId, businessName, o
       const result = await api.chatWithBusinessAI(next.slice(-40), projectId);
       setMessages((current) => [...current, { role: 'model' as const, content: result.reply }].slice(-40));
       if (onOpenWebsite && shouldOpenWebsiteStudio(content)) onOpenWebsite(content);
+      else { const target = getExplicitWorkspaceNavigation(content); if (target) onNavigate?.(target); }
     } catch (err) {
       setError(await explainConnectionFailure(err));
     } finally { setSending(false); }
@@ -98,6 +99,7 @@ export default function BusinessAIChat({ workspaceId, projectId, businessName, o
       setMessages((current) => [...current, { role: 'model' as const, content: result.reply }].slice(-40));
       const lastUserMessage = history[history.length - 1]?.content || '';
       if (onOpenWebsite && shouldOpenWebsiteStudio(lastUserMessage)) onOpenWebsite(lastUserMessage);
+      else { const target = getExplicitWorkspaceNavigation(lastUserMessage); if (target) onNavigate?.(target); }
     } catch (err) {
       setError(await explainConnectionFailure(err));
     } finally { setSending(false); }
