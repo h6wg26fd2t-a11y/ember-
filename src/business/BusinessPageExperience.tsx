@@ -52,7 +52,7 @@ export function BusinessSectionNavigation({ section, onNavigate }: Pick<Props, '
     {groups.map(group => <div className="ember-section-nav-group" key={group.label}>
       <span className="ember-section-nav-label">{group.label}</span>
       <div className="ember-section-nav-items">
-        {group.items.map(item => <button key={item.id} type="button" aria-current={section === item.id ? 'page' : undefined} onClick={() => onNavigate(item.id)} className={section === item.id ? 'ember-section-link is-active' : 'ember-section-link'}>
+        {group.items.map(item => <button key={item.id} type="button" aria-label={"Abrir " + item.label} aria-current={section === item.id ? 'page' : undefined} onClick={() => onNavigate(item.id)} className={section === item.id ? 'ember-section-link is-active' : 'ember-section-link'}>
           <item.icon size={14} strokeWidth={1.8}/><span>{item.label}</span>
         </button>)}
       </div>
