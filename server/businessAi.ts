@@ -136,6 +136,107 @@ export async function replyAsBusinessAI(input: {
 }
 
 
+export type BusinessAIActionRecommendation = {
+  title: string;
+  evidence: string;
+  recommendation: string;
+  nextAction: string;
+  actionType: 'draft_campaign' | 'edit_website_copy' | 'review_orders' | 'review_stock' | 'prepare_checklist';
+  actionPayload: { task: string; draftTitle?: string; draftBody?: string; audience?: string; channel?: 'instagram' | 'facebook' | 'email' | 'other' };
+  metric: string;
+  confidence: 'low' | 'medium' | 'high';
+};
+
+/** Generate one grounded business recommendation. This prepares a proposal only; it never executes an action. */
+export async function generateBusinessActionRecommendation(input: {
+  business: { name: string; projectName: string; projectType: string; description: string; goal: string };
+  website: { draftExists: boolean; published: boolean; productCount: number; products: Array<{ name: string; description: string; price: string; stock?: number }> };
+  sales: { revenue: number | null; orders: number; averageOrderValue: number | null; currency: string; hasMixedCurrencies: boolean; periodStart: string | null; periodEnd: string | null; monthlyTrend: Array<{ month: string; revenue: number; orders: number }>; topProducts: Array<{ name: string; revenue: number; orders: number }>; websiteOrders: { total: number; byStatus: Record<string, number> }; dataWarnings: string[] };
+  signals: Array<{ title: string; evidence: string; recommendation: string; confidence: 'low' | 'medium' | 'high' }>;
+  integrations: Array<{ provider: string; connected: boolean; lastSyncedAt: string | null }>;
+}): Promise<BusinessAIActionRecommendation> {
+  const apiKeys = configuredGeminiApiKeys();
+  if (!apiKeys.length) throw new Error('AI_NOT_CONFIGURED');
+  const prompt = [
+    'És o motor de recomendações da EMBER Business. Cria UMA recomendação inicial, específica e útil para este negócio.',
+    'Responde apenas com JSON válido, sem markdown, com as chaves: title, evidence, recommendation, nextAction, actionType, actionPayload, metric, confidence.',
+    'actionType deve ser um destes valores: draft_campaign, edit_website_copy, review_orders, review_stock, prepare_checklist.',
+    'actionPayload deve ser um objeto com task obrigatório e, quando fizer sentido, draftTitle, draftBody, audience e channel (instagram, facebook, email ou other).',
+    'Não executes nada, não alteres dados e não publiques campanhas ou websites. A recomendação será apresentada ao utilizador para aprovação; a aprovação apenas guarda a decisão e não executa a ação.',
+    'Usa apenas os dados fornecidos. Não inventes vendas, clientes, stock, margens, preços, descontos, resultados ou integrações. Se não houver vendas reais, recomenda um passo de preparação (por exemplo, completar catálogo, publicar website ou começar a medir), sem fingir que há vendas.',
+    'Se houver moedas misturadas ou avisos de qualidade, não faças recomendações financeiras nem compares valores. Se o website não estiver publicado, considera se publicar a loja é a prioridade. Se existirem produtos com stock registado, não recomendes vender acima do stock.',
+    'Escolhe uma ação que seja possível preparar dentro da EMBER. Não recomendes funcionalidades externas que não estejam ligadas. Se os dados forem insuficientes, escolhe prepare_checklist.',
+    'A recomendação deve ter evidência concreta, uma próxima ação clara, e uma métrica simples para avaliar o resultado. Não prometas resultados.',
+    'Título: máximo 90 caracteres. Evidência: máximo 240. Recomendação: máximo 320. Próxima ação: máximo 180. Task: máximo 220. DraftTitle: máximo 90. DraftBody: máximo 500. Audience: máximo 120. Metric: máximo 100.',
+    'NEGÓCIO:',
+    JSON.stringify(input.business),
+    'WEBSITE E CATÁLOGO:',
+    JSON.stringify(input.website),
+    'VENDAS E ENCOMENDAS:',
+    JSON.stringify(input.sales),
+    'SINAIS CALCULADOS PELA EMBER (pistas, não conclusões):',
+    JSON.stringify(input.signals),
+    'INTEGRAÇÕES:',
+    JSON.stringify(input.integrations),
+  ].join('\n');
+  let lastKeyError: unknown;
+  for (const apiKey of apiKeys) {
+    try {
+      const ai = new GoogleGenAI({ apiKey });
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const response = await ai.models.generateContent({
+            model: 'gemini-3.5-flash-lite',
+            contents: prompt,
+            config: { temperature: 0.35, maxOutputTokens: 700 },
+          });
+          const raw = (response.text || '').trim().replace(/^\u0060\u0060\u0060(?:json)?\s*/i, '').replace(/\s*\u0060\u0060\u0060$/, '');
+          const parsed = JSON.parse(raw) as Record<string, unknown>;
+          const actionType = ['draft_campaign', 'edit_website_copy', 'review_orders', 'review_stock', 'prepare_checklist'].includes(String(parsed.actionType))
+            ? parsed.actionType as BusinessAIActionRecommendation['actionType']
+            : 'prepare_checklist';
+          const payload = parsed.actionPayload && typeof parsed.actionPayload === 'object' && !Array.isArray(parsed.actionPayload)
+            ? parsed.actionPayload as Record<string, unknown>
+            : {};
+          const channel = ['instagram', 'facebook', 'email', 'other'].includes(String(payload.channel))
+            ? payload.channel as NonNullable<BusinessAIActionRecommendation['actionPayload']['channel']>
+            : undefined;
+          const result: BusinessAIActionRecommendation = {
+            title: clean(parsed.title, 90),
+            evidence: clean(parsed.evidence, 240),
+            recommendation: clean(parsed.recommendation, 320),
+            nextAction: clean(parsed.nextAction, 180),
+            actionType,
+            actionPayload: {
+              task: clean(payload.task, 220),
+              ...(clean(payload.draftTitle, 90) ? { draftTitle: clean(payload.draftTitle, 90) } : {}),
+              ...(clean(payload.draftBody, 500) ? { draftBody: clean(payload.draftBody, 500) } : {}),
+              ...(clean(payload.audience, 120) ? { audience: clean(payload.audience, 120) } : {}),
+              ...(channel ? { channel } : {}),
+            },
+            metric: clean(parsed.metric, 100),
+            confidence: ['low', 'medium', 'high'].includes(String(parsed.confidence)) ? parsed.confidence as BusinessAIActionRecommendation['confidence'] : 'low',
+          };
+          if (!result.title || !result.evidence || !result.recommendation || !result.nextAction || !result.actionPayload.task || !result.metric) throw new Error('AI_INVALID_RESPONSE');
+          return result;
+        } catch (error) {
+          if (isRejectedGeminiKey(error)) { lastKeyError = error; break; }
+          if (isTemporaryGeminiFailure(error) && attempt < 2) {
+            await new Promise((resolve) => setTimeout(resolve, 900 * (attempt + 1)));
+            continue;
+          }
+          throw error;
+        }
+      }
+    } catch (error) {
+      if (!isRejectedGeminiKey(error)) throw error;
+      lastKeyError = error;
+    }
+  }
+  throw lastKeyError ?? new Error('AI_NOT_CONFIGURED');
+}
+
+
 
 export type StoreSupportMessage = { role: 'user' | 'model'; content: string };
 
