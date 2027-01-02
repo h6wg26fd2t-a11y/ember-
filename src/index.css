@@ -1367,3 +1367,87 @@
     font-size: 10px;
   }
 }
+
+
+/* EMBER AI is a workspace view, not a second card nested inside the page. */
+.ember-ai-panel {
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.ember-ai-panel > form {
+  background: transparent;
+}
+.ember-ai-panel > div:first-child {
+  padding-left: 0;
+  padding-right: 0;
+}
+.ember-ai-panel > div:nth-child(2) {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* Put the actionable next step beside the Overview's decision headline. */
+.ember-overview-next-action {
+  margin-top: 20px;
+  max-width: 560px;
+  padding: 14px 16px;
+  border: 1px solid rgba(139,174,146,.22);
+  border-radius: 13px;
+  background: linear-gradient(115deg,rgba(120,155,128,.10),rgba(17,24,19,.58));
+}
+.ember-overview-next-action-label {
+  color: #9eb8a2;
+  font-size: 8px;
+  font-weight: 650;
+  letter-spacing: .16em;
+}
+.ember-overview-next-action-title {
+  margin-top: 6px;
+  color: #e8eee9;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.ember-overview-next-action p {
+  margin-top: 5px;
+  color: #9aa69c;
+  font-size: 10px;
+  line-height: 1.6;
+}
+.ember-overview-next-action-note {
+  display: block;
+  margin-top: 6px;
+  color: #b6a36f;
+  font-size: 9px;
+}
+.ember-overview-next-action button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  margin-top: 10px;
+  padding: 0 12px;
+  border: 1px solid rgba(139,174,146,.28);
+  border-radius: 8px;
+  background: rgba(120,155,128,.13);
+  color: #d0dfd2;
+  font-size: 10px;
+  font-weight: 600;
+  transition: background .18s ease,border-color .18s ease;
+}
+.ember-overview-next-action button:hover {
+  border-color: rgba(139,174,146,.42);
+  background: rgba(120,155,128,.2);
+}
+@media (max-width: 640px) {
+  .ember-overview-next-action {
+    margin-top: 15px;
+    padding: 12px 13px;
+  }
+  .ember-overview-next-action-title {
+    font-size: 13px;
+  }
+}
