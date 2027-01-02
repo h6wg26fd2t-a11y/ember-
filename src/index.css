@@ -1519,3 +1519,27 @@
   border-color: rgba(255,255,255,.28);
   background: rgba(255,255,255,.12);
 }
+
+
+/* Overview first step: keep the action, remove the surrounding card entirely. */
+.ember-overview-next-action {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.ember-overview-next-action button {
+  background: transparent;
+  border-color: rgba(255,255,255,.2);
+  color: #f0f2f0;
+}
+.ember-overview-next-action button:hover {
+  background: rgba(255,255,255,.08);
+  border-color: rgba(255,255,255,.32);
+}
+@media (max-width: 640px) {
+  .ember-overview-next-action {
+    padding: 0;
+  }
+}
