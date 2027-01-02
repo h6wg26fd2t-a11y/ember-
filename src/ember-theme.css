@@ -506,3 +506,95 @@
   border-radius: 18px;
   background: linear-gradient(145deg, #111813, #0d120f);
 }
+
+
+/* EMBER Glass / motion layer — obsidian, graphite and ember accents */
+.ember-business-shell {
+  --glass-bg: rgba(19, 23, 32, .72);
+  --glass-border: rgba(215, 224, 240, .105);
+  --glass-highlight: rgba(255,255,255,.055);
+  --ember-hot: #e16b60;
+  background:
+    radial-gradient(ellipse 58% 36% at 82% -8%, rgba(196,74,68,.13), transparent 72%),
+    radial-gradient(ellipse 48% 42% at 0% 100%, rgba(89,105,143,.10), transparent 76%),
+    #090b11;
+  color: #eef0f6;
+}
+.ember-business-shell aside {
+  background: rgba(9,11,17,.82);
+  border-right: 1px solid var(--glass-border);
+  backdrop-filter: blur(26px) saturate(145%);
+}
+.ember-business-shell main > header {
+  background: rgba(10,12,18,.68);
+  border-bottom: 1px solid var(--glass-border);
+  backdrop-filter: blur(28px) saturate(150%);
+}
+.ember-business-shell main .rounded-xl,
+.ember-business-shell main .rounded-2xl {
+  border: 1px solid var(--glass-border);
+  background: linear-gradient(145deg, rgba(28,33,45,.76), rgba(15,18,26,.78));
+  box-shadow: 0 18px 46px rgba(0,0,0,.22), inset 0 1px var(--glass-highlight);
+  backdrop-filter: blur(20px) saturate(140%);
+  transition: transform .28s cubic-bezier(.2,.75,.25,1), border-color .28s ease, box-shadow .28s ease;
+}
+.ember-business-shell main .rounded-xl:hover,
+.ember-business-shell main .rounded-2xl:hover {
+  transform: translateY(-2px);
+  border-color: rgba(225,107,96,.23);
+  box-shadow: 0 24px 52px rgba(0,0,0,.29), inset 0 1px rgba(255,255,255,.075);
+}
+.ember-business-shell main .ember-overview-hero {
+  border: 1px solid rgba(225,107,96,.2);
+  background:
+    radial-gradient(ellipse 48% 100% at 100% 0%, rgba(225,107,96,.18), transparent 72%),
+    radial-gradient(ellipse 45% 90% at 0% 100%, rgba(95,116,157,.12), transparent 75%),
+    linear-gradient(130deg, rgba(26,30,41,.96), rgba(11,14,21,.96));
+  box-shadow: 0 28px 80px rgba(0,0,0,.32), inset 0 1px rgba(255,255,255,.06);
+}
+.ember-business-shell aside nav button {
+  transition: color .22s ease, background .22s ease, transform .22s ease;
+}
+.ember-business-shell aside nav button:hover { transform: translateX(2px); }
+.ember-business-shell main h1 { letter-spacing: -.055em; }
+.ember-business-shell main :is(input,select,textarea) {
+  border: 1px solid rgba(215,224,240,.12);
+  background: rgba(9,12,18,.78);
+  color: #eef0f6;
+  backdrop-filter: blur(14px);
+}
+.ember-business-shell main button:not(:disabled) {
+  transition: transform .2s ease, filter .2s ease, border-color .2s ease;
+}
+.ember-business-shell main button:not(:disabled):active { transform: scale(.985); }
+.ember-business-shell .ember-ai-panel {
+  background:
+    radial-gradient(ellipse 60% 48% at 50% 0%, rgba(225,107,96,.11), transparent 78%),
+    rgba(15,18,26,.72);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(22px);
+}
+@keyframes ember-rise-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes ember-soft-glow {
+  0%,100% { box-shadow: 0 18px 46px rgba(0,0,0,.22), inset 0 1px rgba(255,255,255,.055); }
+  50% { box-shadow: 0 22px 54px rgba(0,0,0,.27), 0 0 28px rgba(225,107,96,.055), inset 0 1px rgba(255,255,255,.07); }
+}
+.ember-business-shell main > div.mx-auto > * {
+  animation: ember-rise-in .55s cubic-bezier(.2,.7,.25,1) both;
+}
+.ember-business-shell main > div.mx-auto > *:nth-child(2) { animation-delay: .045s; }
+.ember-business-shell main > div.mx-auto > *:nth-child(3) { animation-delay: .09s; }
+.ember-business-shell main > div.mx-auto > *:nth-child(4) { animation-delay: .135s; }
+.ember-business-shell main > div.mx-auto > *:nth-child(5) { animation-delay: .18s; }
+@media (prefers-reduced-motion: reduce) {
+  .ember-business-shell main > div.mx-auto > *,
+  .ember-business-shell main .rounded-xl,
+  .ember-business-shell main .rounded-2xl { animation: none !important; transition: none !important; }
+}
+@media (max-width: 767px) {
+  .ember-business-shell main .rounded-xl:hover,
+  .ember-business-shell main .rounded-2xl:hover { transform: none; }
+}
