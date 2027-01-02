@@ -126,6 +126,14 @@ export async function generateWebsiteCopy(brief: WebsiteBrief): Promise<WebsiteC
     .map((value) => value?.trim() ?? '')
     .filter((value, index, values) => Boolean(value) && values.indexOf(value) === index);
   if (!apiKeys.length) throw new Error('AI_NOT_CONFIGURED');
+  const current = brief.currentDraft && typeof brief.currentDraft === 'object' ? brief.currentDraft as Record<string, unknown> : {};
+  const currentWebsite = {
+    heroImagePosition: clean(current.heroImagePosition, 20),
+    showAbout: typeof current.showAbout === 'boolean' ? current.showAbout : true,
+    showContact: typeof current.showContact === 'boolean' ? current.showContact : true,
+    seoTitle: clean(current.seoTitle, 60),
+    seoDescription: clean(current.seoDescription, 160),
+  };
   const prompt = buildWebsitePrompt(brief);
 
   let response: Awaited<ReturnType<GoogleGenAI['models']['generateContent']>> | undefined;
