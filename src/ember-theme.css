@@ -1,0 +1,66 @@
+/* EMBER identity: black, neutral greys and green only. Loaded after index.css. */
+:root {
+  --ember-accent: #3f6b4a;
+  --ember-accent-hover: #33573c;
+  --ember-accent-text: #33573c;
+  --ember-accent-soft: rgba(63, 107, 74, .10);
+  --ember-accent-ring: rgba(63, 107, 74, .40);
+  --ember-avatar-bg: #e6ebe7;
+  --ember-avatar-fg: #1c2a20;
+  --ember-danger-surface: rgba(63, 107, 74, .09);
+  --ember-danger-border: rgba(63, 107, 74, .30);
+  --ember-danger-text: #24422d;
+
+  /* Tailwind red, rose and amber utilities resolve to EMBER greens. */
+  --color-red-50: #f2f7f3; --color-rose-50: #f2f7f3; --color-amber-50: #f2f7f3;
+  --color-red-100: #e1ece3; --color-rose-100: #e1ece3; --color-amber-100: #e1ece3;
+  --color-red-200: #c6dac9; --color-rose-200: #c6dac9; --color-amber-200: #c6dac9;
+  --color-red-300: #a7c3ad; --color-rose-300: #a7c3ad; --color-amber-300: #a7c3ad;
+  --color-red-400: #89ab91; --color-rose-400: #89ab91; --color-amber-400: #89ab91;
+  --color-red-500: #668b70; --color-rose-500: #668b70; --color-amber-500: #668b70;
+  --color-red-600: #557b5d; --color-rose-600: #557b5d; --color-amber-600: #557b5d;
+  --color-red-700: #3f6b4a; --color-rose-700: #3f6b4a; --color-amber-700: #3f6b4a;
+  --color-red-800: #33573c; --color-rose-800: #33573c; --color-amber-800: #33573c;
+  --color-red-900: #24422d; --color-rose-900: #24422d; --color-amber-900: #24422d;
+  --color-red-950: #142619; --color-rose-950: #142619; --color-amber-950: #142619;
+}
+
+.dark {
+  --bg-rail: #070908;
+  --bg-sidebar: #0a0c0b;
+  --bg-canvas: #0b0d0c;
+  --bg-elevated: #121614;
+  --bg-hover: #181d1a;
+  --bg-active: #1f2621;
+  --ember-accent: #668b70;
+  --ember-accent-hover: #789b80;
+  --ember-accent-text: #a7c3ad;
+  --ember-accent-soft: rgba(116, 158, 125, .14);
+  --ember-accent-ring: rgba(139, 180, 147, .48);
+  --ember-avatar-bg: #18201a;
+  --ember-avatar-fg: #e6eee8;
+  --ember-danger-surface: rgba(85, 123, 93, .18);
+  --ember-danger-border: rgba(139, 180, 147, .38);
+  --ember-danger-text: #c6dac9;
+}
+
+/* The growth demo note used a hard-coded amber. */
+.ember-business-shell main .ember-growth-demo-note { color: #89ab91; }
+
+/* EMBER AI: answers read as open text instead of boxed cards. */
+.ember-ai-panel .justify-start > div:last-child {
+  max-width: 100%;
+  padding: 4px 0;
+  border-color: transparent;
+  background: transparent;
+  font-size: 15px;
+  line-height: 1.75;
+}
+
+/* Dashboard: aligned figures, flatter surfaces. */
+.ember-overview { font-variant-numeric: tabular-nums; }
+.ember-overview-metrics > div { letter-spacing: -.01em; }
+.ember-business-shell main .rounded-xl,
+.ember-business-shell main .rounded-2xl,
+.ember-business-shell main .rounded-xl:hover,
+.ember-business-shell main .rounded-2xl:hover { box-shadow: none; }
