@@ -27,7 +27,7 @@ export default function RevenueComposition({ items, currency }: Props) {
           <circle cx="56" cy="56" r={radius} fill="none" stroke="rgba(255,255,255,.07)" strokeWidth="12"/>
           {visible.map((item, index) => {
             const length = Math.max(0, item.share) / 100 * circumference;
-            const node = <circle key={item.name} cx="56" cy="56" r={radius} fill="none" stroke={colors[index % colors.length]} strokeWidth="12" strokeLinecap="round" strokeDasharray={`${Math.max(0,length-2)} ${circumference}`} strokeDashoffset={-offset} className="ember-donut-segment"/>;
+            const node = <circle key={item.name} cx="56" cy="56" r={radius} fill="none" stroke={colors[index % colors.length]} strokeWidth="12" strokeLinecap="round" strokeDasharray={`${Math.max(0,length-2)} ${circumference}`} strokeDashoffset={-offset} className="ember-donut-segment" style={{animationDelay:`${index * 110}ms`}}/>;
             offset += length;
             return node;
           })}
@@ -35,7 +35,7 @@ export default function RevenueComposition({ items, currency }: Props) {
         <div className="absolute inset-0 flex flex-col items-center justify-center"><span className="text-[9px] uppercase tracking-[.16em] text-neutral-500">Total</span><strong className="mt-1 text-lg font-semibold tracking-tight text-white">{money(total,currency)}</strong><span className="mt-0.5 text-[9px] text-neutral-600">{visible.length} produtos</span></div>
       </div>
       <div className="min-w-0 flex-1 space-y-3">
-        {visible.map((item,index)=><div key={item.name} className="flex items-center gap-3"><span className="h-2 w-2 shrink-0 rounded-full" style={{backgroundColor:colors[index % colors.length]}}/><div className="min-w-0 flex-1"><div className="flex items-center justify-between gap-2"><span className="truncate text-[11px] text-neutral-300">{item.name}</span><span className="shrink-0 text-[10px] tabular-nums text-neutral-500">{item.share.toFixed(0)}%</span></div><div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/[.06]"><div className="h-full rounded-full" style={{width:`${Math.min(100,Math.max(0,item.share))}%`,backgroundColor:colors[index % colors.length]}}/></div></div><span className="shrink-0 text-[10px] tabular-nums text-neutral-400">{money(item.revenue,currency)}</span></div>)}
+        {visible.map((item,index)=><div key={item.name} className="flex items-center gap-3"><span className="h-2 w-2 shrink-0 rounded-full" style={{backgroundColor:colors[index % colors.length]}}/><div className="min-w-0 flex-1"><div className="flex items-center justify-between gap-2"><span className="truncate text-[11px] text-neutral-300">{item.name}</span><span className="shrink-0 text-[10px] tabular-nums text-neutral-500">{item.share.toFixed(0)}%</span></div><div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/[.06]"><div className="ember-chart-bar-fill h-full rounded-full" style={{width:`${Math.min(100,Math.max(0,item.share))}%`,backgroundColor:colors[index % colors.length]}}/></div></div><span className="shrink-0 text-[10px] tabular-nums text-neutral-400">{money(item.revenue,currency)}</span></div>)}
       </div>
     </div>}
   </section>;
