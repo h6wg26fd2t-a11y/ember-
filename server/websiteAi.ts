@@ -27,6 +27,11 @@ export type WebsiteCopy = {
   offer: string;
   message: string;
   heroLayout: 'split' | 'centered' | 'image-first';
+  heroImagePosition?: 'center' | 'top' | 'bottom';
+  showAbout?: boolean;
+  showContact?: boolean;
+  seoTitle?: string;
+  seoDescription?: string;
   headline: string;
   description: string;
   cta: string;
