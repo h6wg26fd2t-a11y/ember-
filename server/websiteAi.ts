@@ -51,11 +51,7 @@ function clean(value: unknown, max: number): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
 
-export async function generateWebsiteCopy(brief: WebsiteBrief): Promise<WebsiteCopy> {
-  const apiKeys = [process.env.GEMINI_API_KEY, process.env.Gemini_API_Key_2]
-    .map((value) => value?.trim() ?? '')
-    .filter((value, index, values) => Boolean(value) && values.indexOf(value) === index);
-  if (!apiKeys.length) throw new Error('AI_NOT_CONFIGURED');
+export function buildWebsitePrompt(brief: WebsiteBrief): string {
   const current = brief.currentDraft && typeof brief.currentDraft === 'object'
     ? brief.currentDraft as Record<string, unknown>
     : {};
@@ -122,6 +118,15 @@ export async function generateWebsiteCopy(brief: WebsiteBrief): Promise<WebsiteC
       currentDescription: clean(brief.currentDescription, 350),
     }),
   ].join('\n');
+  return prompt;
+}
+
+export async function generateWebsiteCopy(brief: WebsiteBrief): Promise<WebsiteCopy> {
+  const apiKeys = [process.env.GEMINI_API_KEY, process.env.Gemini_API_Key_2]
+    .map((value) => value?.trim() ?? '')
+    .filter((value, index, values) => Boolean(value) && values.indexOf(value) === index);
+  if (!apiKeys.length) throw new Error('AI_NOT_CONFIGURED');
+  const prompt = buildWebsitePrompt(brief);
 
   let response: Awaited<ReturnType<GoogleGenAI['models']['generateContent']>> | undefined;
   let lastKeyError: unknown;
