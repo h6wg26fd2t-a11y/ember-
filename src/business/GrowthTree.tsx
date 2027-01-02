@@ -3,10 +3,10 @@ import React from 'react';
 type Props = { salesCount: number; projectCount: number; goalCount: number; nextStep: { title: string; detail: string; action: string; section: string }; isDemo: boolean; onNavigate: (section: string) => void };
 
 export default function GrowthTree({ salesCount, projectCount, goalCount, nextStep, isDemo, onNavigate }: Props) {
-  const stage = salesCount >= 100 ? 5 : salesCount >= 50 ? 4 : salesCount >= 20 ? 3 : salesCount >= 5 ? 2 : salesCount >= 1 ? 1 : projectCount > 0 || goalCount > 0 ? 1 : 0;
-  const nextAt = [1, 5, 20, 50, 100, null][stage];
+  const stage = salesCount >= 50 ? 5 : salesCount >= 20 ? 4 : salesCount >= 5 ? 3 : salesCount >= 1 ? 2 : projectCount > 0 || goalCount > 0 ? 1 : 0;
+  const nextAt = [1, 1, 5, 20, 50, null][stage];
   const progress = nextAt ? Math.min(100, Math.round((salesCount / nextAt) * 100)) : 100;
-  const stageLabel = ['A começar', 'Primeiras raízes', 'Primeiros ramos', 'A crescer', 'A florescer', 'Árvore estabelecida'][stage];
+  const stageLabel = ['A começar', 'Primeiras raízes', 'Primeira venda', 'A ganhar ritmo', 'A florescer', 'Árvore estabelecida'][stage];
   const leaves = Math.max(2, Math.min(18, Math.round((stage / 5) * 16) + 2));
   const leafPositions = [
     [72,35],[96,25],[120,35],[52,57],[82,61],[111,58],[139,54],[66,83],[96,82],

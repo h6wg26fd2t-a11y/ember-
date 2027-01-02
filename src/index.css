@@ -1250,3 +1250,90 @@
     margin-top: 9px;
   }
 }
+
+
+/* Growth journey — keep the next action calm and integrated with the dashboard. */
+.ember-business-shell main .ember-growth-guide {
+  border-color: rgba(220,232,223,.075);
+  background: #101311;
+  box-shadow: none;
+}
+.ember-business-shell main .ember-growth-guide:hover {
+  border-color: rgba(220,232,223,.11);
+  box-shadow: none;
+}
+.ember-business-shell main .ember-growth-guide-tree {
+  padding-top: 2px;
+  padding-bottom: 12px;
+}
+.ember-business-shell main .ember-growth-next-step {
+  margin-top: 11px;
+  padding: 9px 0 0;
+  border: 0;
+  border-top: 1px solid rgba(220,232,223,.09);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.ember-business-shell main .ember-growth-next-label {
+  color: #89978d;
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: .14em;
+}
+.ember-business-shell main .ember-growth-next-title {
+  margin-top: 4px;
+  color: #e4eae5;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.4;
+  letter-spacing: -.015em;
+}
+.ember-business-shell main .ember-growth-next-step p {
+  margin-top: 4px;
+  color: #929d95;
+  font-size: 10px;
+  line-height: 1.6;
+}
+.ember-business-shell main .ember-growth-next-step button {
+  display: inline-flex;
+  width: auto;
+  min-height: 32px;
+  margin-top: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #a7c3ad;
+  font-size: 10px;
+  font-weight: 600;
+  box-shadow: none;
+}
+.ember-business-shell main .ember-growth-next-step button:hover {
+  background: transparent;
+  color: #d3e2d5;
+  transform: none;
+}
+.ember-business-shell main .ember-growth-demo-note {
+  color: #a99a70;
+}
+@media (max-width: 640px) {
+  .ember-business-shell main .ember-growth-guide-tree {
+    padding: 0 12px 12px;
+  }
+  .ember-business-shell main .ember-growth-next-step {
+    margin-top: 9px;
+    padding-top: 8px;
+  }
+  .ember-business-shell main .ember-growth-next-title {
+    font-size: 13px;
+  }
+  .ember-business-shell main .ember-growth-next-step p {
+    font-size: 9px;
+  }
+  .ember-business-shell main .ember-growth-next-step button {
+    width: auto;
+    min-height: 30px;
+    margin-top: 6px;
+  }
+}
