@@ -1176,3 +1176,77 @@
     font-size: 15px;
   }
 }
+
+
+/* Prominent next action sits directly beneath the current growth stage. */
+.ember-business-shell main .ember-growth-next-step {
+  margin-top: 13px;
+  padding: 14px 15px;
+  border: 1px solid rgba(151,190,158,.34);
+  border-radius: 14px;
+  background: linear-gradient(135deg,rgba(91,133,99,.20),rgba(22,34,25,.72));
+  box-shadow: 0 8px 26px rgba(0,0,0,.16), inset 0 1px rgba(255,255,255,.035);
+}
+.ember-business-shell main .ember-growth-next-label {
+  color: #b6d2bb;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .18em;
+}
+.ember-business-shell main .ember-growth-next-title {
+  margin-top: 5px;
+  color: #f2f7f2;
+  font-size: clamp(14px,1.5vw,18px);
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -.025em;
+}
+.ember-business-shell main .ember-growth-next-step p {
+  margin-top: 5px;
+  color: #b4c1b6;
+  font-size: 10px;
+  line-height: 1.55;
+}
+.ember-business-shell main .ember-growth-demo-note {
+  margin-top: 6px;
+  color: #e7c77f;
+  font-size: 8px;
+}
+.ember-business-shell main .ember-growth-next-step button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 39px;
+  margin-top: 11px;
+  padding: 0 15px;
+  border: 1px solid rgba(222,239,225,.35);
+  border-radius: 9px;
+  background: #dce9de;
+  color: #142018;
+  font-size: 10px;
+  font-weight: 750;
+  transition: background .18s ease, transform .18s ease;
+}
+.ember-business-shell main .ember-growth-next-step button:hover {
+  background: #fff;
+  transform: translateY(-1px);
+}
+@media (max-width: 640px) {
+  .ember-business-shell main .ember-growth-next-step {
+    margin-top: 9px;
+    padding: 10px 11px;
+    border-radius: 11px;
+  }
+  .ember-business-shell main .ember-growth-next-title {
+    font-size: 13px;
+  }
+  .ember-business-shell main .ember-growth-next-step p {
+    font-size: 9px;
+  }
+  .ember-business-shell main .ember-growth-next-step button {
+    width: 100%;
+    min-height: 37px;
+    margin-top: 9px;
+  }
+}
