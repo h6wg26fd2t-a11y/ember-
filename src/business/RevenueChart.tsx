@@ -38,10 +38,10 @@ export default function RevenueChart({ points, currency }: Props) {
     <div className="mt-5">
       <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Gráfico de evolução da receita por período" className="h-auto w-full overflow-visible">
         {[0, 1, 2, 3].map((step) => { const y = top + (innerHeight / 3) * step; return <line key={step} x1={left} x2={width-right} y1={y} y2={y} stroke="rgba(255,255,255,.075)" strokeDasharray="4 7" />; })}
-        <path d={area} fill="url(#emberRevenueFill)" />
+        <path d={area} fill="url(#emberRevenueFill)" className="ember-chart-area" />
         <defs><linearGradient id="emberRevenueFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#22c55e" stopOpacity=".28"/><stop offset="100%" stopColor="#22c55e" stopOpacity="0"/></linearGradient></defs>
-        <polyline points={line} fill="none" stroke="#22c55e" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-        {coords.map((point, index) => <g key={point.label + index}><circle cx={point.x} cy={point.y} r="7" fill="#111a15" stroke="#22c55e" strokeWidth="2.5"/><circle cx={point.x} cy={point.y} r="2" fill="#d1fae5"/></g>)}
+        <polyline points={line} pathLength="1" fill="none" stroke="#22c55e" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="ember-chart-line" />
+        {coords.map((point, index) => <g key={point.label + index}><circle cx={point.x} cy={point.y} r="7" fill="#111a15" stroke="#22c55e" strokeWidth="2.5" className="ember-chart-point" style={{animationDelay:`${index * 90 + 500}ms`}}/><circle cx={point.x} cy={point.y} r="2" fill="#d1fae5"/></g>)}
       </svg>
       <div className="mt-1 grid grid-cols-4 gap-2">{points.map((point, index) => <div key={point.label + index} className="min-w-0 text-center"><p className="truncate text-[10px] text-neutral-500">{point.label}</p><p className="mt-1 truncate text-[10px] font-medium text-neutral-300">{money(point.revenue, currency)}</p></div>)}</div>
     </div>
