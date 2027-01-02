@@ -140,10 +140,10 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
     window.speechSynthesis?.cancel?.();
   }
 
-  return <section className={`ember-ai-panel relative mx-auto flex max-w-5xl flex-col overflow-hidden rounded-[22px] border ${compact ? "h-[min(560px,calc(100dvh-230px))] min-h-[410px]" : "h-[min(720px,calc(100dvh-180px))] min-h-[480px]"} border-[#55b88a]/20 bg-[radial-gradient(ellipse_at_50%_-20%,rgba(61,169,130,.12),transparent_58%),#0d0d0e] shadow-[0_28px_100px_rgba(0,0,0,.34)]`}>
-    <div className="flex items-center justify-between border-b border-white/[.07] px-4 py-4 sm:px-6">
+  return <section className={`ember-ai-panel relative mx-auto flex max-w-5xl flex-col overflow-hidden rounded-[22px] border ${compact ? "h-[min(540px,calc(100dvh-230px))] min-h-[390px]" : "h-[min(680px,calc(100dvh-180px))] min-h-[440px]"} border-white/[.08] bg-[#101311] shadow-[0_18px_60px_rgba(0,0,0,.22)]`}>
+    <div className="flex items-center justify-between border-b border-white/[.07] px-4 py-3.5 sm:px-5">
       <div className="flex items-center gap-3">
-        <div className="grid h-9 w-9 place-items-center rounded-xl border border-[#55b88a]/35 bg-[#55b88a]/[.07] text-[#a7ddc1]"><svg viewBox="0 0 32 32" className="h-5 w-5" aria-hidden="true"><path d="M24 5H9.5A3.5 3.5 0 0 0 6 8.5v15A3.5 3.5 0 0 0 9.5 27H24M7 16h13M7 9h17M7 23h17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
+        <div className="grid h-9 w-9 place-items-center rounded-xl border border-[#8da995]/20 bg-[#8da995]/[.07] text-[#b8cabb]"><svg viewBox="0 0 32 32" className="h-5 w-5" aria-hidden="true"><path d="M24 5H9.5A3.5 3.5 0 0 0 6 8.5v15A3.5 3.5 0 0 0 9.5 27H24M7 16h13M7 9h17M7 23h17" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
         <div><div className="text-sm font-medium tracking-wide">EMBER AI</div><div className="mt-1 text-[10px] text-neutral-500">Copiloto de crescimento · {businessName || 'o teu negócio'}</div></div>
       </div>
       <div className="flex items-center gap-2">
@@ -154,20 +154,13 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
 
     <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-7">
       {!messages.length ? <div className={"mx-auto flex "+(compact?"min-h-[230px]":"min-h-[300px]")+" max-w-2xl flex-col items-center justify-center py-4 text-center"}>
-        <div className={"relative mb-4 grid "+(compact?"h-20 w-20":"h-28 w-28")+" place-items-center"}>
-          <div className={'absolute inset-0 rounded-full border '+(listening?'border-[#55b88a]/55 animate-ping':'border-[#55b88a]/15')}/>
-          <div className="ember-aurora-ring absolute inset-2 rounded-full border border-[#55b88a]/20 shadow-[0_0_40px_rgba(61,169,130,.12)]"/>
-          <div className={`absolute ${compact ? "inset-4" : "inset-5"} rounded-full bg-[radial-gradient(circle_at_36%_28%,rgba(255,255,255,.22),rgba(61,169,130,.12)_34%,rgba(25,21,15,.9)_72%)] shadow-[inset_0_0_25px_rgba(61,169,130,.1),0_0_35px_rgba(61,169,130,.16)]`}/>
-          <div className={`relative grid ${compact ? "h-11 w-11" : "h-14 w-14"} place-items-center rounded-full border border-[#a7ddc1]/40 bg-[#101a14]/80 text-[#a7ddc1] shadow-[0_0_25px_rgba(61,169,130,.18)]`}><Sparkles size={compact?19:23} strokeWidth={1.35}/></div>
-          <div className="absolute -right-1 top-6 h-2 w-2 rounded-full bg-[#69c99a] shadow-[0_0_15px_#69c99a]"/>
-          <div className="absolute bottom-4 -left-1 h-1.5 w-1.5 rounded-full bg-[#69c99a]/80"/>
-        </div>
-        <p className="text-[10px] uppercase tracking-[.32em] text-[#69c99a]">EMBER · COPILOTO DE CRESCIMENTO</p>
-        <h2 className="mt-3 text-2xl font-medium tracking-tight sm:text-3xl">{listening ? 'Estou a ouvir.' : 'Em que posso ajudar?'}</h2>
-        <p className="mt-2 max-w-md text-xs leading-5 text-neutral-400">Diz-me o teu objetivo. A EMBER analisa o contexto do negócio e transforma-o numa prioridade e em passos concretos.</p>
+        <div className="mb-4 grid h-11 w-11 place-items-center rounded-xl border border-[#8da995]/25 bg-[#8da995]/[.07] text-[#b8cabb]"><Sparkles size={20} strokeWidth={1.5}/></div>
+        <p className="text-[9px] font-medium uppercase tracking-[.2em] text-[#8fae96]">EMBER · COPILOTO DE CRESCIMENTO</p>
+        <h2 className="mt-2 text-[25px] font-medium tracking-[-.035em] text-[#edf2ed] sm:text-[29px]">{listening ? 'Estou a ouvir.' : 'Em que posso ajudar?'}</h2>
+        <p className="mt-2 max-w-md text-[12px] leading-6 text-neutral-400">Diz-me o teu objetivo. A EMBER analisa o contexto do negócio e transforma-o numa prioridade e em passos concretos.</p>
         <button type="button" onClick={toggleVoice} disabled={sending} className={'mt-4 flex items-center gap-3 rounded-full px-6 py-3 text-sm font-medium transition '+(listening?'bg-[#a7ddc1] text-[#0b120e] shadow-[0_0_35px_rgba(61,169,130,.22)]':'border border-[#55b88a]/35 bg-[#55b88a]/[.08] text-[#a7ddc1] hover:bg-[#55b88a]/[.15]')}><span className="grid h-7 w-7 place-items-center rounded-full bg-black/15">{listening?<MicOff size={15}/>:<Mic size={15}/>}</span>{listening?'Parar de ouvir':'Conversar por voz'}</button>
-        <div className="mt-6 w-full text-left"><p className="mb-2 text-[9px] font-semibold uppercase tracking-[.18em] text-neutral-500">Escolhe o que queres resolver primeiro</p><div className="grid gap-2 sm:grid-cols-2">{starters.map((item) => <button key={item} type="button" onClick={() => void send(item)} disabled={sending} className="group rounded-xl border border-white/[.07] bg-white/[.025] p-4 text-xs leading-5 text-neutral-300 transition hover:-translate-y-0.5 hover:border-[#55b88a]/35 hover:bg-[#55b88a]/[.06] disabled:opacity-50">{item}<span className="ml-2 text-[#55b88a] opacity-0 transition group-hover:opacity-100">↗</span></button>)}</div></div>
-        {onOpenWebsite && <button type="button" onClick={() => onOpenWebsite('Cria um website completo para o meu negócio. Usa a informação do meu workspace e prepara uma primeira versão premium, responsiva e editável.')} className="mt-3 rounded-xl border border-[#55b88a]/35 bg-[#55b88a]/10 px-5 py-3 text-xs font-medium text-[#a7ddc1] hover:bg-[#55b88a]/15">Criar website com a EMBER AI ↗</button>}
+        <div className="mt-5 w-full max-w-2xl text-left"><p className="mb-2.5 text-[9px] font-semibold uppercase tracking-[.16em] text-neutral-500">Escolhe o que queres resolver primeiro</p><div className="grid gap-2 sm:grid-cols-2">{starters.map((item) => <button key={item} type="button" onClick={() => void send(item)} disabled={sending} className="group flex min-h-[68px] items-center justify-between gap-3 rounded-xl border border-white/[.075] bg-white/[.025] px-3.5 py-3 text-left text-[11px] leading-[1.55] text-neutral-300 transition hover:border-[#8da995]/30 hover:bg-[#8da995]/[.045] disabled:opacity-50">{item}<span className="shrink-0 text-[#8fae96] opacity-70 transition group-hover:translate-x-0.5 group-hover:opacity-100">↗</span></button>)}</div></div>
+        {onOpenWebsite && <button type="button" onClick={() => onOpenWebsite('Cria um website completo para o meu negócio. Usa a informação do meu workspace e prepara uma primeira versão premium, responsiva e editável.')} className="mt-4 rounded-lg border border-[#8da995]/25 bg-[#8da995]/[.07] px-4 py-2.5 text-[11px] font-medium text-[#b8cabb] transition hover:bg-[#8da995]/[.12]">Criar website com a EMBER AI ↗</button>}
       </div> : <div className="mx-auto max-w-3xl space-y-5 py-3">{messages.map((message, index) => <div key={index} className={'flex gap-3 '+(message.role === 'user' ? 'justify-end' : 'justify-start')}>
         {message.role === 'model' && <div className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[#55b88a]/25 bg-[#55b88a]/[.07] text-[#69c99a]"><Sparkles size={14}/></div>}
         <div style={{ color: message.role === 'user' ? '#ffffff' : '#e5e7eb' }} className={'max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-6 '+(message.role === 'user' ? 'bg-[#24583d] text-white ring-1 ring-[#8fb49a]/20' : 'border border-white/[.07] bg-[#171718] text-neutral-200')}>
@@ -182,10 +175,10 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
       <div ref={bottomRef}/>
     </div>
 
-    <form onSubmit={(event) => { event.preventDefault(); void send(); }} className="border-t border-white/[.07] bg-[#0b0b0c]/90 p-3 backdrop-blur sm:p-5">
-      <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-2xl border border-white/10 bg-[#151516] p-2 focus-within:border-[#55b88a]/40">
+    <form onSubmit={(event) => { event.preventDefault(); void send(); }} className="border-t border-white/[.07] bg-[#0d100e]/95 p-3 backdrop-blur sm:p-4">
+      <div className="mx-auto flex max-w-3xl items-end gap-2 rounded-xl border border-white/[.10] bg-[#171b18] p-2 focus-within:border-[#8da995]/35">
         <button type="button" onClick={toggleVoice} aria-label={listening?'Parar microfone':'Ditado por voz'} className={'grid h-10 w-10 shrink-0 place-items-center rounded-xl transition '+(listening?'bg-[#3f8b62] text-white':'text-[#a7c2aa] hover:bg-white/[.07] hover:text-white')}>{listening?<MicOff size={17}/>:<Mic size={17}/>}</button>
-        <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} rows={1} maxLength={3000} placeholder={listening?'A ouvir…':'Escreve uma mensagem…'} className="max-h-32 min-h-10 flex-1 resize-y bg-transparent px-2 py-2 text-sm text-[#f3f7f3] outline-none placeholder:text-[#9aa79d]" />
+        <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} rows={1} maxLength={3000} placeholder={listening?'A ouvir…':'Escreve uma mensagem…'} className="max-h-32 min-h-10 flex-1 resize-y bg-transparent px-2 py-2 text-[13px] leading-5 text-[#f3f7f3] outline-none placeholder:text-[#929d94]" />
         <button type="submit" disabled={sending || !input.trim()} aria-label="Enviar mensagem" className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#3f8b62] text-white shadow-[0_3px_12px_rgba(63,139,98,.24)] transition hover:bg-[#4d9b70] disabled:cursor-not-allowed disabled:opacity-65"><ArrowUp size={18}/></button>
       </div>
       <p className="mt-2 text-center text-[10px] text-[#8f9c92]">As respostas podem conter erros. Confirma dados importantes antes de decidir.</p>
