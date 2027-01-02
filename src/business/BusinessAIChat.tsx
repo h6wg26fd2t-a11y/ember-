@@ -39,6 +39,22 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
 
   useEffect(() => () => { try { recognitionRef.current?.stop(); } catch { /* Already stopped. */ } }, []);
 
+
+  async function explainConnectionFailure(err: unknown): Promise<string> {
+    const message = err instanceof Error ? err.message : '';
+    if (/timeout|timed out|abort/i.test(message)) {
+      return 'A resposta está a demorar mais do que o esperado. A tua mensagem ficou guardada; tenta novamente dentro de momentos.';
+    }
+    try {
+      await api.diagnoseBusinessAI();
+      setDiagnostic('A ligação ao Gemini está ativa. O pedido de conversa falhou por outro motivo; tenta novamente.');
+    } catch (diagnosticError) {
+      const detail = diagnosticError instanceof Error ? diagnosticError.message : '';
+      setDiagnostic(detail || 'O teste automático de ligação ao Gemini também falhou. Usa “Testar ligação” para repetir o diagnóstico.');
+    }
+    return message || 'Não foi possível contactar a EMBER AI. Consulta o diagnóstico de ligação acima.';
+  }
+
   async function send(text = input) {
     const content = text.trim();
     if (!content || sending) return;
@@ -53,10 +69,7 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
       setMessages((current) => [...current, { role: 'model' as const, content: result.reply }].slice(-40));
       if (onOpenWebsite && shouldOpenWebsiteStudio(content)) onOpenWebsite(content);
     } catch (err) {
-      const message = err instanceof Error ? err.message : '';
-      setError(/timeout|timed out|abort/i.test(message)
-        ? 'A resposta demorou demasiado. A tua mensagem continua guardada; tenta novamente.'
-        : message || 'Não foi possível contactar a EMBER AI. Tenta novamente.');
+      setError(await explainConnectionFailure(err));
     } finally { setSending(false); }
   }
 
@@ -72,10 +85,7 @@ export default function BusinessAIChat({ workspaceId, businessName, onOpenWebsit
       const lastUserMessage = history[history.length - 1]?.content || '';
       if (onOpenWebsite && shouldOpenWebsiteStudio(lastUserMessage)) onOpenWebsite(lastUserMessage);
     } catch (err) {
-      const message = err instanceof Error ? err.message : '';
-      setError(/timeout|timed out|abort/i.test(message)
-        ? 'A resposta demorou demasiado. A tua mensagem continua guardada; tenta novamente.'
-        : message || 'Não foi possível contactar a EMBER AI. Tenta novamente.');
+      setError(await explainConnectionFailure(err));
     } finally { setSending(false); }
   }
 
