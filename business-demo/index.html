@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EMBER Business (demonstração)</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;color:#fff;font:15px/1.5 Inter,sans-serif;background:radial-gradient(circle at 40% -10%,#0b7a52 0,transparent 45%),radial-gradient(circle at 100% 100%,#14533c 0,transparent 40%),#000;background-attachment:fixed;min-height:100vh;display:flex;gap:16px;padding:12px;box-sizing:border-box}
+.g,nav{background:rgba(10,18,14,.58);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);border:1px solid rgba(255,255,255,.12);border-radius:24px;padding:20px;box-sizing:border-box}
+nav{width:220px;flex:none;display:flex;flex-direction:column;gap:6px;align-self:flex-start}
+nav[hidden]{display:none}
+button{min-height:44px;padding:0 16px;border-radius:30px;border:1px solid rgba(255,255,255,.14);background:transparent;color:#fff;font:500 14px Inter,sans-serif;cursor:pointer}
+.on,.main{background:#0b6b4a}
+nav button{display:flex;align-items:center;gap:12px;text-align:left}
+main{flex:1;min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:14px}
+.row>div{flex:1 1 180px}
+.g{margin-bottom:14px}
+.row>.g{margin:0}
+h1{font-size:28px}h2{font-size:17px;margin:0 0 10px}
+.big{font-size:28px;font-weight:600}
+.m{color:#a9b3ae}
+.l{display:flex;justify-content:space-between;gap:8px;min-height:40px;align-items:center;border-bottom:1px solid rgba(255,255,255,.1)}
+.bars{display:flex;gap:6px;align-items:flex-end;text-align:center;font-size:12px}
+.bars>div{flex:1}
+.pair{height:180px;display:flex;align-items:flex-end;justify-content:center;gap:3px}
+.pair i{width:40%;background:#56615b}
+.pair i+i{background:#34d399}
+input:not([type=checkbox]){width:100%;box-sizing:border-box;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid #56615b;background:#000;color:#fff}
+@media(max-width:700px){nav{width:64px;padding:8px}nav span,nav b{display:none}nav button{justify-content:center;padding:0}}
+</style>
+</head>
+<body>
+<nav aria-label="EMBER Business"><b>EMBER Business</b></nav>
+<main><button id="burger" aria-label="Mostrar ou ocultar a barra lateral">☰</button><p class="m">Demonstração: os valores não são dados reais.</p><div id="view"></div></main>
+<script>
+const days=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'],prev=[310,280,350,330,420,510,400],cur=[340,320,390,370,480,600,460],orders=[8,7,9,9,11,14,10],visits=2720;
+const sum=a=>a.reduce((x,y)=>x+y,0),T=sum(cur),P=sum(prev),O=sum(orders);
+const eur=v=>v.toFixed(2).replace('.',',')+' €',pc=v=>v.toFixed(1).replace('.',',')+'%';
+const card=(t,b)=>`<div class="g"><h2>${t}</h2>${b}</div>`;
+const empty=(t,s,b)=>card(t,`<p class="m">${s}</p>`+(b?`<button class="main" disabled>${b}</button>`:''));
+const list=l=>l.map(x=>`<div class="l"><span>${x[0]}</span><span>${x[1]}</span></div>`).join('');
+const steps=[['Cria a tua loja','Sem loja não há onde juntar produtos e encomendas.','l'],['Adiciona os primeiros produtos','Com nome, preço e boas fotos, o cliente consegue decidir.','o'],['Constrói o teu site','Confirma que se lê bem no telemóvel e que comprar é fácil.','w'],['Faz uma compra de teste','Assim encontras problemas no pagamento antes dos clientes.','e'],['Lança o primeiro anúncio','Começa com um orçamento pequeno e mede a conversão.','m']];
+let step=0,now='d';
+function next(){const s=steps[step];return `<div class="g"><div class="m">O teu próximo passo · ${step} de ${steps.length} concluídos</div><h2>${s?s[0]:'Tudo feito'}</h2><p>${s?s[1]:'Agora acompanha a Análise e melhora um ponto de cada vez.'}</p><button class="main" data-go="${s?s[2]:'n'}">Abrir</button> <button id="done">${s?'Já fiz':'Recomeçar'}</button></div>`}
+const products=[['Produto A',1184],['Produto B',805],['Produto C',592]];products.push(['Restantes',T-sum(products.map(p=>p[1]))]);
+const views={
+d:['Visão geral','M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z',()=>next()+'<div class="row">'+[['Receita',eur(T),'+'+pc((T-P)/P*100)+' vs. 7 dias anteriores'],['Encomendas',O,'Últimos 7 dias'],['Conversão',pc(O/visits*100),O+' de '+visits+' visitas'],['Comissão EMBER',eur(T*.03),'3% da receita']].map(k=>card(k[0],`<div class="big">${k[1]}</div><div class="m">${k[2]}</div>`)).join('')+'</div>'+card('Receita diária (€)','<p class="m">Verde: últimos 7 dias · cinzento: 7 anteriores · altura total: 600 €</p><div class="bars">'+days.map((d,i)=>`<div><div class="pair"><i style="height:${prev[i]*.3}px"></i><i style="height:${cur[i]*.3}px"></i></div>${d}<br>${cur[i]}</div>`).join('')+'</div>')+card('Produtos mais vendidos',list(products.map(p=>[p[0],eur(p[1])+' · '+pc(p[1]/T*100)])))],
+l:['Lojas','M3 9l2-5h14l2 5zM5 9v11h14V9',()=>empty('Ainda não tens lojas','Cria a primeira loja no Criador de sites.')],
+a:['EMBER AI','M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z',()=>card('Recomendação',`<p><b>Testa uma campanha ao fim de semana.</b> Porquê: sábado e domingo somam ${eur(cur[5]+cur[6])}, ou seja ${pc((cur[5]+cur[6])/T*100)} da receita da semana (dados de demonstração).</p>`)+card('Pergunta à tua IA','<input aria-label="Mensagem" placeholder="Pergunta sobre o teu negócio"><p class="m">Maqueta: a IA ainda não está ligada.</p>')],
+s:['Inteligência','M4 20V11M10 20V4M16 20v-6M22 20H2',()=>empty('Ainda sem vendas reais','As tendências e oportunidades aparecem quando houver encomendas.')],
+o:['Comércio','M6 8h12l1 13H5zM9 8a3 3 0 016 0',()=>empty('Ainda sem produtos','Aqui vais gerir produtos, preços e stock.')],
+e:['Encomendas','M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',()=>card('Encomendas por dia · '+O+' no total',list(days.map((d,i)=>[d,orders[i]])))],
+n:['Análise','M3 3v18h18M7 15l4-5 4 3 5-7',()=>card('Taxa de conversão',list([['Visitas',visits],['Encomendas',O],['Conversão',pc(O/visits*100)]]))],
+w:['Criador de sites','M3 5h18v14H3zM3 9h18',()=>empty('Ainda não tens nenhum site','Descreve a loja que queres e depois ajusta cores, textos e imagens à mão.','Em breve')],
+m:['Anúncios','M3 10v4h4l9 5V5l-9 5zM20 9v6',()=>empty('Nenhuma campanha','Cria anúncios, descrições, publicações e emails.','Em breve')],
+u:['Automações','M13 2L4 14h7l-1 8 9-12h-7z',()=>empty('Nenhuma automação','Exemplos: avisar quando o stock está baixo ou enviar email após uma compra.')],
+p:['Planos e Premium','M4 8l4 4 4-7 4 7 4-4-2 11H6z',()=>empty('Subscrição','Planos e limites por definir. Comissão de 3% nas vendas feitas nas lojas da plataforma.')],
+c:['Definições','M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6',()=>card('Preferências',['Notificações de encomendas','Resumo semanal por email','Sugestões da EMBER AI'].map(t=>`<label class="l">${t}<input type="checkbox" checked></label>`).join('')+'<p class="m">Maqueta: as escolhas não são guardadas.</p>')]
+};
+const nav=document.querySelector('nav'),view=document.getElementById('view');
+for(const k in views)nav.insertAdjacentHTML('beforeend',`<button data-go="${k}" aria-label="${views[k][0]}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${views[k][1]}"/></svg><span>${views[k][0]}</span></button>`);
+function show(k){now=k;view.innerHTML=`<h1>${views[k][0]}</h1>`+views[k][2]();nav.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.go===k))}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.go)show(b.dataset.go);else if(b.id==='burger')nav.hidden=!nav.hidden;else if(b.id==='done'){step=step<steps.length?step+1:0;show(now)}});
+show('d');
+</script>
+</body>
+</html>
